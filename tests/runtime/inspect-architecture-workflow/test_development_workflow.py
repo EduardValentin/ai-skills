@@ -146,3 +146,18 @@ def test_removed_names_are_gone():
     for path in READER_FACING:
         for name in REMOVED:
             assert name not in path.read_text(), f"{path.relative_to(REPO_ROOT)}: {name}"
+
+
+PROTOTYPE = REPO_ROOT / "skills" / "workflows" / "prototype-backed-workflow" / "SKILL.md"
+
+
+def test_parity_verifier_loads_the_prototype_rules_and_prepares_its_own_run():
+    assert manifest_agent("parity-verifier")["preload_skills"] == ["visual-parity-verification", "prototype-backed-workflow"]
+    text = flat(AGENTS_DIR / "parity-verifier.md")
+    for duty in ["start both apps", "viewport set", "every row that is not `MATCH` or `EXPECTED`"]:
+        assert duty in text, duty
+
+
+def test_prototype_workflow_stays_within_its_reading_limit_and_names_no_inner_workflow():
+    assert words(PROTOTYPE) <= 2080
+    assert "inner implementation workflow" not in flat(PROTOTYPE)

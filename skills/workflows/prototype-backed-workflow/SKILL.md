@@ -17,9 +17,12 @@ metadata:
 A React reference prototype models user flows, designs, domain objects,
 business rules and the design system in a single-page app with mocked
 external dependencies. It is the source of truth for how production looks and
-behaves. This workflow wraps ordinary implementation: it sets the rules that
-apply before production code changes, and it adds the parity step that proves
-production matches the prototype before a PR is raised.
+behaves. This workflow has three readers: the plan writer, who carries the
+prototype-first order, the map and ledger upkeep and the parity step into the
+plan; a unit's implementer, who follows the Implementation Rules and keeps the
+map and ledger current; and `parity-verifier`, which runs the parity step
+before a PR is raised. A session working on the prototype directly plays all
+three.
 
 ## When To Use
 
@@ -161,57 +164,60 @@ add a map row for a new root pair, derived from the two apps and confirmed
 when it is not an obvious name match; edit `States`, `Viewports` or `Ignore`
 for touched rows and the states-file entries they name; add a ledger row
 when an element is added or modified and a design-change row when a design
-decision is made; commit the map and states file with the code. Run the
-parity skill's `parity_map.py check .parity/parity-map.md` before the parity
-step. Do not wait for the parity step to reconstruct any of it. The verifier writes only `.parity/parity-pairings.json` and the ledger;
+decision is made; commit the map and states file with the code. Do not wait
+for the parity step to reconstruct any of it. The verifier writes only
+`.parity/parity-pairings.json` and the ledger;
 it never edits `.parity/parity-map.md` or `.parity/parity-states.json` and
 reports the `Ignore` entries it proposes for the implementer to add.
 
 ## Parity Step
 
-Runs once the inner implementation workflow has returned
-`IMPLEMENTATION COMPLETE` for the unit, and before any PR is raised.
+Runs once implementation, review and verification of the work are complete,
+and before any PR is raised. The caller dispatches `parity-verifier` with the
+parity paths, the theme, the diff and any running app URLs; steps 1 to 3 and
+the ledger reading in step 4 are the verifier's.
 
 Budget: one round. A round is one full dispatch of `parity-verifier` over
 every row (step 3), the fixes for its findings (steps 4 and 5), and one
 recheck of the affected rows (step 6). The step never loops beyond that
 without the user's explicit decision.
 
-1. Bring the map and ledger current: every new root pair has a map row and
-   every touched row's `States`, `Viewports` and `Ignore` are right; every
-   element added or modified in the unit has a ledger row per meaningful
-   state naming its map id; every design change has a row with both updated
-   columns reading yes. A difference the user accepted is a design-changes
-   row whose `What changed` starts with `accepted:` followed by the reason
-   and whose `Ledger rows` lists the rows it covers, so the verifier can
-   write those rows as `EXPECTED` with that reason. Run `parity_map.py
-   check`.
-2. Start both apps. Record the viewport set from the project's responsive
-   configuration: one width just below and one just above each breakpoint,
-   plus the narrowest and widest widths the project supports. Use the parity
-   skill's defaults only when the project defines no breakpoints.
-3. Dispatch `parity-verifier` with the map, pairings and ledger paths, both
-   app URLs, the viewport set, the theme, and the diff. It builds the
-   capture manifest and captures with the bundled capture command when
-   Playwright is available, otherwise drives the browser directly, then
-   runs the bundled diff, writes a verdict and evidence into every row and
-   returns its report. Its gap check also flags rows that repeat a shared
+1. Check that the map and ledger are current: every new root pair has a map
+   row and every touched row's `States`, `Viewports` and `Ignore` are right;
+   every element added or modified in the unit has a ledger row per
+   meaningful state naming its map id; every design change has a row with
+   both updated columns reading yes. A difference the user accepted is a
+   design-changes row whose `What changed` starts with `accepted:` followed
+   by the reason and whose `Ledger rows` lists the rows it covers, so the
+   verifier can write those rows as `EXPECTED` with that reason. Run
+   `parity_map.py check`. Report a map or ledger that is not current as a
+   finding.
+2. Start both apps when the caller gave no URLs. Record the viewport set from
+   the project's responsive configuration: one width just below and one just
+   above each breakpoint, plus the narrowest and widest widths the project
+   supports. Use the parity skill's defaults only when the project defines no
+   breakpoints.
+3. Build the capture manifest and capture with the bundled capture command
+   when Playwright is available, otherwise drive the browser directly, then
+   run the bundled diff, write a verdict and evidence into every row and
+   return the report. The gap check also flags rows that repeat a shared
    primitive's interaction state.
-4. Read the ledger. For every row that is not `MATCH` or `EXPECTED`, the
-   implementer fixes the production side, or the prototype side when the
-   design change was made there and production is the source of the row's
-   basis. In the same step, act on the report's `Hook suggestions`: add the
-   named `data-parity` hooks to both apps before the recheck. A fix to a
+4. Read the ledger and report every row that is not `MATCH` or `EXPECTED` as
+   a finding, with the `Hook suggestions`. An implementer fixes the
+   production side, or the prototype side when the design change was made
+   there and production is the source of the row's basis, and adds the
+   suggested `data-parity` hooks to both apps before the recheck. A fix to a
    shared primitive, token or global style widens the recheck to every row.
 5. A confirmed accessibility failure the prototype shares is a design defect:
-   fix it in the prototype first, mirror it in production, record a
-   design-change row, and re-verify. Only the user may waive it; a waiver is
-   recorded in the ledger's design-changes table and named in the PR, and it
-   is the sole case where a FINDINGS report may proceed.
-6. Re-dispatch `parity-verifier` once, for the affected rows only, under
-   the same conditions and with the prior report, so it returns a delta of
-   resolved, remaining and new findings. A row that is not `MATCH` or
-   `EXPECTED` after this recheck is a parity blocker: stop, report the
+   an implementer fixes it in the prototype first, mirrors it in production
+   and records a design-change row, and it is re-verified. Only the user may
+   waive it; a waiver is recorded in the ledger's design-changes table and
+   named in the PR, and it is the sole case where a FINDINGS report may
+   proceed.
+6. The caller dispatches `parity-verifier` once more, for the affected rows
+   only, under the same conditions and with the prior report, so it returns a
+   delta of resolved, remaining and new findings. A row that is not `MATCH`
+   or `EXPECTED` after this recheck is a parity blocker: stop, report the
    ledger path and the remaining rows to the user, and raise no PR. The user
    may authorize one further fix-and-recheck cycle or record a waiver in the
    ledger's design-changes table; record either decision in the parity
@@ -228,7 +234,7 @@ evaluate scripts in both apps, stop with a parity blocker naming the missing
 capability. Never claim parity from a blocked or partial ledger.
 
 This workflow dispatches exactly one verifier, `parity-verifier`. Other
-verification belongs to the inner implementation workflow.
+verification belongs to the implementation stage.
 
 ## Red Flags
 
