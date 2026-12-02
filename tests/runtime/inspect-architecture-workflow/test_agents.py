@@ -20,7 +20,7 @@ REMOVED_NAMES = [
     "software-architecture-principles", "ticket-requirements-gathering", "ticket-workflow",
     "visual-validation",
 ]
-CALLER_GROUPS = ["development-workflow", "implementation-workflow", "inspect-architecture-workflow"]
+CALLER_GROUPS = ["development-workflow", "inspect-architecture-workflow"]
 READ_ONLY_TOOLS = ["Read", "Glob", "Grep", "Bash"]
 JSON_BLOCK = re.compile(r"^```json\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
@@ -191,8 +191,8 @@ def test_reviewer_skips_each_unrecorded_concept_on_its_own():
 GATE_FILES = [
     *sorted(path for path in SKILL_DIR.rglob("*") if path.is_file() and "__pycache__" not in path.parts),
     REVIEWER, CLASSIFIER,
-    *(REPO_ROOT / "skills" / "workflows" / name / "SKILL.md"
-      for name in ["implementation-workflow", "requirements-gathering", "implementation-planning", "development-workflow"]),
+    REPO_ROOT / "skills" / "workflows" / "development-workflow" / "SKILL.md",
+    REPO_ROOT / "skills" / "workflows" / "development-workflow" / "references" / "implementation.md",
 ]
 RETIRED_GATE = re.compile(
     r"notReviewed|arch applicable[^\n]*--full|Review needed|`review` is|not reviewed for a contained change"

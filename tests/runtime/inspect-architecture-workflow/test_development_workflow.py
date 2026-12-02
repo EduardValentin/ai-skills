@@ -131,3 +131,18 @@ def test_later_rounds_review_the_fix_range_with_every_selected_reviewer():
     assert "every selected reviewer" in text
     assert "never the whole diff again" in text
     assert "A merge conflict is never sent to the triager" in text
+
+
+REMOVED = ["requirements-gathering", "implementation-planning", "implementation-workflow", "implementation-coordinator"]
+READER_FACING = [
+    *(REPO_ROOT / "skills").rglob("*.md"), *AGENTS_DIR.glob("*"), *(REPO_ROOT / "docs").glob("*.md"), REPO_ROOT / "README.md",
+]
+
+
+def test_removed_names_are_gone():
+    for name in REMOVED[:3]:
+        assert not (REPO_ROOT / "skills" / "workflows" / name).exists(), name
+    assert not (AGENTS_DIR / "implementation-coordinator.md").exists()
+    for path in READER_FACING:
+        for name in REMOVED:
+            assert name not in path.read_text(), f"{path.relative_to(REPO_ROOT)}: {name}"
