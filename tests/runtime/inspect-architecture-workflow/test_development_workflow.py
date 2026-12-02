@@ -33,12 +33,16 @@ PINNED = {
     "spec-plan-writer": ("top", "xhigh", "xhigh"),
     "plan-reviewer": ("top", "high", "high"),
     "slice-sizer": ("mid", "medium", "medium"),
+    "implementer-small": ("small", "medium", "medium"),
+    "implementer-mid": ("mid", "medium", "medium"),
+    "implementer-high": ("high", "high", "high"),
 }
 WORKFLOW_TEXT = [
     AGENTS_DIR / "context-gatherer.md",
     AGENTS_DIR / "spec-plan-writer.md",
     AGENTS_DIR / "plan-reviewer.md",
     AGENTS_DIR / "slice-sizer.md",
+    AGENTS_DIR / "implementer.md",
 ]
 MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
 
@@ -70,3 +74,8 @@ def test_sizer_names_only_the_bounded_implementers():
     for effort in ["`low`", "`medium`", "`high`"]:
         assert effort in text, effort
     assert "`xhigh`" not in text and "`max`" not in text
+
+
+def test_implementers_share_one_prompt():
+    for size in ["small", "mid", "high"]:
+        assert manifest_agent(f"implementer-{size}")["source"] == "implementer.md"
