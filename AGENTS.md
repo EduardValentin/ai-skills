@@ -191,10 +191,16 @@ never edit installed or generated copies.
   diagnostic. Report duplicate, missing, or stale repository skills and never
   repair local state automatically.
 
-## UI/UX Quality Gate
 
-- On any task that creates or changes frontend UI, invoke the
-  `ui-ux-guidelines` skill and follow its gate until both validator scripts
-  exit `0`.
-- Before finishing, delegate review to the `frontend-auditor` agent and
-  resolve every `blocker` and `major` finding.
+### Writing skills guidelines
+
+1. Skills must be quick to read. On a 260 word per minute average, the following
+rules should apply to markdown files only:
+
+- A simple skill should read in about 1-2 minutes
+- A medium complexity skill should read in about 2-4 minutes
+- A complex skill should read in about 6-8 minutes 
+
+2. Prefer clear, concise and readable prose. Avoid terse language at any cost.
+   The skill instructions must read naturally to a human.
+
