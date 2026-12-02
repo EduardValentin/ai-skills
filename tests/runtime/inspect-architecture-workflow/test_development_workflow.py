@@ -36,6 +36,7 @@ PINNED = {
     "implementer-small": ("small", "medium", "medium"),
     "implementer-mid": ("mid", "medium", "medium"),
     "implementer-high": ("high", "high", "high"),
+    "findings-triager": ("high", "high", "high"),
 }
 WORKFLOW_TEXT = [
     AGENTS_DIR / "context-gatherer.md",
@@ -43,6 +44,7 @@ WORKFLOW_TEXT = [
     AGENTS_DIR / "plan-reviewer.md",
     AGENTS_DIR / "slice-sizer.md",
     AGENTS_DIR / "implementer.md",
+    AGENTS_DIR / "findings-triager.md",
 ]
 MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
 

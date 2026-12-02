@@ -317,3 +317,17 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
+
+[[agent]]
+id = "findings-triager"
+tier = "high"
+source = "findings-triager.md"
+description = "Triager that takes the findings of one review, verification, parity or readiness round, merges duplicates, rejects only what is wrong or out of scope, and writes the fix slices implementers run."
+groups = ["development-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "high"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "high"
