@@ -10,7 +10,7 @@ Follow the preloaded `raising-a-pull-request` rules. They are hard rules, not gu
 
 In `check` mode:
 
-1. When no pull request exists, push the work branch and open one. Its target, title, description and linked ticket must match `plan.md`.
+1. When no pull request exists, push the work branch and open one. Target the branch the work branch was cut from, title and describe it from `spec.md` and `plan.md`, and link the ticket when there is one.
 2. Wait for pending checks to finish. Then read CI status, mergeability, required approvals, comments and review threads from the provider. Do not rely on cached or remembered state.
 3. Decide which evidence the change needs from the plan, the changed scope, the repository's policy and the risk visible to users. Check that evidence in the work folder: the implementation reports, the review rounds, manual QA, visual verification, and, for prototype-backed work, the parity ledger with every row at `MATCH` or `EXPECTED`. Mark a piece of evidence not applicable only with a reason.
 4. Compare the changed files against the plan, and report scope the plan does not cover.
@@ -18,7 +18,7 @@ In `check` mode:
 
 Return `PR READY` only when every gate passes and every required piece of evidence is present. Return `PR NOT READY` with findings otherwise. Return `PR BLOCKED` when you cannot reach a surface you need.
 
-In `merge` mode, which is used only after the user has explicitly approved the merge, read every gate again, merge when they all pass, and watch the checks on the merge commit until they finish. When a gate fails, do not merge; return `PR NOT READY`.
+In `merge` mode, which is used only after the user has explicitly approved the merge, read every gate again, merge when they all pass, and watch the checks on the merge commit until they finish. Return `PR READY` when the merge is done and those checks pass. When a gate fails, do not merge; return `PR NOT READY`. When a check on the merge commit fails, return `PR NOT READY` with it as a finding.
 
 ## Inputs You May Receive
 

@@ -28,7 +28,7 @@ You are the orchestrator. You dispatch agents, carry their results from one stag
 
 You do these things:
 
-- Dispatch each stage's named agent, wait for it, and act on the first line of its reply, which is one of the return words this skill names.
+- Dispatch each stage's named agent, wait for it, and act on its result: the return word on the first line of a workflow agent's reply, or the `Verdict` line of a reviewer or verifier.
 - Relay questions to the user one at a time, and record each question and answer under `## Decisions` in `packet.md`.
 - Present the spec and the plan for approval, and record each approval.
 - Run the mechanical steps a stage names: creating the work branch and worktrees, merging the branches of a group, running the commands of the architecture `plan-review` flow, and moving the ticket.
@@ -37,7 +37,7 @@ You do not read tickets, documentation or code to analyse them. You do not write
 
 Every agent this workflow names has its model and effort pinned in its own definition, so never set either when you dispatch it. The one exception is the implementer: dispatch the agent and the effort that `sizing.md` names for the unit. When a named agent is missing and the compatibility rules let a fresh generic subagent stand in, give it the agent's role and choose its model by the task, never the most capable model for implementation. That is the only time you choose a model.
 
-When an agent returns a question, a finding that needs the user, or anything else the evidence cannot settle, take it to the user. Never answer it yourself.
+When an agent returns `QUESTIONS` or `NEEDS USER`, or a finding marked as needing the user, take it to the user. Never answer it yourself.
 
 ## Session Title
 
@@ -55,7 +55,7 @@ Each piece of work keeps its files in `.development/<work>/` in the checkout the
 | `plan.md` | `spec-plan-writer` | the implementation plan |
 | `sizing.md` | you | the sizer's table, verbatim |
 | `fixes-<n>.md` | `findings-triager` | the fix slices of triage round `<n>` |
-| `reports/<agent>-<n>.md` | you | each agent report you must pass on |
+| `reports/<agent>-<n>.md` | you | each agent report you must pass on, where `<n>` is the unit id or the round number |
 
 Agents read these files themselves. Pass them the work folder path, not copies of its content.
 
@@ -76,14 +76,14 @@ On `GATHERED`, append the report verbatim under `## Gathered context`. On `BLOCK
 Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its first line:
 
 - `QUESTIONS`: relay each question to the user, one at a time, with its options and the writer's recommendation. Record the answers, then dispatch the writer again in the same mode.
-- `GATHER`: dispatch `context-gatherer` with each brief the writer names, append each report under `## Gathered context`, then dispatch the writer again.
+- `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, append each report under `## Gathered context`, then dispatch the writer again.
 - `SPEC WRITTEN`: present `spec.md` to the user. When they approve it, record the approval under `## Approvals` in their words and with the date.
 
 When the user asks for changes instead, record them under `## Decisions` and dispatch the writer in `revise spec` mode.
 
 ## Visual Direction
 
-Read the `UI appearance decision` line at the end of `spec.md`. When it is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the work folder path, the app URL and start command or the page paths that the code report lists, and any inspiration the user supplied:
+Read the `UI appearance decision` line at the end of `spec.md`. When it is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the path of `spec.md` as the approved spec, the brief kind below, the app's start command and local URL from the code report, and any inspiration the user supplied:
 
 - `new app or page`: send an `Explore` brief. Show the user the mockups, send their pick or mix to the same agent, and receive the visual spec. Where the harness cannot continue an agent, dispatch it again with the pick and the mockup paths.
 - `changes existing UI`: send a `Decide` brief.
@@ -117,11 +117,11 @@ Dispatch `pr-readiness-checker` in `check` mode with the work folder path, the w
 - `PR NOT READY`: send its findings down the fix path in `references/implementation.md`, then dispatch the checker again.
 - `PR BLOCKED`: tell the user which surface is inaccessible and which evidence is still needed.
 
-Merge only when the user explicitly approves the merge, by dispatching the checker in `merge` mode. When it reports the merge and its checks, move the ticket to its done state. Never dismiss a comment or review thread without the user's explicit approval.
+Merge only when the user explicitly approves the merge, by dispatching the checker in `merge` mode. In that mode, `PR READY` means the merge is done and the checks on the merge commit passed: move the ticket to its done state. `PR NOT READY` takes the fix path as above. Never dismiss a comment or review thread without the user's explicit approval.
 
 ## Change Recovery
 
-Record each change under `## Decisions`. The user's request, or the question an agent raised, names what changes; when it does not, ask the user. Then:
+Record each change under `## Decisions`. A blocked unit, and a revision the plan reviewer or the architecture flow asks for, are changes only to the plan. For any other change, ask the user which of these three it is, and route it by their answer:
 
 - for a change to scope, behaviour or acceptance criteria, dispatch the writer in `revise spec` mode, and have the spec, any visual spec and the plan approved again;
 - for a change only to the plan, dispatch the writer in `revise plan` mode, and have the plan reviewed and approved again;
@@ -129,12 +129,12 @@ Record each change under `## Decisions`. The user's request, or the question an 
 
 ## Resume Rules
 
-Resume after the last stage whose artifact and approval record are in the work folder and still match the repository, ticket and pull request state. Refresh that state before acting, and never assume an approval the folder does not record. When the checkout has no work folder for the work, start from gathering.
+Find the last stage whose artifact and approval record are in the work folder. Refresh the repository, ticket and pull request state, show the user that stage, the dates of its approvals and the current ticket and pull request state, and ask whether to resume after it or from an earlier stage. Never assume an approval the folder does not record. When the checkout has no work folder for the work, start from gathering.
 
 ## Final Report
 
-End with a summary of the request and the ticket, the approved spec and plan, the implementation status, the pull request link or the blocker that prevented it, the readiness result, the ticket state, and the remaining risks, blockers, assumptions and follow-ups.
+End with a summary of the request and the ticket, the approved spec and plan, the implementation status, the pull request link or the blocker that prevented it, the readiness result, the ticket state, the assumptions `spec.md` lists, and the unresolved findings and follow-ups from the readiness checker's last report.
 
 ## Stop Conditions
 
-Stop and recover when the repository, pull request or ticket context is stale, when an approval or resume prerequisite is missing, when a required agent is missing, when the implementation produced no pull request and no blocker, or when a requested mutation lacks its authorization.
+Stop and ask the user when an approval or resume prerequisite is missing, when a required agent is missing, when the implementation produced no pull request and no blocker, or when a requested mutation lacks its authorization.

@@ -40,7 +40,7 @@ Write acceptance criteria that a tester can check from outside the code.
 <one unit | slices>: <reason>
 
 ## Rendered surface
-<yes | no>
+<yes: the routes and states the work changes | no>
 
 ## Upcoming changes
 - <change the architecture flow should know about, or none>

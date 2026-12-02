@@ -47,6 +47,7 @@ Write `EXPECTED` only for a row the caller marked as an accepted difference, wit
   row lists.
 - URLs of the running production app and running prototype app, when they already run. Without them, you start both apps.
 - Routes, states and the project's breakpoints.
+- The theme, when the project has more than one.
 - Diff or changed-file list, to expand rechecks when shared styles changed.
 - A prior parity report, when this is a recheck.
 
