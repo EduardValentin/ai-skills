@@ -4,6 +4,10 @@ version = 1
 codex = "gpt-6.2-astra"
 claude = "fable"
 
+[tiers.high]
+codex = "gpt-6.2-sol"
+claude = "opus"
+
 [tiers.mid]
 codex = "gpt-6.2-sol"
 claude = "sonnet"

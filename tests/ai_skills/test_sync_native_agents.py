@@ -179,6 +179,38 @@ description = "Sized per dispatch."
         self.assertNotIn("model", untiered.codex)
         self.assertNotIn("model", untiered.claude)
 
+    def test_agents_on_different_tiers_can_share_one_source(self) -> None:
+        high, small = self.load_manifest(
+            """
+version = 1
+
+[tiers.high]
+codex = "codex-high"
+claude = "claude-high"
+
+[tiers.small]
+codex = "codex-small"
+claude = "claude-small"
+
+[[agent]]
+id = "demo-high"
+tier = "high"
+source = "mapper.md"
+description = "Map code on the high tier."
+
+[[agent]]
+id = "demo-small"
+tier = "small"
+source = "mapper.md"
+description = "Map code on the small tier."
+""".lstrip()
+        )
+
+        self.assertEqual(high.codex["model"], "codex-high")
+        self.assertEqual(high.claude["model"], "claude-high")
+        self.assertEqual(small.codex["model"], "codex-small")
+        self.assertEqual(small.claude["model"], "claude-small")
+
     def test_tier_rejects_unknown_names_conflicts_and_partial_tables(self) -> None:
         agent = (
             "[[agent]]",
