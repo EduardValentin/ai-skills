@@ -26,3 +26,22 @@ def manifest_agent(agent_id: str) -> dict:
 
 def test_high_tier_is_the_implementer_ceiling():
     assert MANIFEST["tiers"]["high"] == {"codex": "gpt-6.2-sol", "claude": "opus"}
+
+
+PINNED = {"context-gatherer": ("mid", "medium", "medium")}
+WORKFLOW_TEXT = [AGENTS_DIR / "context-gatherer.md"]
+MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
+
+
+def test_every_workflow_agent_is_pinned():
+    for agent_id, (tier, claude_effort, codex_effort) in PINNED.items():
+        agent = manifest_agent(agent_id)
+        assert agent["tier"] == tier, agent_id
+        assert agent["claude"]["effort"] == claude_effort, agent_id
+        assert agent["codex"]["model_reasoning_effort"] == codex_effort, agent_id
+
+
+def test_no_model_name_in_the_workflow_text():
+    for path in WORKFLOW_TEXT:
+        for name in MODEL_NAMES:
+            assert not re.search(rf"\b{re.escape(name)}\b", path.read_text(), re.IGNORECASE), f"{path.name}: {name}"

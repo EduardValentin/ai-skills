@@ -214,3 +214,18 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
+
+[[agent]]
+id = "context-gatherer"
+tier = "mid"
+source = "context-gatherer.md"
+description = "Read-only gatherer that takes a ticket, docs or code brief for one piece of work and returns compact context with links and file references, ranking documentation and returning only what is likely to matter."
+groups = ["development-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "read-only"
+
+[agent.claude]
+effort = "medium"
+disallowedTools = ["Edit", "Write", "NotebookEdit"]
