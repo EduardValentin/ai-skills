@@ -37,6 +37,7 @@ PINNED = {
     "implementer-mid": ("mid", "medium", "medium"),
     "implementer-high": ("high", "high", "high"),
     "findings-triager": ("high", "high", "high"),
+    "pr-readiness-checker": ("mid", "medium", "medium"),
 }
 WORKFLOW_TEXT = [
     AGENTS_DIR / "context-gatherer.md",
@@ -45,6 +46,7 @@ WORKFLOW_TEXT = [
     AGENTS_DIR / "slice-sizer.md",
     AGENTS_DIR / "implementer.md",
     AGENTS_DIR / "findings-triager.md",
+    AGENTS_DIR / "pr-readiness-checker.md",
 ]
 MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
 
@@ -81,3 +83,7 @@ def test_sizer_names_only_the_bounded_implementers():
 def test_implementers_share_one_prompt():
     for size in ["small", "mid", "high"]:
         assert manifest_agent(f"implementer-{size}")["source"] == "implementer.md"
+
+
+def test_readiness_checker_preloads_the_pull_request_rules():
+    assert manifest_agent("pr-readiness-checker")["preload_skills"] == ["raising-a-pull-request"]

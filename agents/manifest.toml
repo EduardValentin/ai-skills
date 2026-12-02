@@ -331,3 +331,18 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
+
+[[agent]]
+id = "pr-readiness-checker"
+tier = "mid"
+source = "pr-readiness-checker.md"
+description = "Readiness checker that opens the pull request for finished work, waits for its checks, reads review threads and required evidence from the provider, and reports ready, not ready with findings, or blocked."
+groups = ["development-workflow"]
+preload_skills = ["raising-a-pull-request"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
