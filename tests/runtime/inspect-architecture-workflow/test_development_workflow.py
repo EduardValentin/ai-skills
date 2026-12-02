@@ -47,6 +47,8 @@ WORKFLOW_TEXT = [
     AGENTS_DIR / "implementer.md",
     AGENTS_DIR / "findings-triager.md",
     AGENTS_DIR / "pr-readiness-checker.md",
+    SKILL_MD,
+    IMPLEMENTATION_MD,
 ]
 MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
 
@@ -87,3 +89,45 @@ def test_implementers_share_one_prompt():
 
 def test_readiness_checker_preloads_the_pull_request_rules():
     assert manifest_agent("pr-readiness-checker")["preload_skills"] == ["raising-a-pull-request"]
+
+
+RETURN_WORDS = {
+    SKILL_MD: {
+        "context-gatherer.md": ["GATHERED", "BLOCKED"],
+        "spec-plan-writer.md": ["QUESTIONS", "GATHER", "SPEC WRITTEN", "PLAN WRITTEN"],
+        "plan-reviewer.md": ["CLEAN", "CHANGES REQUIRED"],
+        "pr-readiness-checker.md": ["PR READY", "PR NOT READY", "PR BLOCKED"],
+    },
+    IMPLEMENTATION_MD: {
+        "implementer.md": ["UNIT DONE", "UNIT BLOCKED"],
+        "findings-triager.md": ["FIXES WRITTEN", "NOTHING TO FIX", "NEEDS USER"],
+    },
+}
+LIMITS = {SKILL_MD: 2080, IMPLEMENTATION_MD: 1040}
+
+
+def test_return_words_match_between_prompt_and_skill():
+    for skill_file, prompts in RETURN_WORDS.items():
+        for prompt, return_words in prompts.items():
+            for word in return_words:
+                assert f"`{word}`" in (AGENTS_DIR / prompt).read_text(), f"{prompt}: {word}"
+                assert f"`{word}`" in skill_file.read_text(), f"{skill_file.name}: {word}"
+
+
+def test_reading_limits():
+    for path, limit in LIMITS.items():
+        assert words(path) <= limit, f"{path.name}: {words(path)} words"
+    for path in WORKFLOW_TEXT:
+        if path.parent == AGENTS_DIR:
+            assert words(path) <= 700 or path.name == "spec-plan-writer.md", f"{path.name}: {words(path)} words"
+
+
+def test_skill_points_at_the_implementation_file():
+    assert "`references/implementation.md`" in SKILL_MD.read_text()
+
+
+def test_later_rounds_review_the_fix_range_with_every_selected_reviewer():
+    text = flat(IMPLEMENTATION_MD)
+    assert "every selected reviewer" in text
+    assert "never the whole diff again" in text
+    assert "A merge conflict is never sent to the triager" in text
