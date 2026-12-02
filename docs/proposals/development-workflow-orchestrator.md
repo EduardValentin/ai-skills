@@ -1,7 +1,7 @@
 # Development workflow as an orchestrator
 
 Date: 2026-12-02
-Status: Design behind the implementation plan the owner approved on 2026-12-02; not yet implemented
+Status: Implemented
 Scope: `development-workflow`, the three skills it chains, the native agents
 it dispatches, the agent manifest, and the tests and docs that name them
 
