@@ -243,3 +243,19 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "xhigh"
+
+[[agent]]
+id = "plan-reviewer"
+tier = "top"
+source = "plan-reviewer.md"
+description = "Read-only reviewer of an implementation plan, given the same input as its writer, that finds ambiguities, conflicts, uncovered acceptance criteria and unsound unit splits, and says which findings evidence settles and which need the user."
+groups = ["development-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "high"
+sandbox_mode = "read-only"
+
+[agent.claude]
+effort = "high"
+permissionMode = "plan"
+tools = ["Read", "Glob", "Grep", "Bash"]

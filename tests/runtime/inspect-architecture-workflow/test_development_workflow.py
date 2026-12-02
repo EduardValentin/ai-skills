@@ -31,10 +31,12 @@ def test_high_tier_is_the_implementer_ceiling():
 PINNED = {
     "context-gatherer": ("mid", "medium", "medium"),
     "spec-plan-writer": ("top", "xhigh", "xhigh"),
+    "plan-reviewer": ("top", "high", "high"),
 }
 WORKFLOW_TEXT = [
     AGENTS_DIR / "context-gatherer.md",
     AGENTS_DIR / "spec-plan-writer.md",
+    AGENTS_DIR / "plan-reviewer.md",
 ]
 MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
 
