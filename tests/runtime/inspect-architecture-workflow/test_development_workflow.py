@@ -32,11 +32,13 @@ PINNED = {
     "context-gatherer": ("mid", "medium", "medium"),
     "spec-plan-writer": ("top", "xhigh", "xhigh"),
     "plan-reviewer": ("top", "high", "high"),
+    "slice-sizer": ("mid", "medium", "medium"),
 }
 WORKFLOW_TEXT = [
     AGENTS_DIR / "context-gatherer.md",
     AGENTS_DIR / "spec-plan-writer.md",
     AGENTS_DIR / "plan-reviewer.md",
+    AGENTS_DIR / "slice-sizer.md",
 ]
 MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
 
@@ -59,3 +61,12 @@ def test_writer_states_the_plan_format_the_sizer_reads():
     text = flat(AGENTS_DIR / "spec-plan-writer.md")
     for line in ["## Execution shape", "## Rendered surface", "## Upcoming changes", "Implementer choices:", "Done-check:"]:
         assert line in text, line
+
+
+def test_sizer_names_only_the_bounded_implementers():
+    text = flat(AGENTS_DIR / "slice-sizer.md")
+    assert "| Unit | Agent | Effort | Reason |" in text
+    assert set(re.findall(r"`(implementer-[a-z]+)`", text)) == {"implementer-small", "implementer-mid", "implementer-high"}
+    for effort in ["`low`", "`medium`", "`high`"]:
+        assert effort in text, effort
+    assert "`xhigh`" not in text and "`max`" not in text

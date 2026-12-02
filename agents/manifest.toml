@@ -259,3 +259,19 @@ sandbox_mode = "read-only"
 effort = "high"
 permissionMode = "plan"
 tools = ["Read", "Glob", "Grep", "Bash"]
+
+[[agent]]
+id = "slice-sizer"
+tier = "mid"
+source = "slice-sizer.md"
+description = "Read-only categorizer that reads an approved plan or a set of fix slices and names, for each unit, the implementer agent and effort level that fit the choices the unit leaves open."
+groups = ["development-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "read-only"
+
+[agent.claude]
+effort = "medium"
+permissionMode = "plan"
+tools = ["Read", "Glob", "Grep", "Bash"]
