@@ -28,8 +28,14 @@ def test_high_tier_is_the_implementer_ceiling():
     assert MANIFEST["tiers"]["high"] == {"codex": "gpt-6.2-sol", "claude": "opus"}
 
 
-PINNED = {"context-gatherer": ("mid", "medium", "medium")}
-WORKFLOW_TEXT = [AGENTS_DIR / "context-gatherer.md"]
+PINNED = {
+    "context-gatherer": ("mid", "medium", "medium"),
+    "spec-plan-writer": ("top", "xhigh", "xhigh"),
+}
+WORKFLOW_TEXT = [
+    AGENTS_DIR / "context-gatherer.md",
+    AGENTS_DIR / "spec-plan-writer.md",
+]
 MODEL_NAMES = sorted({model for tier in MANIFEST["tiers"].values() for model in tier.values()})
 
 
@@ -45,3 +51,9 @@ def test_no_model_name_in_the_workflow_text():
     for path in WORKFLOW_TEXT:
         for name in MODEL_NAMES:
             assert not re.search(rf"\b{re.escape(name)}\b", path.read_text(), re.IGNORECASE), f"{path.name}: {name}"
+
+
+def test_writer_states_the_plan_format_the_sizer_reads():
+    text = flat(AGENTS_DIR / "spec-plan-writer.md")
+    for line in ["## Execution shape", "## Rendered surface", "## Upcoming changes", "Implementer choices:", "Done-check:"]:
+        assert line in text, line
