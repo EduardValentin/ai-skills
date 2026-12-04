@@ -37,6 +37,8 @@ You do not read tickets, documentation or code to analyse them. You do not write
 
 Every agent this workflow names has its model and effort pinned in its own definition, so never set either when you dispatch it. The one exception is the implementer: dispatch the agent and the effort that `sizing.md` names for the unit. When a named agent is missing and the compatibility rules let a fresh generic subagent stand in, give it the agent's role and choose its model by the task, never the most capable model for implementation. That is the only time you choose a model.
 
+Send follow-up work to the agent that did the earlier work, by continuing it through the id the harness returned, not by dispatching a new one. This covers the writer after `QUESTIONS`, `GATHER` or any revision of its spec or plan, and every reviewer, verifier or checker rechecking what it reviewed. Dispatch a new agent only when the harness cannot continue that one, such as after a resume, and pass it its earlier report.
+
 When an agent returns `QUESTIONS` or `NEEDS USER`, or a finding marked as needing the user, take it to the user. Never answer it yourself.
 
 ## Session Title

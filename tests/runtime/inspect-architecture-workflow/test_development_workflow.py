@@ -133,6 +133,12 @@ def test_later_rounds_review_the_fix_range_with_every_selected_reviewer():
     assert "A merge conflict is never sent to the triager" in text
 
 
+def test_follow_up_work_continues_the_agent_that_did_the_earlier_work():
+    text = flat(SKILL_MD)
+    assert "Send follow-up work to the agent that did the earlier work" in text
+    assert "every reviewer, verifier or checker rechecking what it reviewed" in text
+
+
 REMOVED = ["requirements-gathering", "implementation-planning", "implementation-workflow", "implementation-coordinator"]
 READER_FACING = [
     *(REPO_ROOT / "skills").rglob("*.md"), *AGENTS_DIR.glob("*"), *(REPO_ROOT / "docs").glob("*.md"), REPO_ROOT / "README.md",
