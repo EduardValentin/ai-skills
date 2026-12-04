@@ -15,6 +15,8 @@ Use this page to choose the shortest guide that answers your question.
 | Proposal | Status | Covers |
 | --- | --- | --- |
 | [Architecture inspection rework](proposals/architecture-inspection-rework.md) | Superseded by the implemented rework; kept as the record of the discussion | Collected feedback, proposed maintainability focus, check structure, and open questions |
+| [Development workflow as an orchestrator](proposals/development-workflow-orchestrator.md) | Implemented; kept as the record of the design | Orchestrator-only session agent, dedicated writer, reviewer, sizer, implementer, triager and readiness agents, and the skills folded away |
+| [Development workflow orchestrator plan](proposals/development-workflow-orchestrator-plan.md) | Carried out | Task-by-task edits to the skill, the agents, the manifest, the tests and the docs |
 
 The public [Agent Skills specification](https://agentskills.io/specification)
 is the portability baseline. Rules described as repository policy are

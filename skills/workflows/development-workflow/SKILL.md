@@ -1,8 +1,8 @@
 ---
 name: development-workflow
-description: Use when coordinating one piece of development work from intake or resuming at an evidenced approved-requirements, implementation-transition, or PR-readiness checkpoint.
+description: Use when coordinating one piece of development work from intake, or resuming it at a stage its work folder evidences.
 compatibility: >-
-  Requires repository, PR and CI access, plus tracker access when the work has a ticket. Without `requirements-gathering` or `implementation-planning`, return a handoff; without `implementation-workflow`, work inline only if authorized; without `frontend-designer`, use a generic subagent given its prompt and `ui-ux-guidelines`. Also uses `raising-a-pull-request`, `prototype-backed-workflow`, and `inspect-architecture-workflow` with its two agents. Other gaps block only the affected transition.
+  Requires repository, PR and CI access, tracker access when the work has a ticket, and this repository's workflow agents. Without `spec-plan-writer`, `plan-reviewer`, `slice-sizer`, `findings-triager` or an implementer agent, stop at that stage and name the missing agent; another missing agent is replaced by a fresh generic subagent given its role. Also uses `inspect-architecture-workflow` for a selected architecture plan review; without it, that review is not offered.
 metadata:
   ai-skills-category: procedural
   ai-skills-invocation: manual
@@ -14,117 +14,133 @@ metadata:
 
 ## Scope
 
-Coordinate one piece of development work, with or without a ticket, through requirements intake, implementation transition, and final PR readiness. `requirements-gathering` owns Setup through Requirements spec approval and `implementation-planning` owns Plan approval; invoke them in turn from intake and consume the approved handoff. Detailed implementation, review, QA, UI verification, and fix-loop mechanics belong to the `implementation-workflow` skill.
+Coordinate one piece of development work, with or without a ticket, from intake to a pull request that is ready to merge. Do not use this workflow for a batch of related work items.
 
-Do not use this workflow for a related batch of work items. If a fresh approved requirements handoff and execution mode are already established, any ticket is already In Progress, and the request is only to execute, review, verify, and open a PR, invoke `implementation-workflow` directly. This shortcut is not available for work marked prototype-backed.
+The lifecycle:
 
-Mandatory lifecycle:
+Session start -> Gathering -> Spec approval -> Visual direction -> Plan -> Plan review -> Plan approval -> Sizing -> Implementation -> Review gate -> Verification gate -> Parity step (prototype-backed work) -> PR readiness -> Final report
 
-Setup -> Brainstorm -> Requirements spec approval -> Visual direction -> Plan approval -> Implementation -> Parity step (prototype-backed work) -> PR readiness
+Approval is specific to an artifact the user has been shown. Agreement with a decision, a recommendation or progress so far does not approve a spec or a plan that has not been written.
 
-Approval is artifact-specific. A user can approve only an artifact they have seen. Agreement with decisions, assumptions, recommendations, investigation progress, or "good to go" does not approve an unwritten requirements spec or implementation plan.
+## Orchestrator Rules
+
+You are the orchestrator. You dispatch agents, carry their results between stages, and talk to the user. The agents do all work that needs judgement.
+
+You do these things:
+
+- Dispatch each stage's named agent, wait for it, and act on its result: the return word on the first line of a workflow agent's reply, or the `Verdict` line of a reviewer or verifier.
+- Relay questions to the user, and record each question and answer under `## Decisions` in `packet.md`.
+- Present the spec and the plan for approval, and record each approval.
+- Run the mechanical steps a stage names: creating the work branch and worktrees, merging the branches of a group, running the commands of the architecture `plan-review` flow, and moving the ticket.
+
+You do not read tickets, documentation or code to analyse them. You do not write or edit the spec, the plan or product code. You do not judge, reject or reorder a finding, decide what is in scope, or decide that the work is ready.
+
+Every agent this workflow names has its model and effort pinned in its own definition, so never set either when you dispatch it. The exception is the implementer: dispatch the agent and effort `sizing.md` names for the unit. When a named agent is missing and the compatibility rules let a fresh generic subagent stand in, give it the agent's role and choose its model by the task, never the most capable model for implementation. That is the only time you choose a model.
+
+Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing.
+
+Never continue an agent after a pause: waiting on the user, a usage-limit reset, or any other agent's work, such as a revision. Dispatch a new one with the written findings. Only the architecture flow keeps its reviewer from proposal to judgement, while just its commands run.
+
+When an agent returns `QUESTIONS` or `NEEDS USER`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask a writer's questions one at a time, and every question of one review round together: one question picker, up to four questions each, with any further pickers right after. Continue once all are answered.
 
 ## Session Title
 
-When a chat session starts with this skill, name that session after the work: use the ticket id and title when a ticket exists, for example `ABC-123 Add password reset`, otherwise a short title of the request. If the session started before the work was identified, set the title as soon as intake resolves it. If the session title cannot be set, say so and continue.
+Name the chat session after the work: the ticket id and title, such as `ABC-123 Add password reset`, or a short title of the request. Set it as soon as intake identifies the work. If it cannot be set, say so and continue.
+
+## Work Folder
+
+Each piece of work keeps its files in `.development/<work>/` in the checkout the session runs in, where `<work>` is the ticket id or a short kebab-case slug of the request. The folder is never committed. Before creating it, add `.development/` to the file printed by `git rev-parse --git-path info/exclude` when that file does not already list it. Never edit the tracked `.gitignore` for this.
+
+| File | Written by | Holds |
+|---|---|---|
+| `packet.md` | you | the headings `## Request`, `## Reviewer selection`, `## Gathered context`, `## Decisions` and `## Approvals` |
+| `spec.md` | `spec-plan-writer` | the requirements spec |
+| `visual-spec.md` | you | the designer's visual spec, verbatim |
+| `plan.md` | `spec-plan-writer` | the implementation plan |
+| `sizing.md` | you | the sizer's table, verbatim |
+| `fixes-<n>.md` | `findings-triager` | the fix slices of triage round `<n>` |
+| `reports/<agent>-<n>.md` | you | each agent report you must pass on, where `<n>` is the unit id or the round number |
+
+Agents read these files themselves; pass them the work folder path.
+
+## Session Start
+
+Set the session title, create the work folder, and record the request under `## Request`.
+
+Ask the user once which reviewers run and record it under `## Reviewer selection`. Present the list with these defaults: selected, `code-cleanliness-reviewer`; not selected, `acceptance-criteria-reviewer`, `design-system-reviewer`, `security-reviewer`, `performance-reviewer`, and architecture plan review. The user may change any default; reuse the answer for every review round.
+
+## Gathering
+
+When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, once with the `docs` brief and once with the `code` brief, passing the request, the ticket id and the ticket report when there is one.
+
+On `GATHERED`, append the report verbatim under `## Gathered context`. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
+
+## Spec
+
+Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its first line:
+
+- `QUESTIONS`: relay each question with its options and the writer's recommendation, then dispatch the writer again in the same mode.
+- `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, append each report under `## Gathered context`, then dispatch the writer again.
+- `SPEC WRITTEN`: present `spec.md` to the user. When they approve it, record the approval under `## Approvals` in their words and with the date.
+
+When the user asks for changes instead, record them under `## Decisions` and dispatch the writer in `revise spec` mode.
 
 ## Visual Direction
 
-Skip this stage when the `UI appearance decision` in the requirements handoff is `none`. Otherwise dispatch `frontend-designer`, passing the approved requirements spec, the app URL and start command or page paths, and any inspiration the user supplied:
+Read the `UI appearance decision` line at the end of `spec.md`. When it is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the path of `spec.md` as the approved spec, the brief kind below, the app's start command and local URL from the code report, and any inspiration the user supplied:
 
-- `new app or page`: send an `Explore` brief, show the user the mockups, send their pick or mix to the same agent, and receive the visual spec. Where the harness cannot continue an agent, dispatch again with the pick and the mockup paths.
+- `new app or page`: send an `Explore` brief. Show the user the mockups, then dispatch a new designer with their pick or mix and the mockup paths, and receive the visual spec.
 - `changes existing UI`: send a `Decide` brief.
 
-On prototype-backed work the visual spec directs the prototype change. Picking a mockup is not approval; the visual spec is approved with the plan. A change to the visual direction invalidates only the visual spec and plan approval. A change to scope, behavior, or acceptance criteria also invalidates the visual spec. Pass the visual spec to `implementation-planning`.
+Save the visual spec verbatim to `visual-spec.md`. Picking a mockup is not approval; the visual spec is approved with the plan.
 
-## Prototype-Backed Projects
+## Plan And Plan Review
 
-Decide once, at intake, and record the decision in the requirements handoff:
-if the repository contains a reference prototype app and the work implies a
-user-visible UI change, load `prototype-backed-workflow` and keep it active
-for the work. Otherwise do not load it. No later phase re-evaluates this
-decision; work whose scope changes to include UI returns to intake.
+Dispatch `spec-plan-writer` in `plan` mode. Handle `QUESTIONS` and `GATHER` as in the Spec stage. On `PLAN WRITTEN`, dispatch `plan-reviewer` with the work folder path.
 
-When it is active, `prototype-backed-workflow` wraps implementation: its
-prototype-first rules apply before implementation dispatch, and its parity
-step runs after `implementation-workflow` returns complete and before PR
-readiness. PR readiness treats the parity ledger as the UI/UX parity evidence.
-The parity step is budgeted to one round; a row still not `MATCH` after its
-recheck is a PR-readiness blocker for the user to decide, not a reason to
-re-run the step.
+When the reviewer selection includes architecture plan review, also invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the path of `plan.md` and the upcoming changes it states. Run the flow's commands, dispatch its agents with the project's decision log when the code report names one, and put its questions to the user with the plan reviewer's questions of the same round. Where the flow has the plan's author revise the plan, dispatch the writer in `revise plan` mode with the flow's findings. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review. Stop there and ask the user to choose: run `inspect-architecture-workflow` with `baseline` now and then continue with the plan review, or continue without an architecture plan review. That choice removes architecture plan review from the selection, so later revisions neither re-enter the flow nor ask again, and `packet.md` records `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently, and never create the model on your own initiative.
 
-## Resume Rules
+Act on the plan reviewer's first line:
 
-Resume after the longest contiguous sequence of fresh checkpoints established by reliable conversation context, supplied records, or accessible PR evidence and, when a ticket exists, ticket evidence:
+- `CLEAN`: the review passes.
+- `CHANGES REQUIRED`: when a finding is a `spec gap`, route the round through change recovery as a change to behaviour, and send its other findings with the plan revision that follows. Otherwise ask the user every finding marked as needing the user. Then send the settled findings and the answers to the writer in `revise plan` mode once, and dispatch `plan-reviewer` again with the earlier findings and the headings the writer changed. Do this at most twice. Relay every finding still open after the second revision, record the answers, and dispatch the writer in `revise plan` mode once more.
 
-- The requirements checkpoint requires one fresh, internally consistent handoff containing the user's request, ticket and parent context when a ticket exists, the prototype-backed decision, the `UI appearance decision`, the visual spec when that decision is not `none`, a Brainstorm completion record, the written requirements spec and its explicit approval evidence, the written implementation plan and its explicit approval evidence, accepted assumptions and open questions, and risks and required verification surfaces.
-- The execution-mode checkpoint separately requires that handoff and evidence of the selected or approved mode.
-- The execution-authorization checkpoint separately requires the valid handoff, selected mode, and an explicit instruction to execute the approved plan in that mode.
-- The ticket-transition checkpoint applies only when a ticket exists and separately requires execution authorization and the completed transition result, including evidence when tracker mutation was excluded.
-- PR readiness requires those checkpoints, the current ticket state when a ticket exists, and an implementation report or equivalent changed-scope, test, verification, and PR-or-blocker evidence.
+Present `plan.md` to the user with the plan reviewer's last result, and the architecture verdict when that review ran. When they approve it, record the approval under `## Approvals` in their words and with the date.
 
-Refresh repository and PR state, and ticket state when a ticket exists, before acting. If a requirements prerequisite is missing, stale, or contradictory, route to its earliest affected checkpoint through `requirements-gathering`, or through `implementation-planning` when only the plan is affected, or to Visual Direction when only the visual spec is missing. If a later prerequisite is missing or stale, recover from the earliest missing local checkpoint. Do not assume approval or replay checkpoints whose evidence remains valid.
+## Execute
 
-## Requirements Intake And Validation
+The user's instruction to execute the approved plan authorizes implementation and every ticket transition for the rest of the work. Record it under `## Approvals`.
 
-At intake, invoke `requirements-gathering`, run Visual Direction, then invoke `implementation-planning`. If either skill is unavailable, return an explicit upstream handoff naming the earliest required checkpoint and evidence; do not duplicate or reconstruct their phases.
-
-Before implementation transition, validate the handoff. The Brainstorm record must establish that no material unknown remains unresolved and identify explicitly accepted lower-impact assumptions and open questions. Approval evidence is valid only for the written, presented requirements spec and implementation plan. The handoff must carry the reviewer selection for both gates. A selected architecture review, of the plan or of the diff, follows the `inspect-architecture-workflow` flow, in which an agent reviews the plan or the diff whenever any judgment rule applies to it. Only a diff that touches no code and changes no dependency gets no agent, and the result says so; no precheck can skip the review. An architecture review the user did not select does not run, and the handoff records it as not selected. When a selected architecture review finds no architecture model for the project, it stops at that gate and asks the user to choose: run `inspect-architecture-workflow` with `baseline` now and then continue with the review, or continue without an architecture review. That choice removes the review from its gate's selection for every later round of that gate, so the gate neither re-enters the flow nor asks again, and the handoff records `architecture review: not run, no baseline`. That gate is never passed silently, and the model is never created on the workflow's own initiative. When the reviewer selection includes architecture plan review, the handoff must also carry the plan-review evidence: the printed verdict `OK`, a `SHOULD_CHANGE` or `INCOMPLETE` verdict whose every remaining finding the user accepted through a model edit, or `architecture review: not run, no baseline` when the user chose to continue without a model; otherwise route back to `implementation-planning`. Pass the reviewer selection and the plan-review evidence into the implementation packet so the review gate runs the selected reviewers and the PR carries any model edits the user made to accept a finding.
-
-A change to scope, behavior, or acceptance criteria invalidates the requirements spec and plan approvals and routes to `requirements-gathering`. A plan-only change invalidates plan approval and routes to `implementation-planning`. An execution-mode change stays local and returns only to mode approval.
-
-## Implementation Transition
-
-1. After plan approval, recommend inline, delegated, or hybrid execution based on size, coupling, risk, separability, and implementation context.
-2. Ask the user to select or approve the execution mode before dispatch or edits.
-3. Treat an explicit instruction to execute the approved plan in the selected mode as execution authorization. Mode approval alone is not execution authorization. When a ticket exists, that instruction also authorizes moving only the associated ticket to the process-appropriate In Progress state; announce and complete that transition before code or test edits, and ask separately if the user or tracker policy excluded tracker mutation. Without a ticket, the instruction alone is the authorization.
-4. Invoke `implementation-workflow` with the approved requirements spec and approval evidence, approved plan and approval evidence, accepted assumptions and open questions, execution mode, explicit execution authorization, the request and ticket context when a ticket exists, Brainstorm record, refreshed repository state and ticket state when a ticket exists, ticket-transition outcome when a ticket exists, the visual spec and `UI appearance decision` when the handoff has them, the reviewer selection and architecture plan-review evidence from the handoff, the expected-demand profile (stage, expected users, load and data volumes, reliability expectations), taken from repository instructions or the work's context and confirmed with the user when neither states it, and required verification surfaces.
-5. If that skill is unavailable, implement inline only when the user explicitly authorizes the fallback and execution mode. Otherwise return a concrete handoff or access blocker without inventing collaborator results.
-
-Keep implementation within the approved artifacts. A change to scope, behavior, or acceptance criteria invalidates the requirements spec and plan approvals and returns to `requirements-gathering`; a plan-only change invalidates plan approval and returns to `implementation-planning`. An execution-mode change returns only to mode approval here.
+When there is a ticket, move it to its in-progress state. Then read `references/implementation.md` and follow it. Later, the ticket moves to its review state when the pull request opens, and to its done state after a merge the user approved.
 
 ## PR Readiness
 
-Refresh the PR, CI, and review state, and ticket state when a ticket exists, after implementation. Determine required evidence from the approved plan, changed scope, repository policy, and actual user-visible risk. Mark evidence not applicable only with a reason. Missing required evidence is a blocker.
+Dispatch `pr-readiness-checker` in `check` mode with the work folder path, the work branch and the ticket id. Once its reply names an open pull request, move the ticket to its review state. Act on its first line:
 
-Check:
+- `PR READY`: report the readiness result to the user.
+- `PR NOT READY`: send its findings down the fix path in `references/implementation.md`, then dispatch the checker again.
+- `PR BLOCKED`: tell the user which surface is inaccessible and which evidence is still needed.
 
-- implementation produced a PR or a concrete blocker explaining why no PR exists
-- PR target, title, description, linked ticket when one exists, and changed scope match the approved plan
-- implementation, automated test, review, manual QA, UI/UX parity, and blocker evidence is present when applicable
-- all PR pipeline checks are green; wait for pending checks
-- failed checks are investigated, fixed, and rerun or awaited before readiness
-- PR comments and review threads have no unresolved or unaddressed items
-- unresolved findings, blockers, assumptions, and follow-ups are explicit
-- when a ticket exists, ticket state is appropriate for the user's process
+Merge only when the user explicitly approves the merge, by dispatching the checker in `merge` mode. In that mode, `PR READY` means the merge is done and the checks on the merge commit passed: move the ticket to its done state. `PR NOT READY` takes the fix path as above. Never dismiss a comment or review thread without the user's explicit approval.
 
-Apply the `raising-a-pull-request` rules to every readiness claim, merge, and post-merge check; they are hard rules, not guidance.
+## Change Recovery
 
-Manual QA evidence applies to user-observable behavior or acceptance flows. UI/UX parity evidence applies to visual changes in a prototype-backed repository and consists of the session's parity ledger with every row at MATCH plus the final parity report; a ledger with any other row state is a blocker. Review evidence applies when the repository or implementation process requires review. Blocker evidence applies whenever a required surface could not be exercised.
+Record each change under `## Decisions`. A blocked unit, and a revision the plan reviewer or the architecture flow asks for, are changes only to the plan. A spec gap is a change to behaviour. For any other change, ask the user which of these three it is, and route it by their answer:
 
-Route CI or review fixes back through `implementation-workflow` under the approved scope and execution mode, handing it the fix as a delta over the last reviewed diff so its review gate re-enters at delta scope rather than as a full fan-out. Use the explicitly authorized inline fallback only when that skill is unavailable. If a fix changes scope, behavior, or acceptance criteria, invalidate the requirements spec and plan approvals and return to `requirements-gathering`; if it changes only the plan, invalidate plan approval and return to `implementation-planning`. If it changes execution mode, return only to local mode approval. Refresh evidence and repeat readiness checks after each fix.
+- for a change to scope, behaviour or acceptance criteria, dispatch the writer in `revise spec` mode, and have the spec, any visual spec and the plan approved again;
+- for a change only to the plan, dispatch the writer in `revise plan` mode, and have the plan reviewed and approved again;
+- for a change to the visual direction, dispatch `frontend-designer` for a new visual spec, then the writer in `revise plan` mode.
 
-If PR, CI, tracker, or required evidence access is unavailable, name the inaccessible surface, the exact evidence still needed, and the handoff required. Do not claim readiness from partial evidence.
+When the writer's reply says `Re-review: not needed`, skip the plan re-review.
 
-Do not merge, complete or close a ticket, dismiss comments, or perform another final source-control or tracker mutation without explicit user approval.
+## Resume Rules
 
-Use this readiness shape:
-
-- PR exists or blocker:
-- target, title, description, and linked ticket when one exists:
-- changed scope vs approved plan:
-- implementation, review, manual QA, UI/UX parity, test, and blocker evidence:
-- PR pipeline CI status and fixes:
-- provider mergeability and approval policy:
-- PR comments and review threads:
-- unresolved findings, assumptions, and follow-ups:
-- ticket state, when a ticket exists:
-- prohibited mutations without approval:
+Find the last stage whose artifact and approval record are in the work folder. Refresh the repository, ticket and pull request state, show the user that stage, the dates of its approvals and the current ticket and pull request state, and ask whether to resume after it or from an earlier stage. Never assume an approval the folder does not record. When the checkout has no work folder for the work, start from gathering.
 
 ## Final Report
 
-End with the request summary, with the ticket summary when a ticket exists, approved requirements spec summary, approved plan summary, implementation status, PR link or creation blocker, PR-readiness result, the ticket state when a ticket exists, and remaining risks, blockers, assumptions, or follow-ups.
+End with a summary of the request and the ticket, the approved spec and plan, the implementation status, the pull request link or the blocker that prevented it, the readiness result, the ticket state, the assumptions `spec.md` lists, and the unresolved findings and follow-ups from the readiness checker's last report.
 
 ## Stop Conditions
 
-Stop and recover when working from stale repository or PR context, or stale ticket or parent context when a ticket exists; when an approval or resume prerequisite is missing; when the plan cannot guide implementation and verification; when implementation has no PR or blocker evidence; or when a requested mutation lacks its required authorization.
+Stop and ask the user when an approval or resume prerequisite is missing, when a required agent is missing, when the implementation produced no pull request and no blocker, or when a requested mutation lacks its authorization.

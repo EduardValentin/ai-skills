@@ -216,6 +216,8 @@ export async function launchBrowser() {
     "--disable-gpu",
     "--hide-scrollbars",
     "--allow-file-access-from-files",
+    "--use-mock-keychain",
+    "--password-store=basic",
   ];
   if (process.getuid?.() === 0) flags.push("--no-sandbox");
   const child = spawn(executable, [...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
