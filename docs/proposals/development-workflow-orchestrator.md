@@ -418,8 +418,11 @@ are in the work folder and still match the repository, ticket and PR state.
 | Agent | Tier | Effort | Access | Status |
 |---|---|---|---|---|
 | `context-gatherer` | mid | medium | read-only | new |
-| `spec-plan-writer` | top | extra-high | writes only in the work folder | new |
-| `plan-reviewer` | top | high | read-only | new |
+| `spec-plan-writer` | top | high | writes only in the work folder | new |
+| `spec-plan-reviser` | top | medium | writes only in the work folder | new, shares the writer's prompt |
+| `plan-reviewer` | high | high | read-only | new |
+| `architecture-reviewer` | high | high | read-only | existing |
+| `frontend-designer` | top | low | workspace write | existing |
 | `slice-sizer` | mid | medium | read-only | new |
 | `implementer-small`, `-mid`, `-high` | small, mid, high | from the sizer | workspace write | new |
 | `findings-triager` | high | high | writes only in the work folder | new |
@@ -507,6 +510,32 @@ coordinator removed and the new agents pushed.
 - Whether Codex accepts an effort level per dispatch. If it does not, the
   implementer agents' pinned default effort is the fallback there.
 - The order of the edits and how the tests are updated.
+
+## Planning budget
+
+Planning keeps the top tier for the work that needs it and avoids repeated
+work, without touching the stages, the approval gates, the cap on review rounds
+or what reviewers look for:
+
+- Only spec and plan writing and design direction run on the top tier. The
+  writer runs at high effort, and revisions go to
+  `spec-plan-reviser` at medium effort. The plan and architecture reviewers move
+  to the `high` tier. The designer runs on the top tier at low effort.
+- A revision changes only what its findings and the owner's answers require,
+  and names the headings it changed. A plan re-review checks the earlier
+  findings and looks for new problems only under those headings.
+  A plan or visual change that leaves the implementation alone, such as a
+  copy-text change, skips the plan re-review; the writer says so in its reply.
+- No agent is continued after a pause: waiting on the owner, a usage-limit
+  reset or a revision round. A new agent gets the written findings instead.
+- The spec settles behaviour edge cases before approval: several devices,
+  conflicting or interrupted actions, unsaved or invalid state. A plan reviewer
+  that finds one open reports a spec gap, which goes back to the spec.
+- Every question of one review round reaches the owner at once, in question
+  pickers of up to four, and work continues once after all are answered. A
+  writer's questions are asked one at a time.
+- The code report names the project's decision log, and the writer and the
+  reviewers never ask about what it already accepts.
 
 ## Open questions for the owner
 

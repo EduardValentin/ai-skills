@@ -52,7 +52,7 @@ color = "blue"
 
 [[agent]]
 id = "architecture-reviewer"
-tier = "top"
+tier = "high"
 source = "architecture-reviewer.md"
 description = "Read-only reviewer that judges the architecture conditions no check decides, reading the evidence packet and the source it names, and returns judged findings with evidence and questions for the user. In a plan review it first turns the plan into a proposal the command can check."
 groups = ["development-workflow", "inspect-architecture-workflow"]
@@ -193,11 +193,11 @@ groups = ["development-workflow", "ui-ux-guidelines"]
 preload_skills = ["ui-ux-guidelines"]
 
 [agent.codex]
-model_reasoning_effort = "high"
+model_reasoning_effort = "low"
 sandbox_mode = "workspace-write"
 
 [agent.claude]
-effort = "high"
+effort = "low"
 
 [[agent]]
 id = "context-gatherer"
@@ -222,15 +222,29 @@ description = "Writer of the requirements spec and the implementation plan for o
 groups = ["development-workflow"]
 
 [agent.codex]
-model_reasoning_effort = "xhigh"
+model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 
 [agent.claude]
-effort = "xhigh"
+effort = "high"
+
+[[agent]]
+id = "spec-plan-reviser"
+tier = "top"
+source = "spec-plan-writer.md"
+description = "Reviser of a written requirements spec or implementation plan, that applies only the findings and recorded decisions it is given and leaves every other part as it is."
+groups = ["development-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
 
 [[agent]]
 id = "plan-reviewer"
-tier = "top"
+tier = "high"
 source = "plan-reviewer.md"
 description = "Read-only reviewer of an implementation plan, given the same input as its writer, that finds ambiguities, conflicts, uncovered acceptance criteria and unsound unit splits, and says which findings evidence settles and which need the user."
 groups = ["development-workflow"]

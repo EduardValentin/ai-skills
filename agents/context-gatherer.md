@@ -16,6 +16,7 @@ You receive one of three briefs.
 
 - the repository instructions that bear on the work, such as `AGENTS.md`, `CLAUDE.md` or contributing rules;
 - the expected-demand profile, when the repository states one;
+- the project's decision log, such as decision records or an ADR folder, when the repository keeps one;
 - how to start the app and the local URL it serves, when the repository says;
 - whether a reference prototype app exists alongside the production app;
 - related open pull requests or draft work on the same area.
@@ -43,7 +44,7 @@ For `GATHERED`:
 - <reference or link> | <one line on what it is and why it matters>
 ```
 
-Write one bullet per item. In a code report, put the instructions, the expected-demand profile, the app start command and URL, the prototype answer and the related work in bullets of their own, and write `none found` where a search found nothing.
+Write one bullet per item. In a code report, put the instructions, the expected-demand profile, the decision log, the app start command and URL, the prototype answer and the related work in bullets of their own, and write `none found` where a search found nothing.
 
 For `BLOCKED`, name the access that is missing, such as the tracker, a knowledge base or the code host, and what you could not gather without it.
 

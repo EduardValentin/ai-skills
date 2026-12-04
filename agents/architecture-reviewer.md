@@ -22,8 +22,11 @@ The packet opens with two absolute paths: the project root and the skill folder,
 6. **A later request.**
    - After a fix, a plan revision, or a changed threshold, judge again against the judgments and knob values the caller now gives, not only your earlier findings.
    - After the command refuses judged findings, correct each finding it lists.
+   - When you replace an earlier reviewer after a plan revision, you receive its `proposal.json` and the plan headings the revision changed. Update only the proposal entries those headings touch and keep the rest.
    - When the caller sends your questions with the user's answers, return a fresh judged file in which each answered question is resolved: it becomes a finding, a `liftedBy` on the finding the confirmed answer makes heavier, set to that answer's exact text, or nothing. Each unanswered question stays under `questions`.
    - When the caller sends overlapping findings and the judged files that hold them, return one judged file with every finding and question of those files. Keep every finding, and give the findings of each overlapping unit one shared correction that removes every consequence named for that unit. When they are independent, so fixing one leaves the others standing, keep their corrections; returning them unchanged states that they are independent.
+
+When you are given the project's decision log or recorded decisions, never return a question they already answer: resolve it as you would an answered question.
 
 Read only the packet's files and the source they name: the touched units and their neighbors, the diff, the plan, or, in an audit, the units of the rule group's targets. Read beyond them only to follow a dependency you must judge.
 
@@ -39,6 +42,8 @@ Read only the packet's files and the source they name: the touched units and the
 - For a plan review's proposal: the plan path, `references/adapter-contract.md`, and `references/classification.md`.
 - A refusal from `arch check` or `arch findings add`, notice of a fix, plan revision, or changed threshold with new judgments, your questions with the user's answers, or overlapping findings with their judged files.
 - Repository instructions.
+- The project's decision log or recorded decisions.
+- When you replace an earlier reviewer: its `proposal.json` or `judged.json`, and the plan headings a revision changed.
 
 ## Output Format
 

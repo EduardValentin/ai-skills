@@ -30,8 +30,11 @@ def test_high_tier_is_the_implementer_ceiling():
 
 PINNED = {
     "context-gatherer": ("mid", "medium", "medium"),
-    "spec-plan-writer": ("top", "xhigh", "xhigh"),
-    "plan-reviewer": ("top", "high", "high"),
+    "spec-plan-writer": ("top", "high", "high"),
+    "spec-plan-reviser": ("top", "medium", "medium"),
+    "plan-reviewer": ("high", "high", "high"),
+    "architecture-reviewer": ("high", "high", "high"),
+    "frontend-designer": ("top", "low", "low"),
     "slice-sizer": ("mid", "medium", "medium"),
     "implementer-small": ("small", "medium", "medium"),
     "implementer-mid": ("mid", "medium", "medium"),
@@ -133,10 +136,52 @@ def test_later_rounds_review_the_fix_range_with_every_selected_reviewer():
     assert "A merge conflict is never sent to the triager" in text
 
 
-def test_follow_up_work_continues_the_agent_that_did_the_earlier_work():
-    text = flat(SKILL_MD)
-    assert "Send follow-up work to the agent that did the earlier work" in text
-    assert "every reviewer, verifier or checker rechecking what it reviewed" in text
+def test_nothing_runs_at_the_highest_effort():
+    for agent in MANIFEST["agent"]:
+        assert agent["claude"]["effort"] != "xhigh", agent["id"]
+        assert agent["codex"]["model_reasoning_effort"] != "xhigh", agent["id"]
+
+
+def test_revisions_go_to_the_reviser_that_shares_the_writer_prompt():
+    assert manifest_agent("spec-plan-reviser")["source"] == "spec-plan-writer.md"
+    assert "Send `revise spec` and `revise plan` to `spec-plan-reviser`" in flat(SKILL_MD)
+    writer = flat(AGENTS_DIR / "spec-plan-writer.md")
+    assert "Change only the parts they require and keep every other line as it is" in writer
+    assert "never return `GATHER`" in writer
+    assert "the summary names every heading you changed" in writer
+
+
+def test_no_agent_is_continued_after_a_pause():
+    assert "Never continue an agent after a pause" in flat(SKILL_MD)
+    assert "to a new reviewer" in flat(REPO_ROOT / "skills/workflows/inspect-architecture-workflow/references/flows/plan-review.md")
+
+
+def test_a_review_round_asks_its_questions_together():
+    assert "every question of one review round together" in flat(SKILL_MD)
+    assert "ask the user all its questions together" in flat(IMPLEMENTATION_MD)
+
+
+def test_a_re_review_checks_earlier_findings_and_the_changed_headings_only():
+    reviewer = flat(AGENTS_DIR / "plan-reviewer.md")
+    assert "look for new problems only under the changed headings" in reviewer
+    assert "the earlier findings and the headings the writer changed" in flat(SKILL_MD)
+
+
+def test_a_revision_that_leaves_the_implementation_alone_skips_the_re_review():
+    assert "`Re-review: not needed`, skip the plan re-review" in flat(SKILL_MD)
+    assert "A revision needs no re-review only when it changes no unit's files" in flat(AGENTS_DIR / "spec-plan-writer.md")
+
+
+def test_behaviour_edge_cases_are_settled_in_the_spec():
+    assert "**Behaviour edge cases.**" in (AGENTS_DIR / "spec-plan-writer.md").read_text()
+    assert "report it as a `spec gap`" in flat(AGENTS_DIR / "plan-reviewer.md")
+    assert "A spec gap is a change to behaviour" in flat(SKILL_MD)
+
+
+def test_writers_and_reviewers_know_the_decision_log():
+    assert "the project's decision log" in flat(AGENTS_DIR / "context-gatherer.md")
+    for prompt in ["spec-plan-writer.md", "plan-reviewer.md", "architecture-reviewer.md"]:
+        assert "decision log" in flat(AGENTS_DIR / prompt), prompt
 
 
 REMOVED = ["requirements-gathering", "implementation-planning", "implementation-workflow", "implementation-coordinator"]

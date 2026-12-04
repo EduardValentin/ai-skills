@@ -26,7 +26,7 @@ On `UNIT BLOCKED`, the plan must change. Record the blocker under `## Decisions`
 
 - `FIXES WRITTEN`: size the fix slices, run them as units, and start the next round.
 - `NOTHING TO FIX`: the gate passes.
-- `NEEDS USER`: relay its questions to the user one at a time and record the answers. Each question asks whether to change the plan or the scope. When the user approves a change, follow the change recovery rules in `SKILL.md`. Otherwise dispatch the triager again with the same round's reports; it reads the answers in `packet.md`.
+- `NEEDS USER`: ask the user all its questions together, as a review round's questions, and record the answers. Each question asks whether to change the plan or the scope. When the user approves a change, follow the change recovery rules in `SKILL.md`. Otherwise dispatch the triager again with the same round's reports; it reads the answers in `packet.md`.
 
 **Later rounds.** A fix can introduce a problem in any reviewer's area, so every selected reviewer is dispatched again. Each receives the diff of the fixes' commit range as its review target, and its own earlier findings with the triager's dispositions. It confirms its findings are resolved and reviews only that range, never the whole diff again. Triage follows each round as above, and the gate passes when the triager returns `NOTHING TO FIX` for the latest range.
 
