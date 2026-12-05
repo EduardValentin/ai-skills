@@ -39,7 +39,7 @@ Every agent this workflow names has its model and effort pinned in its own defin
 
 Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing.
 
-Never continue an agent after a pause: waiting on the user, a usage-limit reset, or any other agent's work, such as a revision. Dispatch a new one with the written findings. Only the architecture flow keeps its reviewer from proposal to judgement, while just its commands run.
+Continue an agent whenever you go back to it: with the user's answers, for the writer's plan after its spec, or for a reviewer to check fixes. Dispatching an agent again means continuing it. Dispatch a new one, with the written findings, only after a usage-limit reset or when the harness cannot continue it.
 
 When an agent returns `QUESTIONS` or `NEEDS USER`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask a writer's questions one at a time, and every question of one review round together: one question picker, up to four questions each, with any further pickers right after. Continue once all are answered.
 
@@ -79,8 +79,8 @@ On `GATHERED`, append the report verbatim under `## Gathered context`. On `BLOCK
 
 Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its first line:
 
-- `QUESTIONS`: relay each question with its options and the writer's recommendation, then dispatch the writer again in the same mode.
-- `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, append each report under `## Gathered context`, then dispatch the writer again.
+- `QUESTIONS`: relay each question with its options and the writer's recommendation, then continue the writer.
+- `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, append each report under `## Gathered context`, then continue the writer.
 - `SPEC WRITTEN`: present `spec.md` to the user. When they approve it, record the approval under `## Approvals` in their words and with the date.
 
 When the user asks for changes instead, record them under `## Decisions` and dispatch the writer in `revise spec` mode.
@@ -89,14 +89,14 @@ When the user asks for changes instead, record them under `## Decisions` and dis
 
 Read the `UI appearance decision` line at the end of `spec.md`. When it is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the path of `spec.md` as the approved spec, the brief kind below, the app's start command and local URL from the code report, and any inspiration the user supplied:
 
-- `new app or page`: send an `Explore` brief. Show the user the mockups, then dispatch a new designer with their pick or mix and the mockup paths, and receive the visual spec.
+- `new app or page`: send an `Explore` brief. Show the user the mockups, then send their pick or mix to the designer and receive the visual spec.
 - `changes existing UI`: send a `Decide` brief.
 
 Save the visual spec verbatim to `visual-spec.md`. Picking a mockup is not approval; the visual spec is approved with the plan.
 
 ## Plan And Plan Review
 
-Dispatch `spec-plan-writer` in `plan` mode. Handle `QUESTIONS` and `GATHER` as in the Spec stage. On `PLAN WRITTEN`, dispatch `plan-reviewer` with the work folder path.
+Continue the writer in `plan` mode. Handle `QUESTIONS` and `GATHER` as in the Spec stage. On `PLAN WRITTEN`, dispatch `plan-reviewer` with the work folder path.
 
 When the reviewer selection includes architecture plan review, also invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the path of `plan.md` and the upcoming changes it states. Run the flow's commands, dispatch its agents with the project's decision log when the code report names one, and put its questions to the user with the plan reviewer's questions of the same round. Where the flow has the plan's author revise the plan, dispatch the writer in `revise plan` mode with the flow's findings. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review. Stop there and ask the user to choose: run `inspect-architecture-workflow` with `baseline` now and then continue with the plan review, or continue without an architecture plan review. That choice removes architecture plan review from the selection, so later revisions neither re-enter the flow nor ask again, and `packet.md` records `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently, and never create the model on your own initiative.
 

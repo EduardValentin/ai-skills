@@ -205,8 +205,8 @@ The orchestrator dispatches `spec-plan-writer`. It returns exactly one of:
 - **The spec**, written to `spec.md`.
 
 The orchestrator relays questions one at a time, appends the answers to the
-packet, and dispatches the writer again. Each dispatch is fresh and reads the
-work folder; nothing depends on continuing an earlier agent.
+packet, and continues the writer, which goes on to write the plan once the
+spec is approved.
 
 The spec holds scope, decisions, acceptance criteria, non-goals, risks,
 alternatives, verification surfaces, the expected-demand profile, the
@@ -488,7 +488,7 @@ coordinator removed and the new agents pushed.
 5. Effort for implementers stays between low and high.
 6. One `context-gatherer` with three briefs; at most five documents.
 7. The writer may ask for more gathering instead of searching widely itself.
-8. Each writer dispatch is fresh and reads the work folder.
+8. One writer writes the spec and the plan; revisions go to a new reviser.
 9. Approving the spec accepts the assumptions it lists.
 10. Implementers commit per unit.
 11. A merge conflict between parallel slices is resolved by an implementer of
@@ -526,8 +526,10 @@ or what reviewers look for:
   findings and looks for new problems only under those headings.
   A plan or visual change that leaves the implementation alone, such as a
   copy-text change, skips the plan re-review; the writer says so in its reply.
-- No agent is continued after a pause: waiting on the owner, a usage-limit
-  reset or a revision round. A new agent gets the written findings instead.
+- When the orchestrator goes back to an agent, to pass on the owner's answers,
+  to have the writer write the plan after the spec, or to have a reviewer check
+  the fixes to what it reviewed, it continues that agent. A new agent gets the written findings only after a
+  usage-limit reset or when the harness cannot continue the old one.
 - The spec settles behaviour edge cases before approval: several devices,
   conflicting or interrupted actions, unsaved or invalid state. A plan reviewer
   that finds one open reports a spec gap, which goes back to the spec.

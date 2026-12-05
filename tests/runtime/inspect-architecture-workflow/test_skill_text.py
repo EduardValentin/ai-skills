@@ -810,7 +810,7 @@ def test_accepting_by_threshold_drops_check_findings_and_has_judged_ones_judged_
         assert "covering some rules leaves it with the rest" in text, name
         assert "arch model explain-thresholds" in text, name
         assert "no longer appears at all" not in text, name
-    assert "condition names that knob needs a new reviewer to judge it again" in flow_text("plan-review")
+    assert "condition names that knob needs the reviewer to judge it again" in flow_text("plan-review")
 
 
 def test_every_reviewer_reply_is_one_json_object_carrying_its_disputes():
