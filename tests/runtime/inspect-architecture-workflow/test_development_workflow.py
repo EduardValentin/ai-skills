@@ -151,9 +151,11 @@ def test_revisions_go_to_the_reviser_that_shares_the_writer_prompt():
     assert "the summary names every heading you changed" in writer
 
 
-def test_no_agent_is_continued_after_a_pause():
-    assert "Never continue an agent after a pause" in flat(SKILL_MD)
-    assert "to a new reviewer" in flat(REPO_ROOT / "skills/workflows/inspect-architecture-workflow/references/flows/plan-review.md")
+def test_agents_are_continued_until_a_usage_limit_reset():
+    skill = flat(SKILL_MD)
+    assert "Dispatching an agent again means continuing it" in skill
+    assert "only after a usage-limit reset" in skill
+    assert "to the same reviewer" in flat(REPO_ROOT / "skills/workflows/inspect-architecture-workflow/references/flows/plan-review.md")
 
 
 def test_a_review_round_asks_its_questions_together():

@@ -63,7 +63,7 @@ defined in `references/rules/vocabulary.md`.
    and `references/classification.md`, and only report its commands to the user with the result,
    since this flow never edits the model; later disputes go to the user as open questions.
 8. Put each question to the user, or return them to the calling workflow to ask. Send the questions,
-   the answers, `proposal.json` and `judged.json` to a new reviewer; it returns a fresh judged file,
+   the answers, `proposal.json` and `judged.json` to the same reviewer; it returns a fresh judged file,
    written over `judged.json`, in which each answered question became a finding, a `liftedBy` on a
    finding, or nothing, and unanswered ones remain. Never edit a judged file by hand. This flow never
    writes the model: tell the user that the `add-upcoming` model edit remembers an answer.
@@ -75,14 +75,14 @@ defined in `references/rules/vocabulary.md`.
 10. The printed result lists each clarification request under `Incomplete:` on its own
     `- clarification: <task>: <reason>` line, naming the fact the task leaves open; report them apart.
 11. If the verdict is `SHOULD_CHANGE` or `INCOMPLETE` and fewer than `planFixRounds` revisions have
-    been made, the plan's author revises it; count it and run steps 4 to 6 again with a new reviewer,
+    been made, the plan's author revises it; count it and run steps 4 to 6 again with the same reviewer,
     given the earlier `proposal.json` and the changed plan headings. It judges the new `judgments` into
     a fresh `judged.json`, and steps 8 and 9 follow; never pass judged findings from before the
     revision. After `planFixRounds` revisions, hand what remains to the user instead.
 12. This flow only reports findings. The user accepts one after it with a model edit: an exception
     (`add-exception`, `'*'` as the `to` end for a unit, port, or component), a rule status (`set-rule`
     `advisory` or `off`, the only way to accept a cycle), or a threshold, after which a judged finding
-    whose condition names that knob needs a new reviewer to judge it again.
+    whose condition names that knob needs the reviewer to judge it again.
 13. Return the printed result, the clarification requests, the open questions, and the revision
     count; show `Inherited findings` and `Wider observations` to the user as non-blocking. The
     verdict line is what the caller returns: `OK` passes a gate; `SHOULD_CHANGE` and `INCOMPLETE` block it.
