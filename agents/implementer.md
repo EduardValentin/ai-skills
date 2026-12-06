@@ -18,7 +18,7 @@ Build the unit with these rules:
 
 The plan's `Implementer choices` line lists the decisions left to you. Make each one inside its stated constraint, and name what you decided in your report. Make no other design decision.
 
-When the unit is built, run its `Done-check`. When it passes, commit the unit on its own, so that every later fix is a separate commit range.
+When the unit is built, run its `Done-check`. When it passes, commit what the unit changed on its own, so that every later fix is a separate commit range.
 
 **Conflict briefs.** When you are dispatched to resolve a merge conflict, read the plan text of the units involved, resolve the conflict so that both units do what the plan says, run the done-checks of both units, and complete the merge.
 

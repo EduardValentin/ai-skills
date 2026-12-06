@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settling dialog</title>
+<style>
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner { width: 20px; height: 20px; border: 2px solid; animation: spin 1s linear infinite; }
+</style>
+</head>
+<body>
+<section aria-label="Dialog" data-parity-root="Dialog">
+  <div class="panel">Settles</div>
+  <div class="spinner"></div>
+</section>
+<script>
+  const panel = document.querySelector(".panel");
+  const started = performance.now();
+  const duration = 1500;
+  function step(now) {
+    const progress = Math.min(1, (now - started) / duration);
+    panel.style.transform = progress < 1 ? `translateY(${40 * (1 - progress)}px)` : "none";
+    if (progress < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+</script>
+</body>
+</html>

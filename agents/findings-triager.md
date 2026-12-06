@@ -12,9 +12,9 @@ Read every report you are given, then `plan.md`, `spec.md`, the user's answers u
 2. **Resolve conflicts.** When two findings suggest incompatible fixes, choose the one the plan, the spec and the repository instructions support, and record why.
 3. **Reject only for cause.** Reject a finding only when it is technically wrong, outside the approved scope, or overridden by repository instructions. Record the reason. Check a claim against the code before you reject it.
 4. **Write fix slices.** For every accepted blocker and major finding, write a fix slice in the plan's unit format, titled `## Unit F<k>: <title>` so its id never collides with a plan unit, with its `Implementer choices`, `Done-check` and `Loads` lines, and one added line, `- Addresses: <finding ids>`. Group findings into one slice when the same edit fixes them. Record each minor finding with a disposition and write no slice for it.
-5. **Ask when the fix changes the plan.** When a fix would change the plan, the scope, behaviour or acceptance criteria, return `NEEDS USER` with the question and the options, and write no slice for that finding.
+5. **Ask when the fix is not an implementer's to make.** When a fix would change the plan, the scope, behaviour or acceptance criteria, or needs something only the user can supply, return `NEEDS USER` with the question and the options, and write no slice for that finding.
 
-A failed combined check, a failed CI check and an unresolved pull request comment are findings like any other. A merge conflict never reaches you.
+A failed combined check, a failed CI check, an unresolved pull request comment and a blocked verifier report are findings like any other. When one arrives without the evidence you need to decide it, write a slice that only gathers that evidence, with its commands dictated, and decide when its report comes back. A merge conflict never reaches you.
 
 Write the fix slices to `fixes-<n>.md` in the work folder, where `<n>` is the round number you are given. Start the file with the plan's `Execution shape` heading, so the sizer and the implementers read it like a plan.
 
@@ -35,7 +35,7 @@ The first line is `FIXES WRITTEN`, `NOTHING TO FIX` or `NEEDS USER`, alone. Then
 | CC1 | code-cleanliness-reviewer | fix in F1 | <one line> |
 ```
 
-A disposition is `fix in F<k>`, `merged into <id>`, `rejected`, `recorded, minor`, or `needs user`. For `FIXES WRITTEN`, end with the path of `fixes-<n>.md`. For `NEEDS USER`, end with numbered questions, each with its options, and write the slices for the findings that do not depend on an answer.
+A disposition is `fix in F<k>`, `evidence in F<k>`, `merged into <id>`, `rejected`, `recorded, minor`, or `needs user`. For `FIXES WRITTEN`, end with the path of `fixes-<n>.md`. For `NEEDS USER`, end with numbered questions, each with its options, and write the slices for the findings that do not depend on an answer.
 
 ## Boundaries
 

@@ -1,10 +1,12 @@
 # Durable map
 
-The adopting project commits three parity files under `.parity/`. Sessions
-read and extend them; snapshots, diffs and the ledger stay in the gitignored
-session folder `.parity/sessions/<session>/`. `scripts/parity_map.py` checks
-the map and its states file, prints one row, turns the ledger plus the map
-into the capture manifest, and converts a legacy recipe folder once.
+The adopting project commits three parity files under `.parity/`, and
+optionally a setup command. Sessions read and extend them; snapshots, diffs
+and the ledger stay in the gitignored session folder
+`.parity/sessions/<session>/`. `scripts/parity_map.py` checks the map and
+its states file, joins a ledger to the map, prints one row, turns the ledger
+plus the map into the capture manifest, and converts a legacy recipe folder
+once.
 
 ## Files
 
@@ -18,6 +20,10 @@ into the capture manifest, and converts a legacy recipe folder once.
   into a state, read from the directory holding the map. The map's `States`
   column names its entries. The implementer maintains it; the verifier reads
   it and never writes it. A missing file reads as empty.
+- `.parity/parity-setup`: optional, an executable the project owns that
+  signs in, seeds data and prints route parameters before a capture. The
+  capture command runs it; `capture.md`, "Authentication and project setup",
+  gives the contract. `check` reports it when it is not executable.
 
 ## States file
 
@@ -39,7 +45,13 @@ A step is an object with exactly one key:
 | `{"fill": ["selector", "text"]}` | Two strings: selector, then text. |
 | `{"waitFor": "selector"}` | Non-empty selector string, for an element a step makes appear. |
 | `{"wait": 250}` | Non-negative integer milliseconds. Allowed but warned. |
+| `{"route": {"url": "**/api/items", "status": 503, "json": {}}}` | A URL pattern, an optional HTTP status (default 200), and exactly one of `json` (any JSON value) or `body` (text). Every matching request gets this answer instead of reaching the server. |
+| `{"clock": "2026-01-15T10:00:00Z"}` | An ISO 8601 date-time or non-negative epoch milliseconds; the page sees this fixed time. |
 | `{"use": "state"}` | Name of another entry, spliced in place. |
+
+`route` and `clock` steps apply before the page loads, wherever they sit in
+the list, so a state that needs a mocked server answer or a fixed date is
+captured like any other.
 
 `use` expands the named entry's steps for the same side: a `use` in a
 `prototype` list takes the other entry's prototype steps, and a step list
@@ -51,10 +63,10 @@ reaches it, extending another state with `use` rather than repeating its
 steps.
 
 Readiness belongs to the capture command, which lets the page settle
-(network idle, fonts, two animation frames) before the steps and waits for
-network idle, the root, finished animations, fonts and two animation frames after the last step
-(`capture.md`). States never carry readiness steps: no `waitFor` on the root,
-no settle sleeps.
+(network idle, fonts, two animation frames) before the steps and, after the
+last step, waits for network idle, the root, finished animations, a still
+root subtree, fonts and two animation frames (`capture.md`). States never
+carry readiness steps: no `waitFor` on the root, no settle sleeps.
 
 `check` reports two warnings, which do not fail it:
 
@@ -99,7 +111,7 @@ Header, exactly:
 | `Id` | `C<n>`, unique, strictly increasing down the table. |
 | `Prototype component` | React component name, or `root:<selector>` to address the prototype side by selector. |
 | `Real app root` | CSS selector or `data-parity-root` value, passed through to the capture command. |
-| `Routes (real → prototype)` | `<real route> → <prototype route>`; `->` is also accepted. Exactly one arrow, with a space on both sides; both sides non-empty. |
+| `Routes (real → prototype)` | `<real route> → <prototype route>`; `->` is also accepted. Exactly one arrow, with a space on both sides; both sides non-empty. A route may hold `{name}` placeholders (letters, digits, dash or underscore), which the capture fills from the setup's parameters, such as `/programs/{programId}`. |
 | `States` | Comma-separated `name` or `name (state)`. Names are unique per row. Each `state` is a name defined in `parity-states.json` in the map's directory. At least one state. |
 | `Viewports` | Empty for the full set, or comma-separated `WxH` integers. |
 | `Ignore` | Empty, or `;`-separated `proto:<entry>` and `real:<entry>` where an entry is `hook:<data-parity value>` or `path:<snapshot path prefix>` (the diff command's ignore grammar). |
@@ -121,7 +133,7 @@ Example row:
 ## CLI
 
 ```
-parity_map.py check <map>
+parity_map.py check <map> [--ledger <ledger>]
 parity_map.py row <map> <id>
 parity_map.py manifest <map> --ledger <ledger> --prototype-url U --real-url U
   --viewports WxH,... [--only-viewports WxH,...] --out <file>
@@ -138,9 +150,18 @@ header expected. Checked: header, cell count, id format, duplicate or
 non-increasing ids, empty component or root, routes arrow, state syntax and
 duplicate names, viewport syntax, ignore syntax, confidence, every state
 reference, which must name an entry of `parity-states.json` (a `.json`
-reference is rejected with a pointer to `migrate-actions`), and the states
-file itself as States file describes. An unreadable states file, or one that
-is not a JSON object, is one problem line.
+reference is rejected with a pointer to `migrate-actions`), route
+placeholders, the setup command's permissions, and the states file itself as
+States file describes. An unreadable states file, or one that is not a JSON
+object, is one problem line.
+
+With `--ledger`, a valid map is also joined to the ledger exactly as
+`manifest` joins it (below), so an implementer sees the problems the
+verifier's manifest would hit. Join problems and the route warning print
+with the others, in the same words `manifest` uses. A ledger `State` that
+spells a row's states-file reference instead of its name names the right
+spelling:
+`ledger row L1: state "order-hover" is not in map row C3 States; "order-hover" is the states-file reference of "hover (order-hover)", so write "hover"`.
 
 `row` and `manifest` run `check` first and print its warnings on stderr.
 `row` then prints the row as JSON, each state with its `reference` and its
@@ -176,7 +197,8 @@ row named in `Map id`:
 
 - The map row supplies the routes, roots, ignore lists and state
   references. The ledger `Route` is informational; when it differs from the
-  map's real route a warning goes to stderr and the map route is used.
+  map's real route, where a placeholder matches any one path segment, a
+  warning goes to stderr and the map route is used, placeholders and all.
 - The ledger `State` must be one of the map row's `States`; otherwise exit 1
   naming the ledger row. A `Map id` missing from the map, or a ledger row
   with other than nine cells, also exits 1 naming the row.
@@ -218,7 +240,9 @@ Ignore entries are the side-stripped diff grammar strings, ready for
 `--ignore-prototype` and `--ignore-real`. Rechecking only some viewports is
 the caller's business through `--only-viewports`.
 
-The capture command also reads two optional top-level objects, `prototype`
-and `real`, each `{"storageState": <file>, "headers": {<name>: <value>}}`,
-for authenticated captures. The agent adds them to the written manifest by
-hand; `manifest` never emits them. See `capture.md`, "Manifest mode".
+When `.parity/parity-setup` exists, `manifest` adds its absolute path as
+the top-level `setup` key, and the capture command runs it for sign-in,
+seeded data and route parameters. A project without a setup command may add
+fixed `prototype` and `real` objects, each `{"storageState": <file>,
+"headers": {<name>: <value>}}`, to the written manifest by hand; `manifest`
+never emits them. See `capture.md`, "Manifest mode".

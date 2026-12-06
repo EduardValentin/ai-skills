@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import functools
+import http.server
 import json
 import os
 import re
@@ -7,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -179,6 +182,137 @@ class CaptureCommandTests(unittest.TestCase):
             self.assertEqual(result["verdict"], "MATCH")
 
 
+FAKE_PLAYWRIGHT = """
+const fs = require("fs");
+const log = (entry) => fs.appendFileSync(process.env.FAKE_PLAYWRIGHT_LOG, JSON.stringify(entry) + "\\n");
+const page = {
+  route: async (url) => log({ route: url }),
+  clock: { setFixedTime: async (time) => log({ clock: time }) },
+  goto: async (url) => { log({ goto: url }); throw new Error("fake page stops here"); },
+  close: async () => {},
+};
+const context = {
+  setExtraHTTPHeaders: async (headers) => log({ headers }),
+  newPage: async () => page,
+  close: async () => log({ closeContext: true }),
+};
+module.exports = {
+  chromium: {
+    launch: async () => ({
+      newContext: async (options) => { log({ newContext: options }); return context; },
+      close: async () => log({ closeBrowser: true }),
+    }),
+  },
+};
+"""
+
+SETUP_SCRIPT = """#!/bin/sh
+if [ "$1" = start ]; then
+  echo "start $PARITY_REAL_URL $(pwd)" >> "$SETUP_LOG"
+  cat "$SETUP_OUTPUT"
+  exit "${SETUP_EXIT:-0}"
+fi
+echo "stop" >> "$SETUP_LOG"
+cat >> "$SETUP_LOG"
+"""
+
+
+class QuietFixtureHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+class CaptureSetupTests(unittest.TestCase):
+    def setUp(self) -> None:
+        if node_path() is None:
+            self.skipTest("node is not on PATH")
+        self.temp = tempfile.TemporaryDirectory()
+        self.work = Path(self.temp.name).resolve()
+        fake = self.work / "fake-modules" / "playwright"
+        fake.mkdir(parents=True)
+        (fake / "index.js").write_text(FAKE_PLAYWRIGHT, encoding="utf-8")
+        self.setup_file = self.work / ".parity" / "parity-setup"
+        self.setup_file.parent.mkdir()
+        self.setup_file.write_text(SETUP_SCRIPT, encoding="utf-8")
+        self.setup_file.chmod(0o755)
+        self.log = self.work / "playwright.log"
+        self.setup_log = self.work / "setup.log"
+        self.env = base_env()
+        self.env.update({
+            "NODE_PATH": str(self.work / "fake-modules"),
+            "FAKE_PLAYWRIGHT_LOG": str(self.log),
+            "SETUP_LOG": str(self.setup_log),
+            "SETUP_OUTPUT": str(self.work / "setup-output.json"),
+        })
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def capture(self, rows: list[dict[str, object]], setup_output: object, **manifest_keys: object) -> subprocess.CompletedProcess[str]:
+        write_json(self.work / "setup-output.json", setup_output)
+        data = manifest(rows, ["800x600"], base_url="http://localhost:8000/")
+        data["setup"] = str(self.setup_file)
+        data.update(manifest_keys)
+        manifest_path = write_json(self.work / "manifest.json", data)
+        return run_capture(["--manifest", str(manifest_path), "--out", str(self.work / "out")], cwd=self.work, env=self.env)
+
+    def browser_log(self) -> list[dict[str, object]]:
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def test_setup_output_fills_routes_merges_auth_and_tears_down(self) -> None:
+        output = {"real": {"storageState": "auth/real.json", "headers": {"X-Tenant": "t1"}}, "params": {"programId": 42}, "teardown": True}
+        row = manifest_row("R1", "R1", ["800x600"], realRoute="programs/{programId}", realSteps=[{"route": {"url": "**/api/programs/*", "json": {"items": []}}}])
+        completed = self.capture([row], output, real={"headers": {"X-Base": "1"}})
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        entries = self.browser_log()
+        real_context = next(entry["newContext"] for entry in entries if "newContext" in entry and "storageState" in entry["newContext"])
+        self.assertEqual(real_context["storageState"], str(self.work / "auth" / "real.json"))
+        self.assertIn({"headers": {"X-Base": "1", "X-Tenant": "t1"}}, entries)
+        real_goto = entries.index({"goto": "http://localhost:8000/programs/42"})
+        self.assertEqual(entries[real_goto - 1], {"route": "**/api/programs/*"})
+        setup_lines = self.setup_log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(setup_lines[0], f"start http://localhost:8000/ {self.work}")
+        self.assertEqual(setup_lines[1], "stop")
+        self.assertEqual(json.loads("\n".join(setup_lines[2:])), output)
+
+    def test_missing_route_parameter_names_the_row_and_skips_the_browser(self) -> None:
+        row = manifest_row("R1", "R1", ["800x600"], realRoute="programs/{programId}")
+        completed = self.capture([row], {"params": {}, "teardown": True})
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        self.assertEqual(completed.stderr, 'row R1: real route "programs/{programId}" needs parameter "programId", which the setup did not print\n')
+        self.assertEqual(self.browser_log(), [])
+        self.assertIn("stop", self.setup_log.read_text(encoding="utf-8").splitlines())
+
+    def test_failing_setup_stops_before_the_browser_without_teardown(self) -> None:
+        self.env["SETUP_EXIT"] = "3"
+        completed = self.capture([manifest_row("R1", "R1", ["800x600"])], {"teardown": True})
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        self.assertTrue(completed.stderr.startswith(f"setup {self.setup_file} start exited 3: "), completed.stderr)
+        self.assertEqual(self.browser_log(), [])
+        self.assertNotIn("stop", self.setup_log.read_text(encoding="utf-8").splitlines())
+
+    def test_unknown_setup_key_is_reported_and_teardown_still_runs(self) -> None:
+        completed = self.capture([manifest_row("R1", "R1", ["800x600"])], {"session": "x", "teardown": True})
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        self.assertEqual(
+            completed.stderr,
+            f'setup {self.setup_file} start output has unknown key "session" (expected prototype, real, params, teardown)\n',
+        )
+        self.assertIn("stop", self.setup_log.read_text(encoding="utf-8").splitlines())
+
+    def test_clock_step_gets_its_own_context_and_is_set_before_navigation(self) -> None:
+        row = manifest_row("R1", "R1", ["800x600"], realSteps=[{"clock": "2026-01-15T10:00:00Z"}])
+        completed = self.capture([row], {})
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        entries = self.browser_log()
+        clock = entries.index({"clock": "2026-01-15T10:00:00Z"})
+        self.assertIn("newContext", entries[clock - 1])
+        self.assertEqual(entries[clock + 1], {"goto": "http://localhost:8000/fixture.html"})
+        self.assertEqual(entries[clock + 2], {"closeContext": True})
+
+
 class CaptureParsingTests(unittest.TestCase):
     def setUp(self) -> None:
         if node_path() is None:
@@ -208,7 +342,7 @@ class CaptureParsingTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 2, completed.stderr)
         self.assertEqual(
             completed.stderr,
-            'usage: actions file steps.json step 1: unknown step "dance" (expected one of click, hover, waitFor, press, fill, wait)\n',
+            'usage: actions file steps.json step 1: unknown step "dance" (expected one of click, hover, waitFor, press, fill, wait, route, clock)\n',
         )
 
     def test_header_without_separator_exits_two(self) -> None:
@@ -264,8 +398,23 @@ class CaptureParsingTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 2, completed.stderr)
         self.assertEqual(
             completed.stderr,
-            'usage: manifest manifest.json row 0 protoSteps step 1: unknown step "dance" (expected one of click, hover, waitFor, press, fill, wait)\n',
+            'usage: manifest manifest.json row 0 protoSteps step 1: unknown step "dance" (expected one of click, hover, waitFor, press, fill, wait, route, clock)\n',
         )
+
+    def test_malformed_route_and_clock_steps_exit_two(self) -> None:
+        rows = [manifest_row("R1", "R1", ["800x600"], realSteps=[{"route": {"url": "**/api", "json": {}, "body": "x"}}])]
+        completed = self.run_in_temp(["--manifest", "manifest.json"], files={"manifest.json": manifest(rows, ["800x600"])})
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertEqual(
+            completed.stderr,
+            'usage: manifest manifest.json row 0 realSteps step 0: "route" expects {url, status?, json | body} with a URL pattern, an HTTP status, and either a JSON value or a text body\n',
+        )
+        completed = self.run_in_temp(
+            ["--viewport", "800x600", "--real-url", FIXTURE_URL, "--real-root", "x", "--real-actions", "steps.json"],
+            files={"steps.json": [{"clock": "soon"}]},
+        )
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertEqual(completed.stderr, 'usage: actions file steps.json step 0: "clock" expects an ISO 8601 date-time string or epoch milliseconds\n')
 
     def test_prototype_actions_without_prototype_url_exits_two(self) -> None:
         completed = self.run_in_temp(
@@ -521,6 +670,53 @@ class CaptureBrowserTests(unittest.TestCase):
             self.assertIn("real 800x600 step 0 click: ", completed.stderr)
             self.assertTrue(completed.stderr.rstrip().endswith(" (row R1)"), completed.stderr)
             self.assertFalse((out / "R1" / "real-800x600.json").exists())
+
+
+    def test_root_that_keeps_moving_until_readiness_ends_is_captured_at_rest(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            completed = self.capture(
+                [
+                    "--real-url", (FIXTURE.parent / "settling.html").as_uri(),
+                    "--real-root", '[data-parity-root="Dialog"]',
+                    "--viewport", "800x600",
+                    "--out", work,
+                ],
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            panel = support.read_json(Path(work) / "real-800x600.json")["root"]["children"][0]
+            self.assertEqual(panel["style"].get("transform", "none"), "none")
+
+    def test_root_that_never_stops_moving_names_the_moving_node(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            completed = self.capture(
+                [
+                    "--real-url", (FIXTURE.parent / "restless.html").as_uri(),
+                    "--real-root", '[data-parity-root="Dialog"]',
+                    "--timeout", "1500",
+                    "--viewport", "800x600",
+                    "--out", work,
+                ],
+            )
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            self.assertEqual(completed.stderr, 'real 800x600: layout did not settle within 1500 ms: "section > div:nth-of-type(1)" still moves\n')
+
+    def test_route_and_clock_steps_answer_requests_and_fix_the_time(self) -> None:
+        handler = functools.partial(QuietFixtureHandler, directory=str(FIXTURE.parent))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_address[1]}/"
+        with tempfile.TemporaryDirectory() as work:
+            out = Path(work) / "out"
+            steps = [{"clock": "2026-01-15T10:00:00Z"}, {"route": {"url": "**/api/status", "status": 503, "json": {"message": "down"}}}]
+            row = manifest_row("R1", "R1", ["800x600"], realRoute="mocked-status.html", realRoot="Status", realSteps=steps)
+            manifest_path = write_json(Path(work) / "manifest.json", manifest([row], ["800x600"], base_url=base))
+            completed = self.capture(["--manifest", str(manifest_path), "--out", str(out)])
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertRegex(completed.stdout, r"real 800x600 \d+ nodes children=2 steps=2 root=section region \"Status\"")
+            texts = [child["ownText"] for child in support.read_json(out / "R1" / "real-800x600.json")["root"]["children"]]
+            self.assertEqual(texts, ["2026-01-15T10:00:00.000Z", "503 down"])
 
 
 if __name__ == "__main__":

@@ -528,8 +528,14 @@ or what reviewers look for:
   copy-text change, skips the plan re-review; the writer says so in its reply.
 - When the orchestrator goes back to an agent, to pass on the owner's answers,
   to have the writer write the plan after the spec, or to have a reviewer check
-  the fixes to what it reviewed, it continues that agent. A new agent gets the written findings only after a
-  usage-limit reset or when the harness cannot continue the old one.
+  the fixes to what it reviewed, the bundled `agent_pause.py` decides from the
+  recorded time of the agent's last reply whether to continue it or start a
+  new one. The writer is always continued; any other agent idle past the
+  prompt cache lifetime is replaced by a new one given the written findings.
+- Rule-checking reviewers (code cleanliness, design system, performance) run
+  on the `high` tier; the security reviewer stays on the top tier. The sizer
+  sizes by what a unit leaves open, never by what depends on its result, and
+  the triager gathers evidence through dictated slices before it judges.
 - The spec settles behaviour edge cases before approval: several devices,
   conflicting or interrupted actions, unsaved or invalid state. A plan reviewer
   that finds one open reports a spec gap, which goes back to the spec.

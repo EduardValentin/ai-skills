@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 STATES_FILE = "parity-states.json"
 SIDES = ("prototype", "real")
-STEP_KINDS = ("click", "hover", "press", "fill", "wait", "waitFor", "use")
+STEP_KINDS = ("click", "hover", "press", "fill", "wait", "waitFor", "use", "route", "clock")
+ROUTE_KEYS = frozenset({"url", "status", "json", "body"})
 LENGTH_WARNING = 12
 NAME_CHARS = "[A-Za-z0-9_-]+"
 NAME_PATTERN = re.compile(f"^{NAME_CHARS}$")
@@ -59,12 +61,48 @@ def step_problem(step: Any) -> str | None:
     kind, value = next(iter(step.items()))
     if kind not in STEP_KINDS:
         return f'unknown kind "{kind}"'
-    if kind == "fill" and not is_fill_value(value):
-        return '"fill" expects [selector, text]'
-    if kind == "wait" and not (isinstance(value, int) and not isinstance(value, bool) and value >= 0):
-        return '"wait" expects milliseconds'
-    if kind != "fill" and kind != "wait" and not (isinstance(value, str) and value):
-        return f'"{kind}" expects a non-empty string'
+    if kind == "fill":
+        return None if is_fill_value(value) else '"fill" expects [selector, text]'
+    if kind == "wait":
+        return None if is_milliseconds(value) else '"wait" expects milliseconds'
+    if kind == "route":
+        return route_problem(value)
+    if kind == "clock":
+        return None if is_clock_time(value) else '"clock" expects an ISO 8601 date-time string or epoch milliseconds'
+    return None if isinstance(value, str) and value else f'"{kind}" expects a non-empty string'
+
+
+def is_milliseconds(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def is_clock_time(value: Any) -> bool:
+    if is_milliseconds(value):
+        return True
+    if not isinstance(value, str) or not value:
+        return False
+    try:
+        datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+    except ValueError:
+        return False
+    return True
+
+
+def route_problem(value: Any) -> str | None:
+    if not isinstance(value, dict):
+        return '"route" expects an object with url, optional status, and json or body'
+    unknown = sorted(set(value) - ROUTE_KEYS)
+    if unknown:
+        return f'"route" has unknown key "{unknown[0]}"'
+    if not (isinstance(value.get("url"), str) and value["url"]):
+        return '"route" expects a non-empty url pattern'
+    status = value.get("status", 200)
+    if not (isinstance(status, int) and not isinstance(status, bool) and 100 <= status <= 599):
+        return '"route" status must be an HTTP status code'
+    if ("json" in value) == ("body" in value):
+        return '"route" expects exactly one of json or body'
+    if "body" in value and not isinstance(value["body"], str):
+        return '"route" body must be a string'
     return None
 
 

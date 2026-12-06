@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Restless dialog</title></head>
+<body>
+<section aria-label="Dialog" data-parity-root="Dialog">
+  <div class="panel">Never settles</div>
+</section>
+<script>
+  const panel = document.querySelector(".panel");
+  let offset = 0;
+  function step() {
+    offset = (offset + 1) % 40;
+    panel.style.transform = `translateX(${offset}px)`;
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+</script>
+</body>
+</html>

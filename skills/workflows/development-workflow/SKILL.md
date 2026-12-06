@@ -2,7 +2,7 @@
 name: development-workflow
 description: Use when coordinating one piece of development work from intake, or resuming it at a stage its work folder evidences.
 compatibility: >-
-  Requires repository, PR and CI access, tracker access when the work has a ticket, and this repository's workflow agents. Without `spec-plan-writer`, `plan-reviewer`, `slice-sizer`, `findings-triager` or an implementer agent, stop at that stage and name the missing agent; another missing agent is replaced by a fresh generic subagent given its role. Also uses `inspect-architecture-workflow` for a selected architecture plan review; without it, that review is not offered.
+  Requires repository, PR and CI access, tracker access when the work has a ticket, Python 3, and this repository's workflow agents. Without `spec-plan-writer`, `plan-reviewer`, `slice-sizer`, `findings-triager` or an implementer agent, stop at that stage and name it; another missing agent is replaced by a fresh generic subagent given its role. Uses `inspect-architecture-workflow` for a selected architecture plan review; without it, that review is not offered.
 metadata:
   ai-skills-category: procedural
   ai-skills-invocation: manual
@@ -39,7 +39,7 @@ Every agent this workflow names has its model and effort pinned in its own defin
 
 Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing.
 
-Continue an agent whenever you go back to it: with the user's answers, for the writer's plan after its spec, or for a reviewer to check fixes. Dispatching an agent again means continuing it. Dispatch a new one, with the written findings, only after a usage-limit reset or when the harness cannot continue it.
+Record every agent reply by running `scripts/agent_pause.py` with `replied <work folder> <agent> <agent id>`. Before you go back to an agent, run it with `next <work folder> <agent>`, adding `--unit <id>` for an implementer, and continue the agent it names or dispatch a new one, as you also do when the harness cannot continue it. A new agent gets its stage's inputs and the `reports/` paths of its earlier findings and their dispositions.
 
 When an agent returns `QUESTIONS` or `NEEDS USER`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask a writer's questions one at a time, and every question of one review round together: one question picker, up to four questions each, with any further pickers right after. Continue once all are answered.
 
@@ -83,7 +83,7 @@ Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its
 - `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, append each report under `## Gathered context`, then continue the writer.
 - `SPEC WRITTEN`: present `spec.md` to the user. When they approve it, record the approval under `## Approvals` in their words and with the date.
 
-When the user asks for changes instead, record them under `## Decisions` and dispatch the writer in `revise spec` mode.
+When the user asks for changes instead, record them under `## Decisions` and send a `revise spec`.
 
 ## Visual Direction
 
@@ -98,12 +98,12 @@ Save the visual spec verbatim to `visual-spec.md`. Picking a mockup is not appro
 
 Continue the writer in `plan` mode. Handle `QUESTIONS` and `GATHER` as in the Spec stage. On `PLAN WRITTEN`, dispatch `plan-reviewer` with the work folder path.
 
-When the reviewer selection includes architecture plan review, also invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the path of `plan.md` and the upcoming changes it states. Run the flow's commands, dispatch its agents with the project's decision log when the code report names one, and put its questions to the user with the plan reviewer's questions of the same round. Where the flow has the plan's author revise the plan, dispatch the writer in `revise plan` mode with the flow's findings. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review. Stop there and ask the user to choose: run `inspect-architecture-workflow` with `baseline` now and then continue with the plan review, or continue without an architecture plan review. That choice removes architecture plan review from the selection, so later revisions neither re-enter the flow nor ask again, and `packet.md` records `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently, and never create the model on your own initiative.
+When the reviewer selection includes architecture plan review, also invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the path of `plan.md` and the upcoming changes it states. Run the flow's commands, dispatch its agents with the project's decision log when the code report names one, and put its questions to the user with the plan reviewer's questions of the same round. Where the flow has the plan's author revise the plan, send a `revise plan` with the flow's findings. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review. Stop there and ask the user to choose: run `inspect-architecture-workflow` with `baseline` now and then continue with the plan review, or continue without an architecture plan review. That choice removes architecture plan review from the selection, so later revisions neither re-enter the flow nor ask again, and `packet.md` records `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently, and never create the model on your own initiative.
 
 Act on the plan reviewer's first line:
 
 - `CLEAN`: the review passes.
-- `CHANGES REQUIRED`: when a finding is a `spec gap`, route the round through change recovery as a change to behaviour, and send its other findings with the plan revision that follows. Otherwise ask the user every finding marked as needing the user. Then send the settled findings and the answers to the writer in `revise plan` mode once, and dispatch `plan-reviewer` again with the earlier findings and the headings the writer changed. Do this at most twice. Relay every finding still open after the second revision, record the answers, and dispatch the writer in `revise plan` mode once more.
+- `CHANGES REQUIRED`: when a finding is a `spec gap`, route the round through change recovery as a change to behaviour, and send its other findings with the plan revision that follows. Otherwise ask the user every finding marked as needing the user. Then send the settled findings and the answers in one `revise plan`, and dispatch `plan-reviewer` again with the earlier findings and the headings the revision changed. Do this at most twice. Relay every finding still open after the second revision, record the answers, and send one more `revise plan`.
 
 Present `plan.md` to the user with the plan reviewer's last result, and the architecture verdict when that review ran. When they approve it, record the approval under `## Approvals` in their words and with the date.
 
@@ -127,11 +127,11 @@ Merge only when the user explicitly approves the merge, by dispatching the check
 
 Record each change under `## Decisions`. A blocked unit, and a revision the plan reviewer or the architecture flow asks for, are changes only to the plan. A spec gap is a change to behaviour. For any other change, ask the user which of these three it is, and route it by their answer:
 
-- for a change to scope, behaviour or acceptance criteria, dispatch the writer in `revise spec` mode, and have the spec, any visual spec and the plan approved again;
-- for a change only to the plan, dispatch the writer in `revise plan` mode, and have the plan reviewed and approved again;
-- for a change to the visual direction, dispatch `frontend-designer` for a new visual spec, then the writer in `revise plan` mode.
+- for a change to scope, behaviour or acceptance criteria, send a `revise spec`, and have the spec, any visual spec and the plan approved again;
+- for a change only to the plan, send a `revise plan`, and have the plan reviewed and approved again;
+- for a change to the visual direction, dispatch `frontend-designer` for a new visual spec, then send a `revise plan`.
 
-When the writer's reply says `Re-review: not needed`, skip the plan re-review.
+When the reviser's reply says `Re-review: not needed`, skip the plan re-review.
 
 ## Resume Rules
 

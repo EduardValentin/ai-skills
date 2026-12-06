@@ -48,7 +48,7 @@ capture-snapshots.mjs --out <dir> --viewport WxH [--viewport WxH ...]
 | Flag | Meaning |
 |---|---|
 | `--out <dir>` | Required. Output folder, created if missing. |
-| `--manifest <file>` | Manifest mode (see below). Excludes `--viewport` and every `--prototype-*` / `--real-*` flag. |
+| `--manifest <file>` | Manifest mode (see below). Excludes `--viewport` and every `--prototype-*` / `--real-*` flag. Runs the project setup the manifest names. |
 | `--only-viewports WxH,...` | Manifest mode only. Keep only these viewports in every row. |
 | `--viewport WxH` | Per-side mode, required, repeatable. One capture pass per viewport, e.g. `1440x900`. |
 | `--prototype-url URL` | Prototype page to open. Requires exactly one of `--prototype-component` or `--prototype-root`. |
@@ -78,11 +78,13 @@ cached per `(side, viewport, storage state, color scheme, headers)`, so the
 prototype and the real app never share cookies or storage; every capture
 opens its own page in the matching context and closes it afterwards.
 
-Per capture: `goto` the URL with `waitUntil: "load"`, run `--wait-for` if
-given, let the page settle and run the side's steps (see Steps) when it has
-any, wait for readiness, resolve the root (component name on the prototype side, or
-the given selector/attribute value otherwise), inject the snapshot script
-and evaluate `paritySnapshot(root)`, then write the result as compact JSON.
+Per capture: register the side's `route` answers and fixed `clock` (see
+Steps), `goto` the URL with `waitUntil: "load"`, run `--wait-for` if given,
+let the page settle and run the side's other steps when it has any, wait for
+readiness, which also resolves the root (component name on the prototype
+side, or the given selector/attribute value otherwise), inject the snapshot
+script and evaluate `paritySnapshot(root)`, then write the result as compact
+JSON.
 
 Settling means the page reaches `networkidle`, `document.fonts.ready`
 settles and two animation frames pass; it never waits for the root, so a
@@ -96,18 +98,25 @@ fibers yet or a component that mounts late is retried until `--timeout`;
 every finite CSS animation and transition on the page has finished
 (`document.getAnimations()` polled each frame; infinite ones such as
 spinners are ignored, and the pointer is already parked at the top-left
-corner after the last step);
+corner after the last step); the root resolves, and every element box in
+its subtree stays still for 200 ms, read each frame with
+`getBoundingClientRect`, which catches motion that script drives, such as a
+JavaScript spring that is still settling (elements running an infinite
+animation, and their descendants, are left out);
 `document.fonts.ready` settles (skipped when the page has no
 `document.fonts`); and two animation frames pass. Each wait has the
-`--timeout` budget. A root that never appears fails the capture with one
-of:
+`--timeout` budget. A wait that runs out fails the capture with one of:
 
 ```
 <side> <WxH>: root "<selector>" did not appear within <timeout> ms
 <side> <WxH>: no roots found for component "<name>" within <timeout> ms
 <side> <WxH>: animations did not finish within <timeout> ms
+<side> <WxH>: layout did not settle within <timeout> ms: "<path>" still moves
 <side> <WxH>: fonts and paint did not settle within <timeout> ms
 ```
+
+`<path>` is the moving element's snapshot path, such as
+`section > div:nth-of-type(2)`.
 
 Root resolution errors — more than one root for the named component (every
 candidate selector is printed) — a readiness timeout, any other readiness
@@ -135,12 +144,23 @@ prototype route, root or steps is a usage error, as is a `protoSteps` or
 message names the row index, the key and the step index). `ignore` is for
 the diff step and is not read here.
 
-Two optional top-level objects carry authentication, added by hand or copied
-from the flags; `parity_map.py` does not emit them:
+Three optional top-level keys prepare the session. `setup` is the path of
+the project's setup command, which `parity_map.py manifest` writes when
+`.parity/parity-setup` exists (see Authentication and project setup). `prototype` and `real`
+each carry a fixed `storageState` and `headers` for that side, written by
+hand when a project has no setup command:
 
 ```json
 "prototype": {"storageState": "auth/proto-state.json", "headers": {"X-Debug": "1"}},
 "real": {"storageState": "auth/real-state.json", "headers": {"X-Tenant": "acme"}}
+```
+
+A route may hold `{name}` placeholders. They are filled from the setup's
+`params`, URL-encoded, before the browser launches. A placeholder with no
+value fails the run before any capture, with one line per gap, such as:
+
+```
+row <rowId>: <side> route "<route>" needs parameter "<name>", which the setup did not print
 ```
 
 Rows run in manifest order; each row runs its viewports, intersected with
@@ -166,11 +186,15 @@ not `MATCH`, read from the ledger's evidence cell, through
 
 A side's steps come from the manifest row's `protoSteps` / `realSteps` in
 manifest mode, or from a recipe file (`--prototype-actions FILE` /
-`--real-actions FILE`, a JSON array of steps) in per-side mode. They run in
-order after the page settles, each with the `--timeout` budget:
+`--real-actions FILE`, a JSON array of steps) in per-side mode. `route` and
+`clock` steps apply before navigation, wherever they sit in the list; the
+others run in order after the page settles, each with the `--timeout`
+budget:
 
 | Step | Runs |
 |---|---|
+| `{"route": {"url": "**/api/items", "status": 200, "json": []}}` | `page.route` answering every matching request with `route.fulfill`; `status` defaults to 200, and exactly one of `json` or `body` (text) is given |
+| `{"clock": "2026-01-15T10:00:00Z"}` | `page.clock.setFixedTime` with an ISO date-time or epoch milliseconds; the capture gets its own browser context so the fixed time never leaks into another capture |
 | `{"click": "selector"}` | `page.click` |
 | `{"hover": "selector"}` | `page.hover` |
 | `{"press": "Key"}` | `page.keyboard.press` |
@@ -192,24 +216,49 @@ the pointer's resting place never leaks into a capture and a hover state
 must move the pointer onto its target itself. A failing step prints
 `<side> <WxH> step <i> <kind>: <error>` and counts as a failed capture.
 
-## Authentication
+## Authentication and project setup
 
 `--<side>-storage-state FILE` goes to `browser.newContext({ storageState })`;
 `--<side>-header "Name: value"` goes to `context.setExtraHTTPHeaders`. In a
-manifest, the `prototype` and `real` objects above carry the same two
-values. Produce the storage state once with a short login script run with
-the same Playwright the capture resolves:
+manifest, the `prototype` and `real` objects carry the same two values.
 
-```js
-const { chromium } = require("playwright");
-const browser = await chromium.launch(), page = await browser.newPage();
-await page.goto("http://localhost:3000/login");
-await page.fill("#email", process.env.USER_EMAIL); await page.fill("#password", process.env.USER_PASSWORD);
-await page.click("button[type=submit]"); await page.waitForURL("**/home");
-await page.context().storageState({ path: "auth/real-state.json" }); await browser.close();
-```
+A project whose captures need sign-in, seeded data or real ids commits that
+work once as `.parity/parity-setup`, an executable it owns. The skill fixes
+only the contract; how the command signs in or seeds data is the project's
+business. In manifest mode the capture command runs it, so sessions are
+created right before the browser starts and stay fresh for the whole run:
 
-Keep the state file out of Git; it holds session cookies and local storage.
+1. `parity-setup start` runs from the folder that holds `.parity/`, with
+   `PARITY_PROTOTYPE_URL`, `PARITY_REAL_URL` and `PARITY_OUT` (the absolute
+   `--out` folder, a good place for state files) added to the environment.
+2. It prints one JSON object on stdout and nothing else (logs belong on
+   stderr); every key is optional:
+
+   ```json
+   {
+     "prototype": {"storageState": ".parity/sessions/s1/proto.json", "headers": {}},
+     "real": {"storageState": ".parity/sessions/s1/real.json", "headers": {"X-Tenant": "t1"}},
+     "params": {"programId": "42"},
+     "teardown": true
+   }
+   ```
+
+   A relative `storageState` resolves against the folder the setup runs
+   from. Setup headers are added to the manifest's headers, and a setup
+   storage state replaces the manifest's. `params` values are strings or
+   numbers.
+3. When `teardown` is `true`, `parity-setup stop` runs after the browser
+   closes, even when captures failed, with the start output on stdin, so a
+   project that deletes its test users at teardown deletes them only once
+   the capture is done. A failing `stop` prints a `warning:` line and leaves
+   the exit code alone.
+
+A `start` that fails or prints anything other than that object stops the
+run with exit 1 and one line on stderr, such as
+`setup <path> start exited 3: <last stderr line>`, before the browser
+launches; `stop` still runs when the output was JSON with `teardown: true`.
+`start` and `stop` each have five minutes. Keep state files out of Git;
+they hold session cookies and local storage.
 
 ## Output files and summary line
 
@@ -243,7 +292,7 @@ come from the captured root node. Error lines on stderr start with
 | Code | Meaning |
 |---|---|
 | `0` | Every requested capture wrote its file. |
-| `1` | At least one capture errored; errors were printed to stderr and the rest still ran. |
+| `1` | At least one capture errored, and the rest still ran; or the setup failed or left a route parameter unfilled, and nothing was captured. Errors go to stderr. |
 | `2` | A usage error, or Playwright could not be resolved. |
 
 The browser and every cached context are always closed, including after a

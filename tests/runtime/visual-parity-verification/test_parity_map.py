@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -327,6 +328,60 @@ class StatesReferenceTests(ParityMapCase):
         self.assertIn("cannot read states file", completed.stdout)
 
 
+class CheckLedgerTests(ParityMapCase):
+    def test_ledger_that_joins_passes_silently(self) -> None:
+        self.write_map(ROW_C1, ROW_C2)
+        ledger = self.write_ledger(ledger_row("L1", "C1", "/orders", "hover"), ledger_row("L2", "C2", "/checkout", "default"))
+        completed = run_map("check", str(self.map_path), "--ledger", str(ledger))
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual(completed.stdout, "")
+
+    def test_ledger_state_spelled_as_its_reference_names_the_correct_spelling(self) -> None:
+        self.write_map(ROW_C1)
+        ledger = self.write_ledger(ledger_row("L1", "C1", "/orders", "order-hover"))
+        completed = run_map("check", str(self.map_path), "--ledger", str(ledger))
+        self.assertEqual(completed.returncode, 1)
+        self.assertEqual(
+            completed.stdout,
+            'ledger row L1: state "order-hover" is not in map row C1 States; "order-hover" is the states-file reference of "hover (order-hover)", so write "hover"\n',
+        )
+
+    def test_ledger_join_reports_unknown_map_ids_and_states_like_manifest(self) -> None:
+        self.write_map(ROW_C1)
+        ledger = self.write_ledger(ledger_row("L1", "C7", "/orders", "default"), ledger_row("L2", "C1", "/orders", "focused"))
+        completed = run_map("check", str(self.map_path), "--ledger", str(ledger))
+        self.assertEqual(completed.returncode, 1)
+        lines = completed.stdout.splitlines()
+        self.assertEqual(len(lines), 2, completed.stdout)
+        self.assertTrue(lines[0].startswith("ledger row L1: map id C7 is not in "), lines[0])
+        self.assertEqual(lines[1], 'ledger row L2: state "focused" is not in map row C1 States')
+
+    def test_ledger_route_mismatch_is_a_warning(self) -> None:
+        self.write_map(ROW_C1)
+        ledger = self.write_ledger(ledger_row("L1", "C1", "/orders?tab=open", "default"))
+        completed = run_map("check", str(self.map_path), "--ledger", str(ledger))
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, "warning: ledger row L1: route /orders?tab=open differs from map row C1 real route /orders\n")
+
+    def test_ledger_route_with_a_filled_placeholder_matches_silently(self) -> None:
+        self.write_map(ROW_C1.replace("/orders → /orders", "/orders/{orderId} → /orders/1"))
+        ledger = self.write_ledger(ledger_row("L1", "C1", "/orders/42", "default"))
+        completed = run_map("check", str(self.map_path), "--ledger", str(ledger))
+        self.assertEqual(completed.returncode, 0, completed.stdout)
+        self.assertEqual(completed.stdout, "")
+
+    def test_bad_route_placeholder_fails(self) -> None:
+        completed = run_map("check", str(self.write_map(ROW_C1.replace("/orders → /orders", "/orders/{order id} → /orders/{x"))))
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn('row C1: Routes placeholder "{order id}" must be letters, digits, dash or underscore', completed.stdout)
+
+    def test_setup_that_is_not_executable_fails(self) -> None:
+        (self.root / "parity-setup").write_text("#!/bin/sh\n", encoding="utf-8")
+        completed = run_map("check", str(self.write_map(ROW_C1)))
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("parity-setup is not an executable file", completed.stdout)
+
+
 class ManifestTests(ParityMapCase):
     def manifest(self, ledger: Path, *extra: str, map_path: Path | None = None):
         out = self.root / "manifest.json"
@@ -519,6 +574,29 @@ class ManifestTests(ParityMapCase):
         written = support.run_ledger("--ledger", str(ledger), "--row", "L2", "--expected", "D1: approved")
         self.assertEqual(written.returncode, 0, written.stderr)
         self.assertIn("| L2 | C1 | /orders | empty | OrderSummary | [data-parity-root=\"OrderSummary\"] | modified | EXPECTED | D1: approved |", ledger.read_text(encoding="utf-8"))
+
+    def test_manifest_records_the_setup_beside_the_map(self) -> None:
+        setup = self.root / "parity-setup"
+        setup.write_text("#!/bin/sh\necho '{}'\n", encoding="utf-8")
+        os.chmod(setup, 0o755)
+        self.write_map(ROW_C1)
+        completed, out = self.manifest(self.write_ledger(ledger_row("L1", "C1", "/orders", "default")))
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual(support.read_json(out)["setup"], str(setup.resolve()))
+
+    def test_manifest_without_setup_has_no_setup_key(self) -> None:
+        self.write_map(ROW_C1)
+        completed, out = self.manifest(self.write_ledger(ledger_row("L1", "C1", "/orders", "default")))
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertNotIn("setup", support.read_json(out))
+
+    def test_manifest_keeps_route_placeholders_for_the_capture(self) -> None:
+        self.write_map(ROW_C1.replace("/orders → /orders", "/orders/{orderId} → /orders/{orderId}"))
+        completed, out = self.manifest(self.write_ledger(ledger_row("L1", "C1", "/orders/{orderId}", "default")))
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertEqual(completed.stderr, "")
+        row = support.read_json(out)["rows"][0]
+        self.assertEqual((row["realRoute"], row["protoRoute"]), ("/orders/{orderId}", "/orders/{orderId}"))
 
     def test_bad_viewports_flag_exits_two(self) -> None:
         self.write_map(ROW_C1)

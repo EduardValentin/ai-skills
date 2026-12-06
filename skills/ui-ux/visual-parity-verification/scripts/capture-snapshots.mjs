@@ -1,11 +1,17 @@
 #!/usr/bin/env node
 
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 
 const DEFAULT_TIMEOUT_MS = 30000;
+const SETUP_TIMEOUT_MS = 300000;
+const STILL_WINDOW_MS = 200;
+const SETUP_KEYS = new Set(["prototype", "real", "params", "teardown"]);
+const ROUTE_KEYS = new Set(["url", "status", "json", "body"]);
+const PLACEHOLDER = /\{([A-Za-z0-9_-]+)\}/g;
 
 const SIDE_FLAGS = {
   "--prototype-url": ["prototype", "url"],
@@ -32,6 +38,18 @@ const VALUE_FLAGS = new Set([
 ]);
 
 const isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
+const isMilliseconds = (value) => Number.isInteger(value) && value >= 0;
+const isHttpStatus = (value) => Number.isInteger(value) && value >= 100 && value <= 599;
+
+function isRouteAnswer(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (Object.keys(value).some((key) => !ROUTE_KEYS.has(key))) return false;
+  if (!isNonEmptyString(value.url)) return false;
+  if (value.status !== undefined && !isHttpStatus(value.status)) return false;
+  if (("json" in value) === ("body" in value)) return false;
+  return !("body" in value) || typeof value.body === "string";
+}
+
 const STEP_SHAPES = {
   click: { accepts: isNonEmptyString, expects: "a selector string" },
   hover: { accepts: isNonEmptyString, expects: "a selector string" },
@@ -42,8 +60,17 @@ const STEP_SHAPES = {
     expects: "[selector, text]",
   },
   wait: { accepts: (value) => Number.isFinite(value) && value >= 0, expects: "a non-negative number of milliseconds" },
+  route: {
+    accepts: isRouteAnswer,
+    expects: "{url, status?, json | body} with a URL pattern, an HTTP status, and either a JSON value or a text body",
+  },
+  clock: {
+    accepts: (value) => isMilliseconds(value) || (isNonEmptyString(value) && Number.isFinite(Date.parse(value))),
+    expects: "an ISO 8601 date-time string or epoch milliseconds",
+  },
 };
 const STEP_KINDS = Object.keys(STEP_SHAPES);
+const BEFORE_NAVIGATION = new Set(["route", "clock"]);
 
 class CaptureError extends Error {}
 
@@ -217,18 +244,18 @@ function loadRecipes(files) {
   return recipes;
 }
 
-function parseAuth(entry, where) {
+function parseAuth(entry, where, fail = usageError) {
   const auth = { storageState: null, headers: {} };
   if (entry === undefined || entry === null) return auth;
-  if (typeof entry !== "object" || Array.isArray(entry)) usageError(`${where} must be an object with "storageState" and/or "headers"`);
+  if (typeof entry !== "object" || Array.isArray(entry)) fail(`${where} must be an object with "storageState" and/or "headers"`);
   if (entry.storageState !== undefined && entry.storageState !== null) {
-    if (!isNonEmptyString(entry.storageState)) usageError(`${where}.storageState must be a file path`);
+    if (!isNonEmptyString(entry.storageState)) fail(`${where}.storageState must be a file path`);
     auth.storageState = entry.storageState;
   }
   if (entry.headers !== undefined && entry.headers !== null) {
     const headers = entry.headers;
     const valid = typeof headers === "object" && !Array.isArray(headers) && Object.values(headers).every((value) => typeof value === "string");
-    if (!valid) usageError(`${where}.headers must be an object of header name to string value`);
+    if (!valid) fail(`${where}.headers must be an object of header name to string value`);
     auth.headers = headers;
   }
   return auth;
@@ -287,6 +314,7 @@ function loadManifest(file) {
   for (const key of ["prototypeUrl", "realUrl"]) {
     if (!isNonEmptyString(data[key])) usageError(`manifest ${file}: "${key}" must be a non-empty string`);
   }
+  if (data.setup !== undefined && !isNonEmptyString(data.setup)) usageError(`manifest ${file}: "setup" must be a file path`);
   const rows = data.rows.map((row, index) => parseManifestRow(row, index, file));
   const rowsById = new Map();
   for (const row of rows) {
@@ -305,8 +333,115 @@ function loadManifest(file) {
     realUrl: directoryUrl(data.realUrl, `manifest ${file}: "realUrl"`),
     prototype: parseAuth(data.prototype, `manifest ${file}: "prototype"`),
     real: parseAuth(data.real, `manifest ${file}: "real"`),
+    setup: data.setup ? path.resolve(data.setup) : null,
     rows,
   };
+}
+
+function lastLine(text) {
+  const lines = String(text || "").split("\n").map((line) => line.trim()).filter(Boolean);
+  return lines.length > 0 ? lines[lines.length - 1] : "no output on stderr";
+}
+
+function runSetupCommand(setup, action, input) {
+  const result = spawnSync(setup.file, [action], {
+    cwd: setup.cwd,
+    env: setup.env,
+    input,
+    encoding: "utf8",
+    timeout: SETUP_TIMEOUT_MS,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  const label = `setup ${setup.file} ${action}`;
+  if (result.error) return { failure: `${label}: ${firstLine(result.error)}` };
+  if (result.status !== 0) {
+    const how = result.status === null ? `was killed by ${result.signal}` : `exited ${result.status}`;
+    return { failure: `${label} ${how}: ${lastLine(result.stderr)}` };
+  }
+  return { stdout: result.stdout };
+}
+
+function startSetup(manifest, options) {
+  const setup = {
+    file: manifest.setup,
+    cwd: path.dirname(path.dirname(manifest.setup)),
+    env: {
+      ...process.env,
+      PARITY_PROTOTYPE_URL: manifest.prototypeUrl,
+      PARITY_REAL_URL: manifest.realUrl,
+      PARITY_OUT: path.resolve(options.out),
+    },
+  };
+  const started = runSetupCommand(setup, "start");
+  if (started.failure) throw new CaptureError(started.failure);
+  try {
+    setup.data = JSON.parse(started.stdout);
+  } catch (error) {
+    throw new CaptureError(`setup ${setup.file} start printed invalid JSON: ${firstLine(error)}`);
+  }
+  setup.output = started.stdout;
+  setup.teardown = Boolean(setup.data && setup.data.teardown === true);
+  return setup;
+}
+
+function stopSetup(setup) {
+  const stopped = runSetupCommand(setup, "stop", setup.output);
+  if (stopped.failure) console.error(`warning: ${stopped.failure}`);
+}
+
+function setupOutput(setup) {
+  const where = `setup ${setup.file} start output`;
+  const fail = (message) => {
+    throw new CaptureError(message);
+  };
+  const data = setup.data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) fail(`${where} must be a JSON object`);
+  const unknown = Object.keys(data).find((key) => !SETUP_KEYS.has(key));
+  if (unknown) fail(`${where} has unknown key "${unknown}" (expected ${[...SETUP_KEYS].join(", ")})`);
+  if (data.teardown !== undefined && typeof data.teardown !== "boolean") fail(`${where}: "teardown" must be true or false`);
+  const params = data.params === undefined ? {} : data.params;
+  const validParams = params && typeof params === "object" && !Array.isArray(params)
+    && Object.values(params).every((value) => typeof value === "string" || Number.isFinite(value));
+  if (!validParams) fail(`${where}: "params" must be an object of name to string or number`);
+  const sideAuth = (side) => {
+    const auth = parseAuth(data[side], `${where}: "${side}"`, fail);
+    return { ...auth, storageState: auth.storageState && path.resolve(setup.cwd, auth.storageState) };
+  };
+  return { prototype: sideAuth("prototype"), real: sideAuth("real"), params };
+}
+
+function mergeAuth(base, extra) {
+  return { storageState: extra.storageState || base.storageState, headers: { ...base.headers, ...extra.headers } };
+}
+
+function missingParams(route, params) {
+  return [...route.matchAll(PLACEHOLDER)].map((match) => match[1]).filter((name) => !Object.hasOwn(params, name));
+}
+
+function fillRoute(route, params) {
+  return route.replace(PLACEHOLDER, (placeholder, name) => (
+    Object.hasOwn(params, name) ? encodeURIComponent(String(params[name])) : placeholder
+  ));
+}
+
+function applySetup(manifest, setup) {
+  let params = {};
+  if (setup) {
+    const output = setupOutput(setup);
+    manifest.prototype = mergeAuth(manifest.prototype, output.prototype);
+    manifest.real = mergeAuth(manifest.real, output.real);
+    params = output.params;
+  }
+  const problems = [];
+  for (const row of manifest.rows) {
+    for (const [key, side] of [["realRoute", "real"], ["protoRoute", "prototype"]]) {
+      for (const name of missingParams(row[key], params)) {
+        problems.push(`row ${row.id}: ${side} route "${row[key]}" needs parameter "${name}", ${setup ? "which the setup did not print" : "and the manifest names no setup"}`);
+      }
+      row[key] = fillRoute(row[key], params);
+    }
+  }
+  return problems;
 }
 
 function tryRequire(localRequire, spec) {
@@ -366,12 +501,17 @@ class ContextPool {
   async acquire(side, viewport, auth) {
     const key = JSON.stringify([side, viewport.label, auth.storageState || "", this.colorScheme || "", auth.headers]);
     if (this.contexts.has(key)) return this.contexts.get(key);
+    const context = await this.create(viewport, auth);
+    this.contexts.set(key, context);
+    return context;
+  }
+
+  async create(viewport, auth) {
     const contextOptions = { viewport: { width: viewport.width, height: viewport.height } };
     if (this.colorScheme) contextOptions.colorScheme = this.colorScheme;
     if (auth.storageState) contextOptions.storageState = auth.storageState;
     const context = await this.browser.newContext(contextOptions);
     if (Object.keys(auth.headers).length > 0) await context.setExtraHTTPHeaders(auth.headers);
-    this.contexts.set(key, context);
     return context;
   }
 
@@ -391,8 +531,27 @@ async function runStep(page, step, timeout) {
   return page.waitForSelector(value, { timeout });
 }
 
+function routeAnswer(value) {
+  const answer = { status: value.status === undefined ? 200 : value.status };
+  if ("json" in value) answer.json = value.json;
+  else answer.body = value.body;
+  return answer;
+}
+
+async function prepareNavigation(page, steps) {
+  for (const [index, { kind, value }] of steps.entries()) {
+    try {
+      if (kind === "route") await page.route(value.url, (route) => route.fulfill(routeAnswer(value)));
+      if (kind === "clock") await page.clock.setFixedTime(value);
+    } catch (error) {
+      throw new StepFailure(index, kind, error);
+    }
+  }
+}
+
 async function runRecipe(page, steps, timeout) {
   for (const [index, step] of steps.entries()) {
+    if (BEFORE_NAVIGATION.has(step.kind)) continue;
     try {
       await runStep(page, step, timeout);
     } catch (error) {
@@ -474,17 +633,81 @@ async function awaitAnimations(page, timeout) {
     .catch(readinessTimeout(`animations did not finish within ${timeout} ms`));
 }
 
+function layoutIsStill({ root, windowMs }) {
+  const findRoot = () => {
+    let found = null;
+    try {
+      found = document.querySelector(root);
+    } catch {
+      found = null;
+    }
+    return found || document.querySelector(`[data-parity-root="${root.replace(/["\\]/g, "\\$&")}"]`);
+  };
+  const describe = (element, top) => {
+    const segments = [];
+    for (let node = element; node && node !== top; node = node.parentElement) {
+      const tag = node.tagName.toLowerCase();
+      let index = 1;
+      for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+        if (sibling.tagName.toLowerCase() === tag) index += 1;
+      }
+      segments.unshift(`${tag}:nth-of-type(${index})`);
+    }
+    return [top.tagName.toLowerCase(), ...segments].join(" > ");
+  };
+  const top = findRoot();
+  if (!top) return true;
+  const spinning = typeof document.getAnimations === "function"
+    ? document.getAnimations()
+      .filter((animation) => animation.playState === "running" && animation.effect && animation.effect.target
+        && !Number.isFinite(animation.effect.getComputedTiming().endTime))
+      .map((animation) => animation.effect.target)
+    : [];
+  const elements = [top, ...top.querySelectorAll("*")].filter((element) => !spinning.some((target) => target.contains(element)));
+  const boxes = elements.map((element) => {
+    const box = element.getBoundingClientRect();
+    return [box.x, box.y, box.width, box.height];
+  });
+  const now = performance.now();
+  const previous = globalThis.__parityLayout;
+  globalThis.__parityLayout = { elements, boxes, since: now, moving: null };
+  if (!previous) return false;
+  globalThis.__parityLayout.moving = previous.moving;
+  if (previous.elements.length !== elements.length) return false;
+  const changed = elements.findIndex((element, index) => element !== previous.elements[index]
+    || boxes[index].some((value, edge) => Math.abs(value - previous.boxes[index][edge]) > 0.01));
+  if (changed >= 0) {
+    globalThis.__parityLayout.moving = describe(elements[changed], top);
+    return false;
+  }
+  Object.assign(globalThis.__parityLayout, { since: previous.since, moving: previous.moving });
+  return now - previous.since >= windowMs;
+}
+
+async function awaitStillLayout(page, root, timeout) {
+  await page.waitForFunction(layoutIsStill, { root, windowMs: STILL_WINDOW_MS }, { timeout, polling: "raf" })
+    .catch(async (error) => {
+      if (!error || error.name !== "TimeoutError") throw error;
+      const moving = await page.evaluate(() => globalThis.__parityLayout && globalThis.__parityLayout.moving).catch(() => null);
+      throw new CaptureError(`layout did not settle within ${timeout} ms${moving ? `: "${moving}" still moves` : ""}`);
+    });
+}
+
 async function awaitSettled(page, timeout) {
   await page.waitForLoadState("networkidle", { timeout });
   await awaitPaint(page, timeout);
 }
 
 async function awaitReady(page, job, runtime) {
-  await page.waitForLoadState("networkidle", { timeout: runtime.options.timeout });
+  const { timeout } = runtime.options;
+  await page.waitForLoadState("networkidle", { timeout });
   if (job.component) await awaitComponent(page, job, runtime);
   else await awaitRoot(page, job, runtime);
-  await awaitAnimations(page, runtime.options.timeout);
-  await awaitPaint(page, runtime.options.timeout);
+  await awaitAnimations(page, timeout);
+  const root = job.component ? await resolvePrototypeRoot(page, job, runtime.rootFinderPath) : job.root;
+  await awaitStillLayout(page, root, timeout);
+  await awaitPaint(page, timeout);
+  return root;
 }
 
 async function resolvePrototypeRoot(page, job, rootFinderPath) {
@@ -527,17 +750,20 @@ function describeFailure(job, error) {
 }
 
 async function captureOne(job, runtime) {
-  const { options, rootFinderPath, snapshotScriptPath } = runtime;
-  const context = await runtime.pool.acquire(job.side, job.viewport, job.auth);
+  const { options, snapshotScriptPath } = runtime;
+  const fixedClock = job.steps.some((step) => step.kind === "clock");
+  const context = fixedClock
+    ? await runtime.pool.create(job.viewport, job.auth)
+    : await runtime.pool.acquire(job.side, job.viewport, job.auth);
   const page = await context.newPage();
   try {
+    await prepareNavigation(page, job.steps);
     await page.goto(job.url, { waitUntil: "load", timeout: options.timeout });
     if (options.waitFor) await page.waitForSelector(options.waitFor, { timeout: options.timeout });
-    if (job.steps.length > 0) await awaitSettled(page, options.timeout);
+    if (job.steps.some((step) => !BEFORE_NAVIGATION.has(step.kind))) await awaitSettled(page, options.timeout);
     await runRecipe(page, job.steps, options.timeout);
-    await awaitReady(page, job, runtime);
+    const resolvedRoot = await awaitReady(page, job, runtime);
 
-    const resolvedRoot = job.component ? await resolvePrototypeRoot(page, job, rootFinderPath) : job.root;
     await page.addScriptTag({ path: snapshotScriptPath });
     const snapshot = await page.evaluate((root) => globalThis.paritySnapshot(root), resolvedRoot);
     if (snapshot && snapshot.error) throw new CaptureError(`${snapshot.error} for root "${resolvedRoot}"`);
@@ -546,6 +772,7 @@ async function captureOne(job, runtime) {
     return summaryOf(snapshot, job.steps.length);
   } finally {
     await page.close();
+    if (fixedClock) await context.close();
   }
 }
 
@@ -665,13 +892,7 @@ async function runManifest(manifest, runtime) {
   }
 }
 
-async function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const manifest = options.manifest ? loadManifest(options.manifest) : null;
-  const recipes = manifest ? null : loadRecipes([options.prototype.actions, options.real.actions]);
-  const playwright = resolvePlaywright();
-  fs.mkdirSync(options.out, { recursive: true });
-
+async function captureAll(playwright, options, manifest, recipes) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const browser = await playwright.chromium.launch({ headless: !options.headed });
   const runtime = {
@@ -689,7 +910,26 @@ async function main() {
     await runtime.pool.closeAll();
     await browser.close();
   }
-  process.exit(runtime.failed ? 1 : 0);
+  return runtime.failed;
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const manifest = options.manifest ? loadManifest(options.manifest) : null;
+  const recipes = manifest ? null : loadRecipes([options.prototype.actions, options.real.actions]);
+  const playwright = resolvePlaywright();
+  fs.mkdirSync(options.out, { recursive: true });
+
+  const setup = manifest && manifest.setup ? startSetup(manifest, options) : null;
+  let failed = true;
+  try {
+    const problems = manifest ? applySetup(manifest, setup) : [];
+    for (const problem of problems) console.error(problem);
+    if (problems.length === 0) failed = await captureAll(playwright, options, manifest, recipes);
+  } finally {
+    if (setup && setup.teardown) stopSetup(setup);
+  }
+  process.exit(failed ? 1 : 0);
 }
 
 main().catch((error) => {

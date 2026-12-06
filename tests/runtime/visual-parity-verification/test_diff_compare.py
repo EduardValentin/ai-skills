@@ -83,6 +83,29 @@ class CompareTests(unittest.TestCase):
         )
         self.assertEqual(findings, [])
 
+    def test_transform_translation_within_length_tolerance_matches(self) -> None:
+        tolerances = comparison.DEFAULT_TOLERANCES
+        self.assertTrue(comparison.values_equal("transform", "matrix(1,0,0,1,0,-1.0019)", "matrix(1, 0, 0, 1, 0, -0.9242)", tolerances))
+        self.assertFalse(comparison.values_equal("transform", "matrix(1, 0, 0, 1, 0, -2)", "matrix(1, 0, 0, 1, 0, 0)", tolerances))
+        self.assertTrue(comparison.values_equal("transform", "none", "matrix(1, 0, 0, 1, 0.3, 0)", tolerances))
+
+    def test_transform_scale_and_rotation_use_a_small_epsilon(self) -> None:
+        tolerances = comparison.DEFAULT_TOLERANCES
+        self.assertTrue(comparison.values_equal("transform", "matrix(1.0004, 0, 0, 1, 0, 0)", "matrix(1, 0, 0, 1, 0, 0)", tolerances))
+        self.assertFalse(comparison.values_equal("transform", "matrix(0.95, 0, 0, 0.95, 0, 0)", "matrix(1, 0, 0, 1, 0, 0)", tolerances))
+
+    def test_transform_matrix3d_compares_with_its_2d_equivalent(self) -> None:
+        tolerances = comparison.DEFAULT_TOLERANCES
+        flat = "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 4.2, -3, 0, 1)"
+        self.assertTrue(comparison.values_equal("transform", flat, "matrix(1, 0, 0, 1, 4, -3.1)", tolerances))
+        tilted = "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0.01, 4.2, -3, 0, 1)"
+        self.assertFalse(comparison.values_equal("transform", tilted, "matrix(1, 0, 0, 1, 4, -3)", tolerances))
+
+    def test_unparseable_transform_falls_back_to_string_equality(self) -> None:
+        tolerances = comparison.DEFAULT_TOLERANCES
+        self.assertTrue(comparison.values_equal("transform", "rotate(1turn)", "rotate(1turn)", tolerances))
+        self.assertFalse(comparison.values_equal("transform", "matrix(1, 0, 0, 1, 0)", "matrix(1, 0, 0, 1, 0, 0)", tolerances))
+
     def test_geometry_beyond_tolerance_is_a_geometry_finding(self) -> None:
         findings = comparison.compare_pair(pair_of({"x": 10}, {"x": 12}), comparison.DEFAULT_TOLERANCES)
         self.assertEqual(findings[0]["category"], "geometry")

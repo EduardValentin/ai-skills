@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Mocked status</title></head>
+<body>
+<section aria-label="Status" data-parity-root="Status">
+  <p class="today"></p>
+  <p class="status">loading</p>
+</section>
+<script>
+  document.querySelector(".today").textContent = new Date().toISOString();
+  fetch("/api/status")
+    .then((response) => response.json().then((data) => `${response.status} ${data.message}`))
+    .catch(() => "unavailable")
+    .then((text) => { document.querySelector(".status").textContent = text; });
+</script>
+</body>
+</html>
