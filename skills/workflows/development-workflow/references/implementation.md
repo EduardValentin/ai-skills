@@ -16,7 +16,7 @@ A merge conflict is never sent to the triager. Dispatch the largest implementer 
 
 ## Blocked Units
 
-On `UNIT BLOCKED`, the plan must change. Record the blocker under `## Decisions` and dispatch `spec-plan-writer` in `revise plan` mode with it. The revised plan is then reviewed, approved by the user and sized again, as `SKILL.md` describes, before work continues.
+On `UNIT BLOCKED`, the plan must change. Record the blocker under `## Decisions` and send a `revise plan` with it. The revised plan is then reviewed, approved by the user and sized again, as `SKILL.md` describes, before work continues.
 
 ## Review Gate
 
@@ -36,20 +36,20 @@ On `UNIT BLOCKED`, the plan must change. Record the blocker under `## Decisions`
 
 After the review gate passes, dispatch `qa-verifier` with the paths of `spec.md` and `plan.md`, the diff of the work branch, and the app's start command and local URL from the code report. When the plan's `Rendered surface` line starts with `yes`, dispatch `frontend-auditor` in the same fan-out with the same inputs and the routes and states that line lists, and state that the visual direction is new when the visual spec's `basis` is `new`.
 
-Passing automated checks never satisfy this gate. A `CLEAN` verdict passes. `BUGS FOUND` or `FINDINGS` sends the report down the path under Every Later Fix. `QA cannot proceed` or `BLOCKED` means the evidence could not be produced: tell the user what is missing.
+Passing automated checks never satisfy this gate. A `CLEAN` verdict passes. `BUGS FOUND`, `FINDINGS`, `QA cannot proceed` or `BLOCKED` sends the report down the path under Every Later Fix.
 
 ## Parity Step
 
-When the plan has a `Parity step` section, dispatch `parity-verifier` with the inputs that section lists, after the verification gate passes. Every row its report lists as not `MATCH` or `EXPECTED` is a finding for the triager. When it returns `BLOCKED`, tell the user what is missing. The parity step has one fix round and one recheck, as the plan states; rows still failing after the recheck go to the user.
+When the plan has a `Parity step` section, dispatch `parity-verifier` with the inputs that section lists, after the verification gate passes. Every row its report lists as not `MATCH` or `EXPECTED`, `BLOCKED` included, is a finding for the triager. The parity step has one fix round and one recheck, as the plan states; rows still failing after the recheck go to the user.
 
 ## Every Later Fix
 
-Every fix made after the review gate first passes takes the same path, whatever raised it: QA, the frontend auditor, the parity step, CI or a pull request comment.
+Every fix made after the review gate first passes takes the same path, whatever raised it: a finding from QA, the frontend auditor or the parity step, or a readiness item from `pr-readiness-checker`, such as a failed CI check or a pull request comment.
 
 1. Save the report that raised the fix under `reports/`, and dispatch `findings-triager` with the work folder path, that report's path, the commit range it covers and the next round number.
 2. Dispatch `slice-sizer` on the fix slices, then the implementers its table names.
 3. Dispatch every selected reviewer on the commit range of the fix, and triage their findings as in the review gate.
-4. Dispatch the agent that raised the finding again, with its prior report and the fix's commit range. It rechecks the items it failed and anything that range changes.
+4. When a reviewer or tester raised the finding, dispatch it again with its prior report and the fix's commit range; it rechecks the items it failed and anything that range changes. A slice marked `evidence in F<k>` commits nothing: skip steps 3 and 4, return its report to the triager with the original report and the next round number, and do not count it as a round.
 
 From the verification gate, at most two such rounds run. When a third would be needed, take the remaining findings to the user.
 

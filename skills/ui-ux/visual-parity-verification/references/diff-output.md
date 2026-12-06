@@ -155,7 +155,11 @@ Defaults, overridable with `--tolerances <file.json>`:
 
 Colors, whether the snapshot wrote `rgb()` or `rgba()`, are normalized to
 `rgba(r, g, b, a)`. Font families compare as ordered
-lowercase lists without quotes. `transform: none` equals the identity matrix.
+lowercase lists without quotes. Transforms written as `matrix(...)` or
+`matrix3d(...)` compare as matrices, with `none` as the identity matrix: the
+translation components may differ by `lengthPx` and the others by 0.001, so
+`matrix(1, 0, 0, 1, 0, -1.0019)` equals `matrix(1, 0, 0, 1, 0, -0.9242)`. Any
+other transform value compares as text.
 When own text differs between a pair, that pair's `x`, `y`, `width` and
 `height` and the `x` and `y` of every sibling of the prototype node —
 preceding and following — are excluded from the geometry comparison and the

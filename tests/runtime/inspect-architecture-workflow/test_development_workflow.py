@@ -151,10 +151,11 @@ def test_revisions_go_to_the_reviser_that_shares_the_writer_prompt():
     assert "the summary names every heading you changed" in writer
 
 
-def test_agents_are_continued_until_a_usage_limit_reset():
+def test_the_pause_script_decides_whether_an_agent_is_continued():
     skill = flat(SKILL_MD)
-    assert "Dispatching an agent again means continuing it" in skill
-    assert "only after a usage-limit reset" in skill
+    assert "Record every agent reply by running `scripts/agent_pause.py` with `replied" in skill
+    assert "Before you go back to an agent, run it with `next" in skill
+    assert (SKILL_MD.parent / "scripts" / "agent_pause.py").is_file()
     assert "to the same reviewer" in flat(REPO_ROOT / "skills/workflows/inspect-architecture-workflow/references/flows/plan-review.md")
 
 
@@ -166,7 +167,7 @@ def test_a_review_round_asks_its_questions_together():
 def test_a_re_review_checks_earlier_findings_and_the_changed_headings_only():
     reviewer = flat(AGENTS_DIR / "plan-reviewer.md")
     assert "look for new problems only under the changed headings" in reviewer
-    assert "the earlier findings and the headings the writer changed" in flat(SKILL_MD)
+    assert "the earlier findings and the headings the revision changed" in flat(SKILL_MD)
 
 
 def test_a_revision_that_leaves_the_implementation_alone_skips_the_re_review():
@@ -212,5 +213,19 @@ def test_parity_verifier_loads_the_prototype_rules_and_prepares_its_own_run():
 
 
 def test_prototype_workflow_stays_within_its_reading_limit_and_names_no_inner_workflow():
-    assert words(PROTOTYPE) <= 2080
+    assert words(PROTOTYPE) <= 2170
     assert "inner implementation workflow" not in flat(PROTOTYPE)
+
+
+def test_evidence_slices_return_to_the_triager_and_only_finding_raisers_recheck():
+    assert "`evidence in F<k>`" in flat(AGENTS_DIR / "findings-triager.md")
+    assert "write a slice that only gathers that evidence" in flat(AGENTS_DIR / "findings-triager.md")
+    text = flat(IMPLEMENTATION_MD)
+    assert "When a reviewer or tester raised the finding, dispatch it again" in text
+    assert "A slice marked `evidence in F<k>` commits nothing" in text
+
+
+def test_the_sizer_sizes_by_open_choices_not_by_stakes():
+    text = flat(AGENTS_DIR / "slice-sizer.md")
+    assert "Size each unit by what it leaves its implementer to decide" in text
+    assert "however much depends on its result" in text

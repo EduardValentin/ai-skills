@@ -8,7 +8,8 @@ Theme: <theme or light>
 ## Elements
 
 One row per touched `.parity/parity-map.md` row, per meaningful state; `Map
-id` is that row's id and `State` is one of its `States` names. The implementer
+id` is that row's id and `State` is one of its `States` names, written as
+the map writes it before any parenthesised states-file entry. The implementer
 fills every column except `Verdict` and `Evidence`, which the parity
 verifier writes from diff files. A row starts as `PENDING`. An `EXPECTED`
 row carries the reason for its accepted difference in `Evidence`. The

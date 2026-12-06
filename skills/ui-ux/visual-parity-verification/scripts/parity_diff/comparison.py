@@ -13,7 +13,11 @@ COLOR_KEYS = frozenset({
 GEOMETRY_KEYS = ("x", "y", "width", "height")
 SEMANTIC_KEYS = ("role", "name", "focusable", "tabIndex", "state")
 IDENTITY_MATRIX = "matrix(1, 0, 0, 1, 0, 0)"
+IDENTITY_MATRIX3D = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+MATRIX3D_TRANSLATION = frozenset({12, 13, 14})
+MATRIX_EPSILON = 1e-3
 _PX = re.compile(r"^(-?\d+(?:\.\d+)?)px$")
+_MATRIX = re.compile(r"^(matrix|matrix3d)\(([^()]*)\)$")
 _RGB = re.compile(r"^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$")
 _RGB_SLASH = re.compile(r"^rgba?\(\s*(\d+)\s+(\d+)\s+(\d+)\s*(?:/\s*([\d.]+%?)\s*)?\)$")
 
@@ -25,6 +29,35 @@ def parse_px(value: Any) -> float | None:
         return None
     match = _PX.match(value.strip())
     return float(match.group(1)) if match else None
+
+
+def parse_matrix(value: Any) -> tuple[float, ...] | None:
+    text = str(value).strip()
+    if text == "none":
+        return IDENTITY_MATRIX3D
+    match = _MATRIX.match(text)
+    if match is None:
+        return None
+    try:
+        numbers = [float(part) for part in match.group(2).split(",")]
+    except ValueError:
+        return None
+    if match.group(1) == "matrix3d":
+        return tuple(numbers) if len(numbers) == 16 else None
+    if len(numbers) != 6:
+        return None
+    a, b, c, d, e, f = numbers
+    return (a, b, 0.0, 0.0, c, d, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, e, f, 0.0, 1.0)
+
+
+def transforms_equal(a: Any, b: Any, tolerances: dict[str, Any]) -> bool:
+    ma, mb = parse_matrix(a), parse_matrix(b)
+    if ma is None or mb is None:
+        return (a if a != "none" else IDENTITY_MATRIX) == (b if b != "none" else IDENTITY_MATRIX)
+    return all(
+        abs(x - y) <= (tolerances["lengthPx"] if index in MATRIX3D_TRANSLATION else MATRIX_EPSILON)
+        for index, (x, y) in enumerate(zip(ma, mb))
+    )
 
 
 def normalize_color(value: str) -> str:
@@ -75,7 +108,7 @@ def values_equal(key: str, a: Any, b: Any, tolerances: dict[str, Any], font_size
             return abs(ra - rb) <= tolerances["lengthPx"]
         return str(a) == str(b)
     if key == "transform":
-        return (a if a != "none" else IDENTITY_MATRIX) == (b if b != "none" else IDENTITY_MATRIX)
+        return transforms_equal(a, b, tolerances)
     pa, pb = parse_px(a), parse_px(b)
     if pa is not None and pb is not None:
         return abs(pa - pb) <= tolerances["lengthPx"]

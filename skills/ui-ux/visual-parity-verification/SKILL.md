@@ -39,11 +39,12 @@ files, mockups and accessibility scans are context, never proof.
 - The session ledger, `.parity/sessions/<session>/ledger.md`, with the
   viewport set and theme at the top; each row's `Map id` names a map row,
   and you write only its `Verdict` and `Evidence` cells.
-- Both app URLs and the project's breakpoints; for authentication, see
-  `references/capture.md`.
+- Both app URLs, the project's breakpoints, and the project's
+  `.parity/parity-setup` when the real app needs data or a session
+  (`references/capture.md`).
 
 Return `BLOCKED` before any comparison when the map or ledger is missing or
-`parity_map.py check` fails; never scope the inventory yourself.
+`parity_map.py check --ledger` fails; never scope the inventory yourself.
 
 ## Matched Conditions
 
@@ -86,7 +87,7 @@ Paths resolve from the skill root.
 
 ## Procedure
 
-1. Capture. Run `parity_map.py check`, then `parity_map.py manifest` with
+1. Capture. Run `parity_map.py check --ledger`, then `parity_map.py manifest` with
    both URLs and viewports (`--only-viewports` on a recheck). Run
    `capture-snapshots.mjs --manifest` once per round and read the summary
    lines once. The capture waits for each root after the state's steps;
@@ -107,8 +108,8 @@ Paths resolve from the skill root.
    id, drop or correct the entry behind each `pairing unapplied` line, then
    rerun that row's diffs; copy each `hook suggest` line into the report's
    Hook suggestions section. Propose, never write, an `Ignore` entry for a
-   legitimate one-sided subtree and a finer map row for a subtree that
-   aligns poorly. `Ignore` prunes the node, not its layout effect, so it
+   legitimate one-sided subtree, a finer map row for a subtree that
+   aligns poorly, and a states-file entry for each state you drove by hand. `Ignore` prunes the node, not its layout effect, so it
    fits only out-of-flow or zero-footprint subtrees.
 5. Ledger. Write each row from its diff files with
    `scripts/write_ledger.py`. For a row listed by a design-changes row

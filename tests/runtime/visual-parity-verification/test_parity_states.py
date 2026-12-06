@@ -138,5 +138,43 @@ class ValidateTests(unittest.TestCase):
         self.assertEqual(problems, ['state "a": step 0: "fill" expects [selector, text]', 'state "b": step 0: "fill" expects [selector, text]'])
 
 
+    def test_route_and_clock_steps_are_valid_per_side(self) -> None:
+        states = {
+            "offline": {
+                "prototype": [{"clock": "2026-01-15T10:00:00Z"}],
+                "real": [
+                    {"route": {"url": "**/api/status", "status": 503, "json": {"error": "down"}}},
+                    {"route": {"url": "**/api/banner", "body": "maintenance"}},
+                    {"clock": 1768471200000},
+                ],
+            },
+        }
+        self.assertEqual(self.problems(states), ([], []))
+
+    def test_malformed_route_steps_are_problems(self) -> None:
+        states = {
+            "a": [{"route": "**/api"}],
+            "b": [{"route": {"url": "**/api", "json": {}, "body": "x"}}],
+            "c": [{"route": {"url": "**/api", "status": 99, "json": {}}}],
+            "d": [{"route": {"url": "", "json": {}}}],
+            "e": [{"route": {"url": "**/api", "method": "GET", "json": {}}}],
+            "f": [{"route": {"url": "**/api", "body": {"x": 1}}}],
+        }
+        problems, _ = self.problems(states)
+        self.assertEqual(problems, [
+            'state "a": step 0: "route" expects an object with url, optional status, and json or body',
+            'state "b": step 0: "route" expects exactly one of json or body',
+            'state "c": step 0: "route" status must be an HTTP status code',
+            'state "d": step 0: "route" expects a non-empty url pattern',
+            'state "e": step 0: "route" has unknown key "method"',
+            'state "f": step 0: "route" body must be a string',
+        ])
+
+    def test_malformed_clock_steps_are_problems(self) -> None:
+        problems, _ = self.problems({"a": [{"clock": "next tuesday"}], "b": {"real": [{"clock": -5}]}})
+        expected = '"clock" expects an ISO 8601 date-time string or epoch milliseconds'
+        self.assertEqual(problems, [f'state "a": step 0: {expected}', f'state "b": step 0: {expected}'])
+
+
 if __name__ == "__main__":
     unittest.main()

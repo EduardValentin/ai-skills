@@ -48,8 +48,8 @@ Do not load this workflow for work that touches no user-visible surface.
   every prototype-backed application and is the last gate before the PR.
   Screenshots, unit tests, type checks and code inspection do not substitute.
 - Parity has three committed files, `.parity/parity-map.md`,
-  `.parity/parity-pairings.json` and `.parity/parity-states.json`, and
-  per-session records under the gitignored `.parity/sessions/` that are never
+  `.parity/parity-pairings.json` and `.parity/parity-states.json`, an
+  optional committed `.parity/parity-setup`, and per-session records under the gitignored `.parity/sessions/` that are never
   committed or copied into design documentation.
 
 ## Preparation
@@ -118,9 +118,9 @@ hooks and states with it:
 
 ## Parity Artifacts
 
-Everything parity writes lives under `.parity/` at the project root. Three
-entries are committed with the code and shared by every session; the fourth
-is disposable and never committed:
+Everything parity writes lives under `.parity/` at the project root. Every
+entry but the sessions folder is committed with the code and shared by every
+session; the sessions folder is disposable and never committed:
 
 - `.parity/parity-map.md`, created from `assets/parity-map.md`: one row per
   root pair the project has ever verified. A root pair is a prototype React
@@ -134,7 +134,12 @@ is disposable and never committed:
   keyed by map id.
 - `.parity/parity-states.json`: named step lists that reach a state, shared
   by both sides or split into `prototype` and `real` when the apps differ,
-  composable with `use`, and named from the map's `States` column.
+  composable with `use`, and named from the map's `States` column. Besides
+  actions, a step can answer a request or fix the clock.
+- `.parity/parity-setup`, when the real app needs it: the project's
+  executable that prepares the real app for capture, such as seeding data
+  and signing in, and prints what the capture needs, as the
+  `visual-parity-verification` capture reference defines.
 - `.parity/sessions/<session>/`: one folder per session holding only
   `ledger.md`, created from `assets/ledger.md`, and the `snapshots/` and
   `diffs/` the verifier writes.
@@ -162,9 +167,11 @@ read beyond native semantics; Implementation Rules say where to write them.
 The implementer maintains the map and the ledger as the work progresses:
 add a map row for a new root pair, derived from the two apps and confirmed
 when it is not an obvious name match; edit `States`, `Viewports` or `Ignore`
-for touched rows and the states-file entries they name; add a ledger row
+for touched rows, the states-file entries they name, and `.parity/parity-setup`
+when a row needs data or a session it does not provide; add a ledger row
 when an element is added or modified and a design-change row when a design
-decision is made; commit the map and states file with the code. Do not wait
+decision is made; commit these files with the code once
+`parity_map.py check --ledger <ledger>` passes. Do not wait
 for the parity step to reconstruct any of it. The verifier writes only
 `.parity/parity-pairings.json` and the ledger;
 it never edits `.parity/parity-map.md` or `.parity/parity-states.json` and
@@ -177,9 +184,10 @@ and before any PR is raised. The caller dispatches `parity-verifier` with the
 parity paths, the theme, the diff and any running app URLs; steps 1 to 3 and
 the ledger reading in step 4 are the verifier's.
 
-Budget: one round. A round is one full dispatch of `parity-verifier` over
-every row (step 3), the fixes for its findings (steps 4 and 5), and one
-recheck of the affected rows (step 6). The step never loops beyond that
+Budget: one round. A round is the first full dispatch of `parity-verifier`
+that compares rows (step 3), the fixes for its findings (steps 4 and 5), and
+one recheck of the affected rows (step 6); a dispatch that compared nothing
+does not count. The step never loops beyond that
 without the user's explicit decision.
 
 1. Check that the map and ledger are current: every new root pair has a map
@@ -190,7 +198,7 @@ without the user's explicit decision.
    design-changes row whose `What changed` starts with `accepted:` followed
    by the reason and whose `Ledger rows` lists the rows it covers, so the
    verifier can write those rows as `EXPECTED` with that reason. Run
-   `parity_map.py check`. Report a map or ledger that is not current as a
+   `parity_map.py check --ledger <ledger>`. Report a map or ledger that is not current as a
    finding.
 2. Start both apps when the caller gave no URLs. Record the viewport set from
    the project's responsive configuration: one width just below and one just
@@ -224,9 +232,8 @@ without the user's explicit decision.
    report.
 7. Hand the ledger path and the final parity report to PR readiness as the
    parity evidence. PR readiness accepts `EXPECTED` rows with their reasons
-   and names them in the PR; the changed `.parity/parity-map.md`,
-   `.parity/parity-pairings.json` and `.parity/parity-states.json` files are
-   part of the PR.
+   and names them in the PR; the changed committed parity files are part of
+   the PR.
 
 If `parity-verifier` is unavailable, run `visual-parity-verification` from a
 fresh context that did not implement the change. If no browser tooling can
@@ -248,8 +255,7 @@ verification belongs to the implementation stage.
 - Writing into, reusing, or reading verdicts from another session's parity
   folder.
 - Committing anything under `.parity/sessions/`, or copying its state into
-  design documentation; only `.parity/parity-map.md`,
-  `.parity/parity-pairings.json` and `.parity/parity-states.json` are
+  design documentation; only the files under Parity Artifacts are
   committed.
 - Writing readiness steps (`waitFor` on the root, fixed sleeps) into a state.
 - Editing `.parity/parity-map.md` from the verifier role.

@@ -2,7 +2,8 @@
 """Check the durable parity map, print one of its rows, or build a capture manifest.
 
 `check` validates parity-map.md and the parity-states.json beside it against
-the contract in references/map.md and prints one line per warning and problem.
+the contract in references/map.md and prints one line per warning and problem;
+with --ledger it also joins the ledger to the map the way `manifest` does.
 `row` prints one map row as JSON. `manifest` joins the ledger's Elements rows
 with the map and writes the capture manifest the capture command consumes.
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -30,6 +32,7 @@ LEDGER_CELLS = 9
 COLUMNS = ("Id", "Prototype component", "Real app root", "Routes", "States", "Viewports", "Ignore", "Confidence", "Notes")
 CONFIDENCES = ("obvious", "confirmed")
 PROTO_ROOT_PREFIX = "root:"
+SETUP_FILE = "parity-setup"
 
 ID_PATTERN = re.compile(r"^C(\d+)$")
 ROUTES_ARROW = re.compile(r" (?:→|->) ")
@@ -37,6 +40,7 @@ STATE_PATTERN = re.compile(r"^(?P<name>[^()]+?)\s*(?:\((?P<reference>[^()]+)\))?
 VIEWPORT_PATTERN = re.compile(r"^\d+x\d+$")
 IGNORE_PATTERN = re.compile(r"^(?P<side>proto|real):(?P<entry>(?:hook|path):.+)$")
 SEPARATOR_PATTERN = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
+PLACEHOLDER_PATTERN = re.compile(r"\{([^{}]*)\}")
 
 
 class MapError(Exception):
@@ -123,7 +127,26 @@ def parse_routes(text: str) -> tuple[str, str]:
         raise MapError(f'Routes "{text}" has more than one arrow')
     if len(parts) != 2 or not all(parts):
         raise MapError(f'Routes "{text}" is not <real> → <prototype>')
+    for route in parts:
+        check_placeholders(route)
     return parts[0], parts[1]
+
+
+def check_placeholders(route: str) -> None:
+    for name in PLACEHOLDER_PATTERN.findall(route):
+        if not parity_states.NAME_PATTERN.match(name):
+            raise MapError(f'Routes placeholder "{{{name}}}" must be letters, digits, dash or underscore')
+    rest = PLACEHOLDER_PATTERN.sub("", route)
+    if "{" in rest or "}" in rest:
+        raise MapError(f'Routes "{route}" has an unmatched brace; a placeholder is {{name}}')
+
+
+def route_matches(ledger_route: str, map_route: str) -> bool:
+    pattern = "".join(
+        "[^/?#]+" if index % 2 else re.escape(part)
+        for index, part in enumerate(PLACEHOLDER_PATTERN.split(map_route))
+    )
+    return re.fullmatch(pattern, ledger_route) is not None
 
 
 def parse_route_fields(text: str) -> dict[str, str]:
@@ -237,6 +260,17 @@ def states_path_for(map_path: Path) -> Path:
     return map_path.parent / parity_states.STATES_FILE
 
 
+def setup_path_for(map_path: Path) -> Path:
+    return map_path.parent / SETUP_FILE
+
+
+def setup_problems(map_path: Path) -> list[str]:
+    setup = setup_path_for(map_path)
+    if setup.exists() and not (setup.is_file() and os.access(setup, os.X_OK)):
+        return [f"{map_path}: {setup} is not an executable file"]
+    return []
+
+
 def missing_references(row: dict[str, Any], states: dict[str, Any]) -> list[str]:
     problems = []
     for state in row["states"]:
@@ -253,7 +287,7 @@ def check_map(path: Path) -> tuple[list[str], list[str], dict[str, dict[str, Any
     except (MapError, parity_states.StatesError) as error:
         return [str(error)], [], {}, {}
     state_problems, state_warnings = parity_states.validate_states(states)
-    problems = [f"{path}: states: {problem}" for problem in state_problems]
+    problems = [f"{path}: states: {problem}" for problem in state_problems] + setup_problems(path)
     warnings = [f"warning: {path}: states: {warning}" for warning in state_warnings]
     rows: dict[str, dict[str, Any]] = {}
     highest = ""
@@ -306,12 +340,42 @@ def row_viewports(map_row: dict[str, Any], viewports: list[str], only: list[str]
     return [v for v in chosen if v in only] if only is not None else list(chosen)
 
 
-def manifest_row(ledger_row: dict[str, str], map_row: dict[str, Any], arguments: argparse.Namespace, states: dict[str, Any]) -> dict[str, Any]:
+def ledger_state(ledger_row: dict[str, str], map_row: dict[str, Any]) -> dict[str, str | None]:
     state = next((s for s in map_row["states"] if s["name"] == ledger_row["state"]), None)
-    if state is None:
-        raise MapError(f'ledger row {ledger_row["id"]}: state "{ledger_row["state"]}" is not in map row {map_row["id"]} States')
-    if ledger_row["route"] != map_row["realRoute"]:
-        print(f'warning: ledger row {ledger_row["id"]}: route {ledger_row["route"]} differs from map row {map_row["id"]} real route {map_row["realRoute"]}', file=sys.stderr)
+    if state is not None:
+        return state
+    message = f'ledger row {ledger_row["id"]}: state "{ledger_row["state"]}" is not in map row {map_row["id"]} States'
+    referenced = next((s for s in map_row["states"] if s["reference"] == ledger_row["state"]), None)
+    if referenced is not None:
+        message += f'; "{ledger_row["state"]}" is the states-file reference of "{referenced["name"]} ({referenced["reference"]})", so write "{referenced["name"]}"'
+    raise MapError(message)
+
+
+JoinedRow = tuple[dict[str, str], dict[str, Any], dict[str, str | None]]
+
+
+def join_ledger(ledger: Path, map_path: Path, map_rows: dict[str, dict[str, Any]], states: dict[str, Any]) -> tuple[list[JoinedRow], list[str], list[str]]:
+    joined: list[JoinedRow] = []
+    problems: list[str] = []
+    warnings: list[str] = []
+    for ledger_row in read_ledger_rows(ledger):
+        map_row = map_rows.get(ledger_row["mapId"])
+        if map_row is None:
+            problems.append(f'ledger row {ledger_row["id"]}: map id {ledger_row["mapId"]} is not in {map_path}')
+            continue
+        try:
+            state = ledger_state(ledger_row, map_row)
+            resolved_sides(states, state)
+        except MapError as error:
+            problems.append(str(error))
+            continue
+        if not route_matches(ledger_row["route"], map_row["realRoute"]):
+            warnings.append(f'warning: ledger row {ledger_row["id"]}: route {ledger_row["route"]} differs from map row {map_row["id"]} real route {map_row["realRoute"]}')
+        joined.append((ledger_row, map_row, state))
+    return joined, problems, warnings
+
+
+def manifest_row(ledger_row: dict[str, str], map_row: dict[str, Any], state: dict[str, str | None], arguments: argparse.Namespace, states: dict[str, Any]) -> dict[str, Any]:
     viewports = row_viewports(map_row, arguments.viewports, arguments.only_viewports)
     if not viewports:
         print(f'warning: ledger row {ledger_row["id"]}: no viewports left after --only-viewports', file=sys.stderr)
@@ -337,21 +401,18 @@ def assign_shared_prototypes(rows: list[dict[str, Any]]) -> None:
 
 def build_manifest(arguments: argparse.Namespace) -> dict[str, Any]:
     map_rows, states = load_checked_map(arguments.map)
-    problems: list[str] = []
-    rows: list[dict[str, Any]] = []
-    for ledger_row in read_ledger_rows(arguments.ledger):
-        map_row = map_rows.get(ledger_row["mapId"])
-        if map_row is None:
-            problems.append(f'ledger row {ledger_row["id"]}: map id {ledger_row["mapId"]} is not in {arguments.map}')
-            continue
-        try:
-            rows.append(manifest_row(ledger_row, map_row, arguments, states))
-        except MapError as error:
-            problems.append(str(error))
+    joined, problems, warnings = join_ledger(arguments.ledger, arguments.map, map_rows, states)
+    for warning in warnings:
+        print(warning, file=sys.stderr)
     if problems:
         raise MapError("\n".join(problems))
+    rows = [manifest_row(ledger_row, map_row, state, arguments, states) for ledger_row, map_row, state in joined]
     assign_shared_prototypes(rows)
-    return {"prototypeUrl": arguments.prototype_url, "realUrl": arguments.real_url, "viewports": arguments.viewports, "rows": rows}
+    manifest: dict[str, Any] = {"prototypeUrl": arguments.prototype_url, "realUrl": arguments.real_url, "viewports": arguments.viewports, "rows": rows}
+    setup = setup_path_for(arguments.map)
+    if setup.exists():
+        manifest["setup"] = str(setup.resolve())
+    return manifest
 
 
 def viewport_list(text: str) -> list[str]:
@@ -367,6 +428,7 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
 
     check = commands.add_parser("check", help="validate the map; one line per problem")
     check.add_argument("map", type=Path)
+    check.add_argument("--ledger", type=Path, help="also join this ledger's Elements rows to the map, as manifest does")
 
     row = commands.add_parser("row", help="print one map row as JSON")
     row.add_argument("map", type=Path)
@@ -387,7 +449,14 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
 
 
 def run_check(arguments: argparse.Namespace) -> int:
-    problems, warnings, _, _ = check_map(arguments.map)
+    problems, warnings, rows, states = check_map(arguments.map)
+    if arguments.ledger and not problems:
+        try:
+            _, ledger_problems, ledger_warnings = join_ledger(arguments.ledger, arguments.map, rows, states)
+        except MapError as error:
+            ledger_problems, ledger_warnings = [str(error)], []
+        problems += ledger_problems
+        warnings += ledger_warnings
     for line in warnings + problems:
         print(line)
     return 1 if problems else 0

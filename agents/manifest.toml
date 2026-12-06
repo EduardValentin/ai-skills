@@ -69,7 +69,7 @@ color = "cyan"
 
 [[agent]]
 id = "code-cleanliness-reviewer"
-tier = "top"
+tier = "high"
 source = "code-cleanliness-reviewer.md"
 description = "Read-only reviewer of function, class and module readability: single responsibility, at most three parameters, no boolean parameters, inverted conditionals over nesting, and domain-revealing names."
 groups = ["development-workflow"]
@@ -86,7 +86,7 @@ color = "green"
 
 [[agent]]
 id = "performance-reviewer"
-tier = "top"
+tier = "high"
 source = "performance-reviewer.md"
 description = "Read-only reviewer of performance, load behavior and long-term reliability judged against the supplied expected-demand profile, flagging both under-provisioning and over-engineering."
 groups = ["development-workflow"]
@@ -103,7 +103,7 @@ color = "yellow"
 
 [[agent]]
 id = "design-system-reviewer"
-tier = "top"
+tier = "high"
 source = "design-system-reviewer.md"
 description = "Read-only reviewer of design-system growth: ad hoc styling that belongs in the system, tokens added on every design-system source, synonym tokens, and reusable primitive drift."
 groups = ["development-workflow"]
