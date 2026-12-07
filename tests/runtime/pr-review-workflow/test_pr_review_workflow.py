@@ -191,3 +191,35 @@ def test_reference_covers_rereview_and_resume():
     text = flat(REFERENCE_MD)
     for phrase in ["## Re-review", "## Resume", "posted comments", "author's replies", "round-<n>"]:
         assert phrase in text, phrase
+
+
+def test_unposted_findings_carry_into_a_re_review():
+    assert "was not posted" in flat(REFERENCE_MD)
+    assert "carry forward" in flat(AGENTS_DIR / "pr-reviewer.md")
+
+
+def test_judge_does_not_read_the_packet():
+    assert "packet.md" not in flat(AGENTS_DIR / "findings-judge.md")
+
+
+def test_decisions_and_approvals_are_scoped_to_a_round():
+    assert "with its round" in section(SKILL_MD, "Work Folder")
+    assert "current round" in flat(AGENTS_DIR / "review-comment-drafter.md")
+
+
+def test_posting_is_recorded_and_resumable():
+    assert "record under `## Approvals` what was posted" in posting_text()
+    assert "resume at posting" in flat(REFERENCE_MD)
+
+
+def test_posted_comments_carry_no_local_links():
+    assert "local worktree link" in posting_text()
+
+
+def test_an_overrule_names_the_copy_the_drafter_drafts_from():
+    assert "the copy that holds the original" in section(SKILL_MD, "Findings Judgement")
+    assert "names a copy" in flat(AGENTS_DIR / "review-comment-drafter.md")
+
+
+def test_answers_extend_the_findings_for_the_drafter():
+    assert "count as support" in flat(AGENTS_DIR / "review-comment-drafter.md")

@@ -10,7 +10,7 @@ Read `packet.md` in the work folder for the gathered context and the request, an
 
 Look for what would hurt someone using or maintaining this code: wrong behaviour, missed acceptance criteria, broken edge cases, security and data exposure, performance under the expected load, and changes that make the code harder to change safely. Report a problem only when you can show the case where it breaks. Style the repository's tools already enforce is not a finding.
 
-On a re-review you also receive the previous round's final findings, the comments posted and the author's replies. Check which earlier comments the new commits addressed, and do not repeat one that still stands unless the new commits changed it.
+On a re-review you also receive the previous round's final findings, the comments posted and the author's replies. Check which earlier comments the new commits addressed, and do not repeat one that still stands unless the new commits changed it. When you are told the previous round was not posted, carry forward every earlier finding that still stands into your `findings.md`, with its link pointing at the new head, because the owner has not yet sent it.
 
 Write two files in the round folder you are given, in one pass.
 

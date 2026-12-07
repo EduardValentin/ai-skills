@@ -8,7 +8,9 @@ Post from the owner's own account, never a bot identity, and never through `gith
 
 ## Posting the review
 
-Post the approved drafts as one review where the host allows it, with the inline comments, the main comment and the verdict together; otherwise post them one by one and then set the verdict. When no integration can post, stop and leave `drafts.md` for the owner to post by hand. Then remove the PR worktree and keep the work folder.
+Before posting, replace each local worktree link in the drafts with the file path and line, or the host's link to that line, so nothing the colleague reads points at the owner's machine.
+
+Post the approved drafts as one review where the host allows it, with the inline comments, the main comment and the verdict together; otherwise post them one by one and then set the verdict. Then record under `## Approvals` what was posted for this round: the comments, the verdict, and any draft that failed. When no integration can post, stop and leave `drafts.md` for the owner to post by hand. Once posting is done, remove the PR worktree and keep the work folder.
 
 ## Final Report
 

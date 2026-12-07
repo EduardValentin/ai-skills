@@ -4,11 +4,11 @@ Read this when the PR's work folder already exists. Refresh the PR state first, 
 
 ## Resume
 
-When the latest round has no approval under `## Approvals` and the PR head is still the head commit recorded for it, the run stopped partway. Find the last stage whose files the round holds, show the owner that stage and the PR state, and ask whether to resume after it or from an earlier stage. Never assume an approval the folder does not record.
+When the latest round has no approval under `## Approvals` and the PR head is still the head commit recorded for it, the run stopped partway. Find the last stage whose files the round holds, show the owner that stage and the PR state, and ask whether to resume after it or from an earlier stage. When the round is approved but `## Approvals` does not record everything as posted, resume at posting and post only what is not recorded as posted. Never assume an approval the folder does not record.
 
 ## Re-review
 
-When the latest round was posted and the author has pushed new commits since, start a new `round-<n>/` folder and record the new head commit under `## Request`. Earlier rounds stay as they are. When the head moved before posting, tell the owner, and start the new round only when they agree.
+When the latest round was posted and the author has pushed new commits since, start a new `round-<n>/` folder and record the new head commit under `## Request`. Earlier rounds stay as they are. When the head moved before posting, tell the owner, and start the new round only when they agree; that round was not posted, so tell `pr-reviewer` so and it carries its still-standing findings forward. Re-create the PR worktree at the new head.
 
 Every stage runs again, scoped to the commits since the last reviewed head:
 

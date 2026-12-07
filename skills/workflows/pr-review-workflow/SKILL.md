@@ -32,7 +32,7 @@ Name the session after the PR, such as `Review PR 482 Add password reset`. If it
 
 ## Work Folder
 
-Keep the review's files in `.pr-review/<pr-number>/` in the checkout the session runs in, never committed. Before creating it, add `.pr-review/` to the file printed by `git rev-parse --git-path info/exclude` when it is not listed; never edit `.gitignore`. `packet.md` holds `## Request`, `## Gathered context`, `## Decisions` and `## Approvals`, and `reports/` holds the agent reports you save. Each review round keeps `findings.md`, `reading-map.md`, `answers.md`, `rectifications.md` and `drafts.md` in its own `round-<n>/` folder.
+Keep the review's files in `.pr-review/<pr-number>/` in the checkout the session runs in, never committed. Before creating it, add `.pr-review/` to the file printed by `git rev-parse --git-path info/exclude` when it is not listed; never edit `.gitignore`. `packet.md` holds `## Request`, `## Gathered context`, `## Decisions` and `## Approvals`, and `reports/` holds the agent reports you save. Record every decision and approval with its round number. Each review round keeps `findings.md`, `reading-map.md`, `answers.md`, `rectifications.md` and `drafts.md` in its own `round-<n>/` folder.
 
 ## Session Start
 
@@ -62,7 +62,7 @@ Changes the owner decides directly, such as dropping a finding, changing a sever
 
 ## Findings Judgement
 
-When `rectifications.md` is empty or absent, skip this stage. Otherwise copy `findings.md` to `findings-<k>.md`, dispatch `findings-judge`, and on `JUDGED` rename `rectifications.md` to `rectifications-<k>.md`, so later batches judge only new rectifications. Link the judgement to the owner; an overrule is recorded under `## Decisions`.
+When `rectifications.md` is empty or absent, skip this stage. Otherwise copy `findings.md` to `findings-<k>.md`, dispatch `findings-judge`, and on `JUDGED` rename `rectifications.md` to `rectifications-<k>.md`, so later batches judge only new rectifications. Link the judgement to the owner. An overrule is recorded under `## Decisions` naming the copy that holds the original text, `findings-<k>.md` or `rectifications-<k>.md`.
 
 ## Drafting
 
