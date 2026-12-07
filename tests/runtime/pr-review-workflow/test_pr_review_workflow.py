@@ -1,5 +1,7 @@
 """The PR review workflow and its agents agree on names, tiers, return words, owner rules and limits."""
 
+import filecmp
+import re
 import tomllib
 from pathlib import Path
 
@@ -97,4 +99,95 @@ def test_drafter_follows_the_owner_template():
     for phrase in ["## Decisions", "placement", "commit hashes", "build numbers", "line numbers",
                    "recommendation", "never adds a claim", "does not read the diff",
                    "Read your existing `drafts.md` first", "## Judgement"]:
+        assert phrase in text, phrase
+
+
+def section(path, heading) -> str:
+    text = path.read_text()
+    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    assert match, f"{path.name}: no ## {heading}"
+    return " ".join(match.group(1).split())
+
+
+SKILL_AGENTS = ["context-gatherer", "qa-verifier", *NEW_AGENTS]
+POSTING_FILE = SKILL_DIR / "references" / "posting.md"
+
+
+def posting_text() -> str:
+    if POSTING_FILE.exists():
+        return flat(POSTING_FILE)
+    return section(SKILL_MD, "Posting")
+
+
+def test_skill_names_every_agent_and_return_word():
+    text = flat(SKILL_MD)
+    for agent_id in SKILL_AGENTS:
+        assert f"`{agent_id}`" in text, agent_id
+    for _, _, return_words in NEW_AGENTS.values():
+        for word in return_words:
+            assert f"`{word}`" in text, word
+
+
+def test_skill_frontmatter_and_limits():
+    text = SKILL_MD.read_text()
+    for line in ["name: pr-review-workflow", "ai-skills-invocation: manual", "status: experimental",
+                 'allows_tool_references: "true"']:
+        assert line in text, line
+    assert words(SKILL_MD) <= 1040, words(SKILL_MD)
+    assert words(REFERENCE_MD) <= 400, words(REFERENCE_MD)
+    if POSTING_FILE.exists():
+        assert words(POSTING_FILE) <= 300, words(POSTING_FILE)
+    for path in [SKILL_MD, REFERENCE_MD]:
+        for name in MODEL_NAMES:
+            assert name.lower() not in path.read_text().lower(), f"{path.name}: {name}"
+
+
+def test_pause_script_is_the_sibling_copy():
+    sibling = REPO_ROOT / "skills" / "workflows" / "development-workflow" / "scripts" / "agent_pause.py"
+    assert filecmp.cmp(SKILL_DIR / "scripts" / "agent_pause.py", sibling, shallow=False)
+
+
+def test_pause_rule_and_files_carry_the_loops():
+    rules = section(SKILL_MD, "Orchestrator Rules")
+    assert "scripts/agent_pause.py" in rules
+    questions = section(SKILL_MD, "Reading And Questions")
+    assert "answers.md" in questions and "fresh" in questions
+    assert "info/exclude" in section(SKILL_MD, "Work Folder")
+
+
+def test_owner_decisions_bypass_the_judge():
+    questions = section(SKILL_MD, "Reading And Questions")
+    assert "## Decisions" in questions and "never go to `findings-judge`" in questions
+    judgement = section(SKILL_MD, "Findings Judgement")
+    assert "rectifications-<k>.md" in judgement and "empty" in judgement
+
+
+def test_drafter_questions_go_to_the_answerer():
+    drafting = section(SKILL_MD, "Drafting")
+    assert "`QUESTIONS`" in drafting and "`pr-question-answerer`" in drafting
+
+
+def test_posting_checks_account_and_head():
+    text = posting_text()
+    for phrase in ["owner's own account", "github-bot-interaction", "stop", "head commit",
+                   "offer a re-review", "## Approvals", "one review"]:
+        assert phrase in text, phrase
+
+
+def test_review_skips_bulk_files_and_warns_on_size():
+    review = section(SKILL_MD, "Review")
+    for phrase in ["--numstat", "2,000", "lockfiles"]:
+        assert phrase in review, phrase
+
+
+def test_qa_is_asked_once_and_skippable():
+    assert "defaulting to yes" in section(SKILL_MD, "Session Start")
+    qa = section(SKILL_MD, "QA")
+    for phrase in ["start command", "`QA cannot proceed`"]:
+        assert phrase in qa, phrase
+
+
+def test_reference_covers_rereview_and_resume():
+    text = flat(REFERENCE_MD)
+    for phrase in ["## Re-review", "## Resume", "posted comments", "author's replies", "round-<n>"]:
         assert phrase in text, phrase
