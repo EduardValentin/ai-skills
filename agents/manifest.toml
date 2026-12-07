@@ -141,7 +141,7 @@ id = "qa-verifier"
 tier = "mid"
 source = "qa-verifier.md"
 description = "Behavior verifier for running apps, APIs, services, and user flows where acceptance criteria must be exercised against real behavior."
-groups = ["development-workflow", "qa-verification"]
+groups = ["development-workflow", "qa-verification", "pr-review-workflow"]
 preload_skills = ["qa-verification"]
 
 [agent.codex]
@@ -203,8 +203,8 @@ effort = "low"
 id = "context-gatherer"
 tier = "mid"
 source = "context-gatherer.md"
-description = "Read-only gatherer that takes a ticket, docs or code brief for one piece of work and returns compact context with links and file references, ranking documentation and returning only what is likely to matter."
-groups = ["development-workflow"]
+description = "Read-only gatherer that takes a ticket, docs, code or pull request brief for one piece of work or one pull request and returns compact context with links and file references, ranking documentation and returning only what is likely to matter."
+groups = ["development-workflow", "pr-review-workflow"]
 
 [agent.codex]
 model_reasoning_effort = "medium"
