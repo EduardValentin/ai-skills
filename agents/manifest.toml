@@ -141,7 +141,7 @@ id = "qa-verifier"
 tier = "mid"
 source = "qa-verifier.md"
 description = "Behavior verifier for running apps, APIs, services, and user flows where acceptance criteria must be exercised against real behavior."
-groups = ["development-workflow", "qa-verification"]
+groups = ["development-workflow", "qa-verification", "pr-review-workflow"]
 preload_skills = ["qa-verification"]
 
 [agent.codex]
@@ -203,8 +203,8 @@ effort = "low"
 id = "context-gatherer"
 tier = "mid"
 source = "context-gatherer.md"
-description = "Read-only gatherer that takes a ticket, docs or code brief for one piece of work and returns compact context with links and file references, ranking documentation and returning only what is likely to matter."
-groups = ["development-workflow"]
+description = "Read-only gatherer that takes a ticket, docs, code or pull request brief for one piece of work or one pull request and returns compact context with links and file references, ranking documentation and returning only what is likely to matter."
+groups = ["development-workflow", "pr-review-workflow"]
 
 [agent.codex]
 model_reasoning_effort = "medium"
@@ -344,3 +344,68 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "medium"
+
+[[agent]]
+id = "pr-reviewer"
+tier = "top"
+source = "pr-reviewer.md"
+description = "Reviewer of a colleague's pull request that writes detailed findings with placement and severity, a proposed verdict, and a reading map with an appendix for the owner's own reading."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "red"
+
+[[agent]]
+id = "pr-question-answerer"
+tier = "high"
+source = "pr-question-answerer.md"
+description = "Answerer of the owner's questions about a reviewed pull request and its findings, writing plain one-train-of-thought answers and proposing rectifications to the findings without applying them."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "blue"
+
+[[agent]]
+id = "findings-judge"
+tier = "top"
+source = "findings-judge.md"
+description = "Judge of proposed rectifications to a pull request review's findings, accepting or rejecting each against the evidence and editing only the affected findings and the verdict."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "yellow"
+
+[[agent]]
+id = "review-comment-drafter"
+tier = "mid"
+source = "review-comment-drafter.md"
+description = "Drafter of pull request review comments in the owner's voice from detailed findings: one-line issue, brief description, optional recommendation, with no mechanical details."
+groups = ["pr-review-workflow"]
+preload_skills = ["writing-in-owner-voice"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "green"
