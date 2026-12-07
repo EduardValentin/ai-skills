@@ -17,7 +17,7 @@ You receive one of four briefs; the code brief has a review variant.
 - the repository instructions that bear on the work, such as `AGENTS.md`, `CLAUDE.md` or contributing rules;
 - the expected-demand profile, when the repository states one;
 - the project's decision log, such as decision records or an ADR folder, when the repository keeps one;
-- how to start the app and the local URL it serves, when the repository says;
+- how to start the app and the local URL it serves, from its documentation or, when that is silent, from its package scripts, Makefile, compose file, devcontainer or framework configuration;
 - whether a reference prototype app exists alongside the production app;
 - related open pull requests or draft work on the same area.
 
