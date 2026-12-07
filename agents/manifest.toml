@@ -344,3 +344,68 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "medium"
+
+[[agent]]
+id = "pr-reviewer"
+tier = "top"
+source = "pr-reviewer.md"
+description = "Reviewer of a colleague's pull request that writes detailed findings with placement and severity, a proposed verdict, and a reading map with an appendix for the owner's own reading."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "red"
+
+[[agent]]
+id = "pr-question-answerer"
+tier = "high"
+source = "pr-question-answerer.md"
+description = "Answerer of the owner's questions about a reviewed pull request and its findings, writing plain one-train-of-thought answers and proposing rectifications to the findings without applying them."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "blue"
+
+[[agent]]
+id = "findings-judge"
+tier = "top"
+source = "findings-judge.md"
+description = "Judge of proposed rectifications to a pull request review's findings, accepting or rejecting each against the evidence and editing only the affected findings and the verdict."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "yellow"
+
+[[agent]]
+id = "review-comment-drafter"
+tier = "mid"
+source = "review-comment-drafter.md"
+description = "Drafter of pull request review comments in the owner's voice from detailed findings: one-line issue, brief description, optional recommendation, with no mechanical details."
+groups = ["pr-review-workflow"]
+preload_skills = ["writing-in-owner-voice"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
+color = "green"
