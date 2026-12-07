@@ -186,7 +186,7 @@ Canonical prompts live under `agents/` with entries in `agents/manifest.toml`, s
 
 ## Constraints
 
-- Skill source at `skills/workflows/pr-review-workflow/SKILL.md`, with a `references/` file for re-review and resume and a `scripts/agent_pause.py` copy. Experimental, `metadata.allows_tool_references: "true"`, `ai-skills-invocation: manual`, with `compatibility` naming the required agents and the fallback when one is missing: stop at that stage, as `development-workflow` does for its core agents; a missing `qa-verifier` means QA is skipped and the final report says so.
+- Skill source at `skills/workflows/pr-review-workflow/SKILL.md`, with `references/rereview-and-resume.md`, `references/posting.md` (posting and the final report, loaded once drafts are approved) and a `scripts/agent_pause.py` copy. Experimental, `metadata.allows_tool_references: "true"`, `ai-skills-invocation: manual`, with `compatibility` naming the required agents and the fallback when one is missing: stop at that stage, as `development-workflow` does for its core agents; a missing `qa-verifier` means QA is skipped and the final report says so.
 - `SKILL.md` is a medium-complexity skill: about 2-4 minutes to read.
 - `scripts/ai-skills validate ci-all` passes. No model-backed eval runs.
 - `docs/INDEX.md` and any skill catalogue in the docs list the new skill.
