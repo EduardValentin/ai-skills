@@ -26,7 +26,7 @@ def manifest_agent(agent_id: str) -> dict:
     return next(agent for agent in MANIFEST["agent"] if agent["id"] == agent_id)
 
 
-def test_high_tier_is_the_implementer_ceiling():
+def test_high_tier_models():
     assert MANIFEST["tiers"]["high"] == {"codex": "gpt-6.2-sol", "claude": "opus"}
 
 
@@ -37,20 +37,12 @@ PINNED = {
     "plan-reviewer": ("high", "high", "high"),
     "architecture-reviewer": ("high", "high", "high"),
     "frontend-designer": ("top", "low", "low"),
-    "slice-sizer": ("mid", "medium", "medium"),
-    "implementer-small": ("small", "medium", "medium"),
-    "implementer-mid": ("mid", "medium", "medium"),
-    "implementer-high": ("high", "high", "high"),
-    "findings-triager": ("high", "high", "high"),
     "pr-readiness-checker": ("mid", "medium", "medium"),
 }
 WORKFLOW_TEXT = [
     AGENTS_DIR / "context-gatherer.md",
     AGENTS_DIR / "spec-plan-writer.md",
     AGENTS_DIR / "plan-reviewer.md",
-    AGENTS_DIR / "slice-sizer.md",
-    AGENTS_DIR / "implementer.md",
-    AGENTS_DIR / "findings-triager.md",
     AGENTS_DIR / "pr-readiness-checker.md",
     SKILL_MD,
 ]
@@ -91,20 +83,6 @@ def test_writer_adds_what_later_stages_read_to_the_design_doc():
     for part in ["Acceptance criteria", "Verification surfaces", "Expected-demand profile",
                  "Prototype-backed: <yes | no>", "UI appearance decision: <new app or page | changes existing UI | none>"]:
         assert part in text, part
-
-
-def test_sizer_names_only_the_bounded_implementers():
-    text = flat(AGENTS_DIR / "slice-sizer.md")
-    assert "| Unit | Agent | Effort | Reason |" in text
-    assert set(re.findall(r"`(implementer-[a-z]+)`", text)) == {"implementer-small", "implementer-mid", "implementer-high"}
-    for effort in ["`low`", "`medium`", "`high`"]:
-        assert effort in text, effort
-    assert "`xhigh`" not in text and "`max`" not in text
-
-
-def test_implementers_share_one_prompt():
-    for size in ["small", "mid", "high"]:
-        assert manifest_agent(f"implementer-{size}")["source"] == "implementer.md"
 
 
 def test_readiness_checker_preloads_the_pull_request_rules():
@@ -218,12 +196,6 @@ def test_prototype_workflow_stays_within_its_reading_limit_and_names_no_inner_wo
     assert "inner implementation workflow" not in flat(PROTOTYPE)
 
 
-def test_the_sizer_sizes_by_open_choices_not_by_stakes():
-    text = flat(AGENTS_DIR / "slice-sizer.md")
-    assert "Size each unit by what it leaves its implementer to decide" in text
-    assert "however much depends on its result" in text
-
-
 def test_plan_reviewer_makes_three_checks_and_knows_no_unit_format():
     text = flat(AGENTS_DIR / "plan-reviewer.md")
     assert "Make three checks" in text
@@ -280,3 +252,18 @@ def test_the_session_records_and_passes_the_spec_and_plan_paths():
     skill = flat(SKILL_MD)
     assert "record its path under `## Artifacts`" in skill
     assert "give absolute paths in the checkout that holds them" in skill
+
+
+REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager"]
+
+
+def test_execution_agents_are_gone():
+    ids = {agent["id"] for agent in MANIFEST["agent"]}
+    for agent_id in REMOVED_AGENTS:
+        assert agent_id not in ids, agent_id
+    for name in ["slice-sizer.md", "implementer.md", "findings-triager.md"]:
+        assert not (AGENTS_DIR / name).exists(), name
+    for path in READER_FACING:
+        if path.is_file():
+            for agent_id in REMOVED_AGENTS:
+                assert agent_id not in path.read_text(), f"{path.relative_to(REPO_ROOT)}: {agent_id}"

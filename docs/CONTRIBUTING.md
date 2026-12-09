@@ -182,8 +182,9 @@ python3 scripts/sync_native_agents.py check
 Every agent sets `tier` in the manifest. The `[tiers]` table maps each tier to
 one model per harness, and it is the only place a model is named. Several
 manifest entries may share one source file to offer the same prompt on
-different tiers, as `implementer-small`, `implementer-mid` and
-`implementer-high` do. Agent prompts and skills never name a model.
+different tiers, or at different effort levels, as `spec-plan-writer` and
+`spec-plan-reviser` do: they share one source and
+differ in effort. Agent prompts and skills never name a model.
 
 A manifest entry may set `experimental = { cacheTtl = "1h" }` under
 `[agent.claude]` (`"5m"` is the other accepted value) to keep the agent's prompt

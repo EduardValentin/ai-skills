@@ -15,8 +15,8 @@ Use this page to choose the shortest guide that answers your question.
 | Proposal | Status | Covers |
 | --- | --- | --- |
 | [Architecture inspection rework](proposals/architecture-inspection-rework.md) | Superseded by the implemented rework; kept as the record of the discussion | Collected feedback, proposed maintainability focus, check structure, and open questions |
-| [Development workflow as an orchestrator](proposals/development-workflow-orchestrator.md) | Implemented; kept as the record of the design | Orchestrator-only session agent, dedicated writer, reviewer, sizer, implementer, triager and readiness agents, and the skills folded away |
-| [Development workflow orchestrator plan](proposals/development-workflow-orchestrator-plan.md) | Carried out | Task-by-task edits to the skill, the agents, the manifest, the tests and the docs |
+| [Development workflow as an orchestrator](proposals/development-workflow-orchestrator.md) | Implemented; its execution half was replaced on 2026-12-09 and the document is kept as a record | Orchestrator-only session agent, dedicated writer, reviewer, sizer, implementer, triager and readiness agents, and the skills folded away |
+| [Development workflow orchestrator plan](proposals/development-workflow-orchestrator-plan.md) | Carried out; its execution half was replaced on 2026-12-09 and the document is kept as a record | Task-by-task edits to the skill, the agents, the manifest, the tests and the docs |
 | [PR review workflow](proposals/pr-review-workflow.md) | Implemented; kept as the record of the design | Orchestrator-only PR review: gathering, optional QA, one top-tier review with a reading map, a question loop, a findings judge, owner-voice comment drafts and approved posting |
 
 The public [Agent Skills specification](https://agentskills.io/specification)
