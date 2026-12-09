@@ -7,27 +7,24 @@ JSON or the script text.
 
 ## Requirements
 
-Playwright is not bundled with the skill. It is resolved at runtime, in
-order:
+Playwright is not bundled with the skill. The command takes `chromium` from
+the first of these that resolves, trying `playwright` and then
+`@playwright/test` (which re-exports it) in each:
 
-1. `createRequire(import.meta.url)` — an ordinary `require("playwright")`
-   from the command's own file, which finds a `playwright` the host project
-   installed only when the skill itself is installed inside that project's
-   tree; a skill installed elsewhere (a global or user-level install) never
-   resolves a project's `playwright` this way.
-2. Each entry of `NODE_PATH`, in order, as `<entry>/playwright`. These
-   outrank `<cwd>/node_modules`, so a `NODE_PATH` entry is tried and can
-   succeed even when step 3 would also have resolved.
-3. `<cwd>/node_modules/playwright`.
+1. `--playwright-from DIR` or `PARITY_PLAYWRIGHT_FROM`, resolving from that
+   folder upward, such as the monorepo package that pins Playwright.
+2. The command's own file (`createRequire(import.meta.url)`), which finds a
+   project's Playwright only when the skill is installed inside that tree.
+3. Each `NODE_PATH` entry, in order.
+4. The manifest's setup folder (the one holding `parity-setup`), then the
+   current directory, each resolving upward through `node_modules`.
 
-When none resolves, the command exits 2 and prints:
-
-```
-playwright is not installed: looked in <list>; install it in the project or set NODE_PATH
-```
-
-`<list>` names every location tried. Install Playwright with Chromium in the
-project, or point `NODE_PATH` at a `node_modules` directory that has it.
+When none resolves, the command exits 2 and prints
+`playwright is not installed: tried <list>; ...` naming every location. When
+Playwright resolves but its Chromium revision is not installed, the command
+exits 1 with `chromium is not installed for playwright <version> (<path>)`;
+point `--playwright-from` at the project whose version matches the installed
+browsers, or install Chromium for that version.
 
 ## Flags
 
@@ -35,14 +32,14 @@ Two modes, chosen by `--manifest`:
 
 ```
 capture-snapshots.mjs --out <dir> --manifest <file> [--only-viewports WxH,...]
-  [--timeout MS] [--color-scheme light|dark] [--wait-for SELECTOR] [--headed]
+  [--timeout MS] [--step-timeout MS] [--playwright-from DIR] [--color-scheme light|dark] [--wait-for SELECTOR] [--headed]
 
 capture-snapshots.mjs --out <dir> --viewport WxH [--viewport WxH ...]
   [--prototype-url URL (--prototype-component Name | --prototype-root SELECTOR)
     [--prototype-actions FILE] [--prototype-storage-state FILE] [--prototype-header "Name: value" ...]]
   [--real-url URL --real-root SELECTOR-OR-ATTR-VALUE
     [--real-actions FILE] [--real-storage-state FILE] [--real-header "Name: value" ...]]
-  [--timeout MS] [--color-scheme light|dark] [--wait-for SELECTOR] [--headed]
+  [--timeout MS] [--step-timeout MS] [--playwright-from DIR] [--color-scheme light|dark] [--wait-for SELECTOR] [--headed]
 ```
 
 | Flag | Meaning |
@@ -59,7 +56,9 @@ capture-snapshots.mjs --out <dir> --viewport WxH [--viewport WxH ...]
 | `--prototype-actions FILE`, `--real-actions FILE` | Recipe file of steps run on that side after load (see Steps). |
 | `--prototype-storage-state FILE`, `--real-storage-state FILE` | Playwright storage state for that side's browser context (see Authentication). |
 | `--prototype-header "Name: value"`, `--real-header "Name: value"` | Repeatable. Extra HTTP header on every request of that side. The separator is `: `. |
-| `--timeout MS` | Default `30000`. Applies to `goto`, `--wait-for`, every step, every network-idle wait and each readiness wait. Positive integer. |
+| `--timeout MS` | Default `30000`. Applies to `goto`, `--wait-for`, every network-idle wait and each readiness wait. Positive integer. |
+| `--step-timeout MS` | Default `5000` (never above `--timeout`). Applies to each `click`, `hover`, `fill` and `waitFor` step. Raise it for a step that waits on slow data. |
+| `--playwright-from DIR` | Folder to resolve Playwright from first; also `PARITY_PLAYWRIGHT_FROM`. |
 | `--color-scheme light\|dark` | Sets the browser context's `colorScheme`. Omit to use Playwright's default. |
 | `--wait-for SELECTOR` | `page.waitForSelector` after `goto`, before the settle or readiness wait. |
 | `--headed` | Launch Chromium with a visible window instead of headless. |
@@ -116,7 +115,8 @@ animation, and their descendants, are left out);
 ```
 
 `<path>` is the moving element's snapshot path, such as
-`section > div:nth-of-type(2)`.
+`section > div:nth-of-type(2)`, or the root or one of its ancestors followed
+by `opacity` or `transform` when that changed between samples.
 
 Root resolution errors — more than one root for the named component (every
 candidate selector is printed) — a readiness timeout, any other readiness
@@ -163,6 +163,18 @@ value fails the run before any capture, with one line per gap, such as:
 row <rowId>: <side> route "<route>" needs parameter "<name>", which the setup did not print
 ```
 
+A step that times out on a selector matching no element does not depend on the
+viewport, so the command reports it once and skips that row's remaining
+viewports on that side:
+
+```
+real 320x700 step 0 click: <selector> matched no element after 5000 ms; skipped 9 more viewports (row L10)
+```
+
+The line is an ordinary capture error, so the row is `BLOCKED` as before. A
+selector that matches a hidden or unclickable element keeps failing per
+viewport.
+
 Rows run in manifest order; each row runs its viewports, intersected with
 `--only-viewports` when given. A row left with no viewports prints
 `skip <rowId>: no viewports` on stderr and does not fail the run.
@@ -188,7 +200,7 @@ A side's steps come from the manifest row's `protoSteps` / `realSteps` in
 manifest mode, or from a recipe file (`--prototype-actions FILE` /
 `--real-actions FILE`, a JSON array of steps) in per-side mode. `route` and
 `clock` steps apply before navigation, wherever they sit in the list; the
-others run in order after the page settles, each with the `--timeout`
+others run in order after the page settles, each with the `--step-timeout`
 budget:
 
 | Step | Runs |
@@ -259,6 +271,14 @@ run with exit 1 and one line on stderr, such as
 launches; `stop` still runs when the output was JSON with `teardown: true`.
 `start` and `stop` each have five minutes. Keep state files out of Git;
 they hold session cookies and local storage.
+
+One capture run has one setup run, so a state that needs a different fixture
+(a map note naming an environment variable such as
+`PARITY_ARCHIVED_EXERCISES=...` or a fixture value) is captured in a run of
+its own: set the variable in the shell for that run (the setup inherits the
+environment) and select the rows with `parity_map.py manifest --rows`. Split
+a session into one run per fixture; the command warns when a selected row's
+map note names an environment variable the run does not set.
 
 ## Output files and summary line
 

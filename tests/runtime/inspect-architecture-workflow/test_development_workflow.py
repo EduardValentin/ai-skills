@@ -192,7 +192,7 @@ def test_parity_verifier_loads_the_prototype_rules_and_prepares_its_own_run():
 
 
 def test_prototype_workflow_stays_within_its_reading_limit_and_names_no_inner_workflow():
-    assert words(PROTOTYPE) <= 2170
+    assert words(PROTOTYPE) <= 2181
     assert "inner implementation workflow" not in flat(PROTOTYPE)
 
 

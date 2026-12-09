@@ -136,7 +136,7 @@ Example row:
 parity_map.py check <map> [--ledger <ledger>]
 parity_map.py row <map> <id>
 parity_map.py manifest <map> --ledger <ledger> --prototype-url U --real-url U
-  --viewports WxH,... [--only-viewports WxH,...] --out <file>
+  --viewports WxH,... [--only-viewports WxH,...] [--rows L1,L9] --out <file>
 parity_map.py migrate-actions <map>
 ```
 
@@ -155,7 +155,8 @@ placeholders, the setup command's permissions, and the states file itself as
 States file describes. An unreadable states file, or one that is not a JSON
 object, is one problem line.
 
-With `--ledger`, a valid map is also joined to the ledger exactly as
+With `--ledger`, a ledger header line (above `## Elements`) that still holds
+a `<…>` placeholder is also a problem, and a valid map is also joined to the ledger exactly as
 `manifest` joins it (below), so an implementer sees the problems the
 verifier's manifest would hit. Join problems and the route warning print
 with the others, in the same words `manifest` uses. A ledger `State` that
@@ -202,6 +203,10 @@ row named in `Map id`:
 - The ledger `State` must be one of the map row's `States`; otherwise exit 1
   naming the ledger row. A `Map id` missing from the map, or a ledger row
   with other than nine cells, also exits 1 naming the row.
+- `--rows` keeps only the named ledger rows (an unknown id exits 1), for a
+  run that needs its own fixture.
+- A real route holding a literal `…` or `...` exits 1 (`use a {param}
+  placeholder`); the prototype route may keep one.
 - Row viewports are the map's subset or the full `--viewports`, intersected
   with `--only-viewports` when given. A row left with no viewports is emitted
   with an empty list and a stderr warning.
@@ -235,6 +240,9 @@ row named in `Map id`:
   ]
 }
 ```
+
+A row also carries `"env": [...]` when its map `Notes` name environment
+variables (`NAME_PART=value`); the capture command warns when one is unset.
 
 Ignore entries are the side-stripped diff grammar strings, ready for
 `--ignore-prototype` and `--ignore-real`. Rechecking only some viewports is

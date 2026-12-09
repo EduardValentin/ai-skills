@@ -7,6 +7,7 @@ import path from "node:path";
 import fs from "node:fs";
 
 const DEFAULT_TIMEOUT_MS = 30000;
+const DEFAULT_STEP_TIMEOUT_MS = 5000;
 const SETUP_TIMEOUT_MS = 300000;
 const STILL_WINDOW_MS = 200;
 const SETUP_KEYS = new Set(["prototype", "real", "params", "teardown"]);
@@ -33,6 +34,8 @@ const VALUE_FLAGS = new Set([
   "--viewport",
   "--only-viewports",
   "--timeout",
+  "--step-timeout",
+  "--playwright-from",
   "--color-scheme",
   "--wait-for",
 ]);
@@ -79,6 +82,7 @@ class StepFailure extends Error {
     super(firstLine(cause));
     this.index = index;
     this.kind = kind;
+    this.dead = false;
   }
 }
 
@@ -103,9 +107,9 @@ function parseHeader(value, flag) {
   return [value.slice(0, separator), value.slice(separator + 2)];
 }
 
-function parseTimeout(value) {
+function parseTimeout(value, flag = "--timeout") {
   if (!/^\d+$/.test(value) || Number(value) <= 0) {
-    usageError(`--timeout must be a positive integer number of milliseconds, got "${value}"`);
+    usageError(`${flag} must be a positive integer number of milliseconds, got "${value}"`);
   }
   return Number(value);
 }
@@ -121,6 +125,8 @@ function parseArgs(argv) {
     onlyViewports: null,
     viewports: [],
     timeout: DEFAULT_TIMEOUT_MS,
+    stepTimeout: null,
+    playwrightFrom: process.env.PARITY_PLAYWRIGHT_FROM || null,
     colorScheme: null,
     waitFor: null,
     headed: false,
@@ -171,6 +177,12 @@ function parseArgs(argv) {
       case "--timeout":
         options.timeout = parseTimeout(value);
         break;
+      case "--step-timeout":
+        options.stepTimeout = parseTimeout(value, "--step-timeout");
+        break;
+      case "--playwright-from":
+        options.playwrightFrom = value;
+        break;
       case "--color-scheme":
         if (value !== "light" && value !== "dark") usageError(`--color-scheme must be light or dark, got "${value}"`);
         options.colorScheme = value;
@@ -183,6 +195,7 @@ function parseArgs(argv) {
     }
   }
 
+  if (options.stepTimeout === null) options.stepTimeout = Math.min(DEFAULT_STEP_TIMEOUT_MS, options.timeout);
   validateOptions(options, seenSideFlags);
   return options;
 }
@@ -287,6 +300,7 @@ function parseManifestRow(row, index, file) {
     protoSteps: steps.protoSteps,
     realSteps: steps.realSteps,
     shareProto: row.shareProto,
+    env: Array.isArray(row.env) ? row.env.filter(isNonEmptyString) : [],
   };
 }
 
@@ -336,6 +350,13 @@ function loadManifest(file) {
     setup: data.setup ? path.resolve(data.setup) : null,
     rows,
   };
+}
+
+function warnUnsetEnv(manifest) {
+  for (const row of manifest.rows) {
+    const unset = row.env.filter((name) => process.env[name] === undefined);
+    if (unset.length > 0) console.error(`warning: row ${row.id}: its map note names ${unset.join(", ")}, which is not set for this run`);
+  }
 }
 
 function lastLine(text) {
@@ -453,28 +474,54 @@ function tryRequire(localRequire, spec) {
   }
 }
 
-function resolvePlaywright() {
-  const localRequire = createRequire(import.meta.url);
-  const attempts = ["createRequire(import.meta.url)"];
+function packageVersion(localRequire, spec) {
+  try {
+    return localRequire(`${spec}/package.json`).version;
+  } catch {
+    return "unknown";
+  }
+}
 
-  const direct = tryRequire(localRequire, "playwright");
+function resolvePlaywright(options, setupFile) {
+  const hostRequire = createRequire(import.meta.url);
+  const attempts = [];
+  const resolveFrom = (label, localRequire, specs) => {
+    for (const spec of specs) {
+      attempts.push(`${label}:${spec}`);
+      const loaded = tryRequire(localRequire, spec);
+      if (!loaded) continue;
+      const chromium = loaded.chromium || (loaded.default && loaded.default.chromium);
+      if (!chromium) continue;
+      let location = label;
+      try {
+        location = localRequire.resolve(spec);
+      } catch {
+        // keep the label
+      }
+      return { playwright: { chromium }, version: packageVersion(localRequire, spec), location };
+    }
+    return null;
+  };
+  const fromDirectory = (dir) => createRequire(path.join(path.resolve(dir), "noop.js"));
+  const bare = ["playwright", "@playwright/test"];
+
+  const found = options.playwrightFrom ? resolveFrom(options.playwrightFrom, fromDirectory(options.playwrightFrom), bare) : null;
+  if (found) return found;
+
+  const direct = resolveFrom("skill", hostRequire, ["playwright"]);
   if (direct) return direct;
-
-  const nodePathEntries = (process.env.NODE_PATH || "").split(path.delimiter).filter(Boolean);
-  for (const entry of nodePathEntries) {
-    const candidate = path.join(entry, "playwright");
-    attempts.push(candidate);
-    const resolved = tryRequire(localRequire, candidate);
-    if (resolved) return resolved;
+  for (const entry of (process.env.NODE_PATH || "").split(path.delimiter).filter(Boolean)) {
+    const viaNodePath = resolveFrom(entry, hostRequire, [path.join(entry, "playwright"), path.join(entry, "@playwright", "test")]);
+    if (viaNodePath) return viaNodePath;
+  }
+  const projectFolders = [setupFile ? path.dirname(setupFile) : null, process.cwd()].filter(Boolean);
+  for (const dir of projectFolders) {
+    const viaProject = resolveFrom(dir, fromDirectory(dir), bare);
+    if (viaProject) return viaProject;
   }
 
-  const cwdCandidate = path.join(process.cwd(), "node_modules", "playwright");
-  attempts.push(cwdCandidate);
-  const resolved = tryRequire(localRequire, cwdCandidate);
-  if (resolved) return resolved;
-
   process.stderr.write(
-    `playwright is not installed: looked in ${attempts.join(", ")}; install it in the project or set NODE_PATH\n`,
+    `playwright is not installed: tried ${attempts.join(", ")}; install playwright or @playwright/test in the project, set NODE_PATH, or pass --playwright-from <dir> (PARITY_PLAYWRIGHT_FROM)\n`,
   );
   return process.exit(2);
 }
@@ -549,13 +596,37 @@ async function prepareNavigation(page, steps) {
   }
 }
 
-async function runRecipe(page, steps, timeout) {
+function stepSelector({ kind, value }) {
+  if (kind === "fill") return value[0];
+  return kind === "click" || kind === "hover" || kind === "waitFor" ? value : null;
+}
+
+async function matchesNothing(page, step) {
+  const selector = stepSelector(step);
+  if (!selector) return false;
+  try {
+    return (await page.locator(selector).count()) === 0;
+  } catch {
+    return false;
+  }
+}
+
+async function stepFailure(page, index, step, error, stepTimeout) {
+  const failure = new StepFailure(index, step.kind, error);
+  if (error && error.name === "TimeoutError" && await matchesNothing(page, step)) {
+    failure.dead = true;
+    failure.message = `${stepSelector(step)} matched no element after ${stepTimeout} ms`;
+  }
+  return failure;
+}
+
+async function runRecipe(page, steps, { timeout, stepTimeout }) {
   for (const [index, step] of steps.entries()) {
     if (BEFORE_NAVIGATION.has(step.kind)) continue;
     try {
-      await runStep(page, step, timeout);
+      await runStep(page, step, stepTimeout);
     } catch (error) {
-      throw new StepFailure(index, step.kind, error);
+      throw await stepFailure(page, index, step, error, stepTimeout);
     }
   }
   await page.mouse.move(0, 0);
@@ -668,12 +739,25 @@ function layoutIsStill({ root, windowMs }) {
     const box = element.getBoundingClientRect();
     return [box.x, box.y, box.width, box.height];
   });
+  const paints = [];
+  for (let node = top; node; node = node.parentElement) {
+    if (spinning.some((target) => target.contains(node))) continue;
+    const computed = getComputedStyle(node);
+    paints.push({ node, opacity: computed.opacity, transform: computed.transform });
+  }
   const now = performance.now();
   const previous = globalThis.__parityLayout;
-  globalThis.__parityLayout = { elements, boxes, since: now, moving: null };
+  globalThis.__parityLayout = { elements, boxes, paints, since: now, moving: null };
   if (!previous) return false;
   globalThis.__parityLayout.moving = previous.moving;
-  if (previous.elements.length !== elements.length) return false;
+  if (previous.elements.length !== elements.length || previous.paints.length !== paints.length) return false;
+  const repainted = paints.findIndex((paint, index) => paint.node !== previous.paints[index].node
+    || paint.opacity !== previous.paints[index].opacity || paint.transform !== previous.paints[index].transform);
+  if (repainted >= 0) {
+    const property = paints[repainted].opacity !== previous.paints[repainted].opacity ? "opacity" : "transform";
+    globalThis.__parityLayout.moving = `${describe(paints[repainted].node, top.contains(paints[repainted].node) ? top : paints[repainted].node)} ${property}`;
+    return false;
+  }
   const changed = elements.findIndex((element, index) => element !== previous.elements[index]
     || boxes[index].some((value, edge) => Math.abs(value - previous.boxes[index][edge]) > 0.01));
   if (changed >= 0) {
@@ -741,10 +825,10 @@ function summaryLine(job, summary, sharedFrom = null) {
   return `${job.side} ${job.viewport.label} ${summary}${shared} -> ${job.filePath}`;
 }
 
-function describeFailure(job, error) {
+function describeFailure(job, error, note = "") {
   const prefix = `${job.side} ${job.viewport.label}`;
   const line = error instanceof StepFailure
-    ? `${prefix} step ${error.index} ${error.kind}: ${error.message}`
+    ? `${prefix} step ${error.index} ${error.kind}: ${error.message}${note}`
     : `${prefix}: ${firstLine(error)}`;
   return job.rowId ? `${line} (row ${job.rowId})` : line;
 }
@@ -761,7 +845,7 @@ async function captureOne(job, runtime) {
     await page.goto(job.url, { waitUntil: "load", timeout: options.timeout });
     if (options.waitFor) await page.waitForSelector(options.waitFor, { timeout: options.timeout });
     if (job.steps.some((step) => !BEFORE_NAVIGATION.has(step.kind))) await awaitSettled(page, options.timeout);
-    await runRecipe(page, job.steps, options.timeout);
+    await runRecipe(page, job.steps, options);
     const resolvedRoot = await awaitReady(page, job, runtime);
 
     await page.addScriptTag({ path: snapshotScriptPath });
@@ -776,14 +860,23 @@ async function captureOne(job, runtime) {
   }
 }
 
-async function runCapture(job, runtime) {
+const deadKey = (job) => `${job.rowId || ""} ${job.side}`;
+
+async function runCapture(job, runtime, remainingViewports = 0) {
+  if (runtime.deadSteps.has(deadKey(job))) return null;
   try {
     const summary = await captureOne(job, runtime);
     console.log(summaryLine(job, summary));
     return summary;
   } catch (error) {
     runtime.failed = true;
-    console.error(describeFailure(job, error));
+    if (error instanceof StepFailure && error.dead) {
+      runtime.deadSteps.add(deadKey(job));
+      const skipped = remainingViewports > 0 ? `; skipped ${remainingViewports} more viewports` : "";
+      console.error(describeFailure(job, error, skipped));
+    } else {
+      console.error(describeFailure(job, error));
+    }
     return null;
   }
 }
@@ -804,9 +897,10 @@ function sideJob(side, viewport, runtime) {
 
 async function runSides(runtime) {
   const { options } = runtime;
-  for (const viewport of options.viewports) {
+  for (const [index, viewport] of options.viewports.entries()) {
+    const remaining = options.viewports.length - index - 1;
     for (const side of [options.prototype, options.real]) {
-      if (side.url) await runCapture(sideJob(side, viewport, runtime), runtime);
+      if (side.url) await runCapture(sideJob(side, viewport, runtime), runtime, remaining);
     }
   }
 }
@@ -858,7 +952,10 @@ function sharePrototype(row, source, viewport, summary, runtime) {
   const target = { side: "prototype", viewport, filePath: rowFilePath(row.id, "prototype", viewport, outDir) };
   if (!summary) {
     runtime.failed = true;
-    console.error(`prototype ${viewport.label}: shared prototype from ${source.id} was not captured (row ${row.id})`);
+    if (!runtime.unsharedRows.has(row.id)) {
+      runtime.unsharedRows.add(row.id);
+      console.error(`prototype ${viewport.label}: shared prototype from ${source.id} was not captured (row ${row.id})`);
+    }
     return;
   }
   linkOrCopy(rowFilePath(source.id, "prototype", viewport, outDir), target.filePath);
@@ -868,10 +965,10 @@ function sharePrototype(row, source, viewport, summary, runtime) {
 async function runManifest(manifest, runtime) {
   const rowsById = new Map(manifest.rows.map((row) => [row.id, row]));
   const prototypeSummaries = new Map();
-  const ensurePrototype = async (source, viewport) => {
+  const ensurePrototype = async (source, viewport, remaining) => {
     const key = `${source.id} ${viewport.label}`;
     if (!prototypeSummaries.has(key)) {
-      prototypeSummaries.set(key, await runCapture(prototypeJob(manifest, source, viewport, runtime), runtime));
+      prototypeSummaries.set(key, await runCapture(prototypeJob(manifest, source, viewport, runtime), runtime, remaining));
     }
     return prototypeSummaries.get(key);
   };
@@ -884,17 +981,29 @@ async function runManifest(manifest, runtime) {
       continue;
     }
     const source = rowsById.get(row.shareProto);
-    for (const viewport of viewports) {
-      const summary = await ensurePrototype(source, viewport);
+    for (const [index, viewport] of viewports.entries()) {
+      const remaining = viewports.length - index - 1;
+      const summary = await ensurePrototype(source, viewport, remaining);
       if (source !== row) sharePrototype(row, source, viewport, summary, runtime);
-      await runCapture(realJob(manifest, row, viewport, runtime), runtime);
+      await runCapture(realJob(manifest, row, viewport, runtime), runtime, remaining);
     }
+  }
+}
+
+async function launchChromium({ playwright, version, location }, options) {
+  try {
+    return await playwright.chromium.launch({ headless: !options.headed });
+  } catch (error) {
+    if (!/Executable doesn't exist/.test(String(error && error.message))) throw error;
+    throw new CaptureError(
+      `chromium is not installed for playwright ${version} (${location}); run "npx playwright@${version} install chromium", or pass --playwright-from <dir> (PARITY_PLAYWRIGHT_FROM) for the project whose Playwright matches the installed browsers`,
+    );
   }
 }
 
 async function captureAll(playwright, options, manifest, recipes) {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const browser = await playwright.chromium.launch({ headless: !options.headed });
+  const browser = await launchChromium(playwright, options);
   const runtime = {
     options,
     recipes,
@@ -902,6 +1011,8 @@ async function captureAll(playwright, options, manifest, recipes) {
     rootFinderPath: path.join(here, "find-react-roots.browser.js"),
     snapshotScriptPath: path.join(here, "snapshot-subtree.browser.js"),
     failed: false,
+    deadSteps: new Set(),
+    unsharedRows: new Set(),
   };
   try {
     if (manifest) await runManifest(manifest, runtime);
@@ -917,8 +1028,9 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const manifest = options.manifest ? loadManifest(options.manifest) : null;
   const recipes = manifest ? null : loadRecipes([options.prototype.actions, options.real.actions]);
-  const playwright = resolvePlaywright();
+  const playwright = resolvePlaywright(options, manifest && manifest.setup);
   fs.mkdirSync(options.out, { recursive: true });
+  if (manifest) warnUnsetEnv(manifest);
 
   const setup = manifest && manifest.setup ? startSetup(manifest, options) : null;
   let failed = true;

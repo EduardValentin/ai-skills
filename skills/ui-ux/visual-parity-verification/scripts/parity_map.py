@@ -41,6 +41,9 @@ VIEWPORT_PATTERN = re.compile(r"^\d+x\d+$")
 IGNORE_PATTERN = re.compile(r"^(?P<side>proto|real):(?P<entry>(?:hook|path):.+)$")
 SEPARATOR_PATTERN = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
 PLACEHOLDER_PATTERN = re.compile(r"\{([^{}]*)\}")
+ELLIPSIS_PATTERN = re.compile(r"…|\.\.\.")
+UNFILLED_HEADER_PATTERN = re.compile(r"<[^<>]*>")
+ENV_NAME_PATTERN = re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)=")
 
 
 class MapError(Exception):
@@ -317,6 +320,16 @@ def load_checked_map(path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, A
     return rows, states
 
 
+def unfilled_header_lines(ledger: Path) -> list[str]:
+    lines = read_lines(ledger)
+    limit = lines.index(ELEMENTS_SECTION) if ELEMENTS_SECTION in lines else len(lines)
+    return [
+        f'ledger header line {number}: "{line}" still has a <…> placeholder; fill it (write_ledger.py --set-header)'
+        for number, line in enumerate(lines[:limit], start=1)
+        if UNFILLED_HEADER_PATTERN.search(line)
+    ]
+
+
 def read_ledger_rows(ledger: Path) -> list[dict[str, str]]:
     rows = []
     for cells in read_ledger_table(ledger):
@@ -354,11 +367,17 @@ def ledger_state(ledger_row: dict[str, str], map_row: dict[str, Any]) -> dict[st
 JoinedRow = tuple[dict[str, str], dict[str, Any], dict[str, str | None]]
 
 
-def join_ledger(ledger: Path, map_path: Path, map_rows: dict[str, dict[str, Any]], states: dict[str, Any]) -> tuple[list[JoinedRow], list[str], list[str]]:
+def join_ledger(ledger: Path, map_path: Path, map_rows: dict[str, dict[str, Any]], states: dict[str, Any], only: list[str] | None = None) -> tuple[list[JoinedRow], list[str], list[str]]:
     joined: list[JoinedRow] = []
     problems: list[str] = []
     warnings: list[str] = []
-    for ledger_row in read_ledger_rows(ledger):
+    ledger_rows = read_ledger_rows(ledger)
+    unknown = [row_id for row_id in only or [] if row_id not in {row["id"] for row in ledger_rows}]
+    if unknown:
+        raise MapError(f"--rows names no ledger row: {', '.join(unknown)}")
+    for ledger_row in ledger_rows:
+        if only is not None and ledger_row["id"] not in only:
+            continue
         map_row = map_rows.get(ledger_row["mapId"])
         if map_row is None:
             problems.append(f'ledger row {ledger_row["id"]}: map id {ledger_row["mapId"]} is not in {map_path}')
@@ -368,6 +387,9 @@ def join_ledger(ledger: Path, map_path: Path, map_rows: dict[str, dict[str, Any]
             resolved_sides(states, state)
         except MapError as error:
             problems.append(str(error))
+            continue
+        if ELLIPSIS_PATTERN.search(map_row["realRoute"]):
+            problems.append(f'ledger row {ledger_row["id"]}: map row {map_row["id"]} real route "{map_row["realRoute"]}" has a literal ellipsis; use a {{param}} placeholder')
             continue
         if not route_matches(ledger_row["route"], map_row["realRoute"]):
             warnings.append(f'warning: ledger row {ledger_row["id"]}: route {ledger_row["route"]} differs from map row {map_row["id"]} real route {map_row["realRoute"]}')
@@ -386,6 +408,9 @@ def manifest_row(ledger_row: dict[str, str], map_row: dict[str, Any], state: dic
     else:
         row["protoComponent"] = map_row["protoComponent"]
     row.update({"realRoot": map_row["realRoot"], "viewports": viewports, "ignore": map_row["ignore"], "protoSteps": sides["prototype"], "realSteps": sides["real"]})
+    env = sorted(set(ENV_NAME_PATTERN.findall(map_row["notes"])))
+    if env:
+        row["env"] = env
     return row
 
 
@@ -401,7 +426,7 @@ def assign_shared_prototypes(rows: list[dict[str, Any]]) -> None:
 
 def build_manifest(arguments: argparse.Namespace) -> dict[str, Any]:
     map_rows, states = load_checked_map(arguments.map)
-    joined, problems, warnings = join_ledger(arguments.ledger, arguments.map, map_rows, states)
+    joined, problems, warnings = join_ledger(arguments.ledger, arguments.map, map_rows, states, arguments.rows)
     for warning in warnings:
         print(warning, file=sys.stderr)
     if problems:
@@ -441,6 +466,7 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
     manifest.add_argument("--real-url", required=True)
     manifest.add_argument("--viewports", required=True, type=viewport_list, help="full set, comma-separated WxH")
     manifest.add_argument("--only-viewports", type=viewport_list, help="restrict every row to these viewports")
+    manifest.add_argument("--rows", type=lambda text: [item.strip() for item in text.split(",") if item.strip()], help="only these ledger row ids, comma-separated")
     manifest.add_argument("--out", required=True, type=Path)
 
     migrate = commands.add_parser("migrate-actions", help="convert parity-actions/*.json into parity-states.json once")
@@ -455,7 +481,7 @@ def run_check(arguments: argparse.Namespace) -> int:
             _, ledger_problems, ledger_warnings = join_ledger(arguments.ledger, arguments.map, rows, states)
         except MapError as error:
             ledger_problems, ledger_warnings = [str(error)], []
-        problems += ledger_problems
+        problems += ledger_problems + unfilled_header_lines(arguments.ledger)
         warnings += ledger_warnings
     for line in warnings + problems:
         print(line)

@@ -69,6 +69,7 @@ Return the ledger path with the updated rows, then this report:
 
 ## Accessibility findings
 - **A1** | severity: <blocker / major / minor> | ledger row <id> | <check> | WCAG criterion | suggested fix
+- Shared unmeasurable contrast: <total `contrastShared` across rows, or None>; measured by the project's Lighthouse gate
 
 ## Pairings confirmed
 - <map id: prototype path to real path, or None>
