@@ -245,3 +245,24 @@ def test_the_sizer_sizes_by_open_choices_not_by_stakes():
     text = flat(AGENTS_DIR / "slice-sizer.md")
     assert "Size each unit by what it leaves its implementer to decide" in text
     assert "however much depends on its result" in text
+
+
+def test_plan_reviewer_makes_three_checks_and_knows_no_unit_format():
+    text = flat(AGENTS_DIR / "plan-reviewer.md")
+    assert "Make three checks" in text
+    assert "<ambiguity / conflict / coverage / spec gap>" in text
+    for gone in ["Execution shape", "Independence", "Implementer choices", "one unit", "group"]:
+        assert gone not in text, gone
+
+
+def test_readers_take_the_spec_and_the_plan_by_path():
+    for prompt in ["plan-reviewer.md", "pr-readiness-checker.md"]:
+        text = flat(AGENTS_DIR / prompt)
+        assert "The paths of the spec and the plan." in text, prompt
+        assert "`spec.md`" not in text and "`plan.md`" not in text, prompt
+
+
+def test_readiness_evidence_is_the_gate_reports():
+    text = flat(AGENTS_DIR / "pr-readiness-checker.md")
+    assert "the gate reports in the work folder" in text
+    assert "implementation reports" not in text
