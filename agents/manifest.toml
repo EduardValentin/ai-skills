@@ -218,7 +218,7 @@ disallowedTools = ["Edit", "Write", "NotebookEdit"]
 id = "spec-plan-writer"
 tier = "top"
 source = "spec-plan-writer.md"
-description = "Writer of the requirements spec and the implementation plan for one piece of work, from the gathered context and the user's recorded decisions, returning open questions instead of guessing."
+description = "Writer of the design spec and the implementation plan for one piece of work, who holds the design conversation through the session and returns open questions instead of guessing."
 groups = ["development-workflow"]
 
 [agent.codex]
@@ -227,12 +227,13 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
+experimental = { cacheTtl = "1h" }
 
 [[agent]]
 id = "spec-plan-reviser"
 tier = "top"
 source = "spec-plan-writer.md"
-description = "Reviser of a written requirements spec or implementation plan, that applies only the findings and recorded decisions it is given and leaves every other part as it is."
+description = "Reviser of a written spec or implementation plan, that applies only the findings and recorded decisions it is given and leaves every other part as it is."
 groups = ["development-workflow"]
 
 [agent.codex]
@@ -241,12 +242,13 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "medium"
+experimental = { cacheTtl = "1h" }
 
 [[agent]]
 id = "plan-reviewer"
 tier = "high"
 source = "plan-reviewer.md"
-description = "Read-only reviewer of an implementation plan, given the same input as its writer, that finds ambiguities, conflicts, uncovered acceptance criteria and unsound unit splits, and says which findings evidence settles and which need the user."
+description = "Read-only reviewer of an implementation plan, given the same input as its writer, that finds ambiguities, conflicts and uncovered acceptance criteria, and says which findings evidence settles and which need the user."
 groups = ["development-workflow"]
 
 [agent.codex]
@@ -257,78 +259,6 @@ sandbox_mode = "read-only"
 effort = "high"
 permissionMode = "plan"
 tools = ["Read", "Glob", "Grep", "Bash"]
-
-[[agent]]
-id = "slice-sizer"
-tier = "mid"
-source = "slice-sizer.md"
-description = "Read-only categorizer that reads an approved plan or a set of fix slices and names, for each unit, the implementer agent and effort level that fit the choices the unit leaves open."
-groups = ["development-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "medium"
-sandbox_mode = "read-only"
-
-[agent.claude]
-effort = "medium"
-permissionMode = "plan"
-tools = ["Read", "Glob", "Grep", "Bash"]
-
-[[agent]]
-id = "implementer-small"
-tier = "small"
-source = "implementer.md"
-description = "Implementer for a plan unit whose every edit the plan dictates: builds exactly that unit test-first, runs its done-check, commits, and reports."
-groups = ["development-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "medium"
-sandbox_mode = "workspace-write"
-
-[agent.claude]
-effort = "medium"
-
-[[agent]]
-id = "implementer-mid"
-tier = "mid"
-source = "implementer.md"
-description = "Implementer for a plan unit that leaves some choices to the implementer: builds exactly that unit test-first, makes each choice inside its stated constraint, runs its done-check, commits, and reports."
-groups = ["development-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "medium"
-sandbox_mode = "workspace-write"
-
-[agent.claude]
-effort = "medium"
-
-[[agent]]
-id = "implementer-high"
-tier = "high"
-source = "implementer.md"
-description = "Implementer for a plan unit that leaves choices affecting maintainability, performance or security to the implementer: builds exactly that unit test-first, makes each choice inside its stated constraint, runs its done-check, commits, and reports."
-groups = ["development-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "high"
-sandbox_mode = "workspace-write"
-
-[agent.claude]
-effort = "high"
-
-[[agent]]
-id = "findings-triager"
-tier = "high"
-source = "findings-triager.md"
-description = "Triager that takes the findings of one review, verification, parity or readiness round, merges duplicates, rejects only what is wrong or out of scope, and writes the fix slices implementers run."
-groups = ["development-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "high"
-sandbox_mode = "workspace-write"
-
-[agent.claude]
-effort = "high"
 
 [[agent]]
 id = "pr-readiness-checker"

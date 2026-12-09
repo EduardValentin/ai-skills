@@ -192,7 +192,6 @@ GATE_FILES = [
     *sorted(path for path in SKILL_DIR.rglob("*") if path.is_file() and "__pycache__" not in path.parts),
     REVIEWER, CLASSIFIER,
     REPO_ROOT / "skills" / "workflows" / "development-workflow" / "SKILL.md",
-    REPO_ROOT / "skills" / "workflows" / "development-workflow" / "references" / "implementation.md",
 ]
 RETIRED_GATE = re.compile(
     r"notReviewed|arch applicable[^\n]*--full|Review needed|`review` is|not reviewed for a contained change"

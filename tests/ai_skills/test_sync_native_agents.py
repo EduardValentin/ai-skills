@@ -240,6 +240,43 @@ description = "Map code on the small tier."
                     self.load_manifest("\n".join(lines) + "\n")
                 self.assertEqual(str(raised.exception), expected)
 
+    def cache_lifetime_manifest(self, value: str) -> str:
+        return "\n".join(
+            (
+                "version = 1",
+                "[[agent]]",
+                'id = "demo-mapper"',
+                'source = "mapper.md"',
+                'description = "Map code."',
+                "[agent.claude]",
+                f"experimental = {value}",
+                "",
+            )
+        )
+
+    def test_claude_cache_lifetime_renders_into_claude_frontmatter_only(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            (repo / "agents").mkdir()
+            (repo / "agents" / "mapper.md").write_text("# Mapper\n", encoding="utf-8")
+            (repo / "agents" / "manifest.toml").write_text(
+                self.cache_lifetime_manifest('{ cacheTtl = "1h" }'), encoding="utf-8"
+            )
+            with patch.dict(os.environ, {"AI_SKILLS_REPO": str(repo)}):
+                (agent,) = sync_native_agents.load_agents()
+                claude_text = sync_native_agents.render_claude(agent)
+                codex_text = sync_native_agents.render_codex(agent)
+
+        self.assertIn('experimental: {"cacheTtl": "1h"}', claude_text)
+        self.assertNotIn("cacheTtl", codex_text)
+
+    def test_claude_cache_lifetime_rejects_other_keys_and_values(self) -> None:
+        for value in ('{ cacheTtl = "2h" }', '{ other = "1h" }', '"1h"'):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError) as raised:
+                    self.load_manifest(self.cache_lifetime_manifest(value))
+                self.assertIn("demo-mapper", str(raised.exception))
+
     def test_push_check_and_drift_detection(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             temporary_root = Path(directory)
