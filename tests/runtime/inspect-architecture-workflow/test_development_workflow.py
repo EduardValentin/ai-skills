@@ -267,3 +267,24 @@ def test_execution_agents_are_gone():
         if path.is_file():
             for agent_id in REMOVED_AGENTS:
                 assert agent_id not in path.read_text(), f"{path.relative_to(REPO_ROOT)}: {agent_id}"
+
+
+def test_executing_covers_the_pull_request_but_never_a_merge():
+    skill = flat(SKILL_MD)
+    assert "and pushing the work branch and opening its pull request" in skill
+    assert "It never authorizes a merge" in skill
+
+
+def test_verifiers_get_the_work_checkout_and_share_one_running_app():
+    skill = flat(SKILL_MD)
+    assert "the path of the checkout that holds the work branch" in skill
+    assert "neither starts a second copy on the same port" in skill
+
+
+def test_the_skill_says_where_the_pause_script_is():
+    assert "The script is in this skill's folder." in flat(SKILL_MD)
+
+
+def test_plan_reviewer_leaves_the_branch_to_execution():
+    assert "a plan that names neither is not ambiguous" in flat(AGENTS_DIR / "plan-reviewer.md")
+

@@ -30,7 +30,7 @@ When an agent returns `QUESTIONS`, or a finding marked as needing the user, take
 
 Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing, with the paths of the spec and, once written, the plan.
 
-Record every agent reply by running `scripts/agent_pause.py` with `replied <work folder> <agent> <agent id>`. Before you go back to an agent, run it with `next <work folder> <agent>`, and continue the agent it names or dispatch a new one, as you also do when the harness cannot continue it. A new agent gets its stage's inputs and its earlier findings. Run the script only for the agents this skill names.
+Record every agent reply by running `scripts/agent_pause.py` with `replied <work folder> <agent> <agent id>`. Before you go back to an agent, run it with `next <work folder> <agent>`, and continue the agent it names or dispatch a new one, as you also do when the harness cannot continue it. A new agent gets its stage's inputs and its earlier findings. The script is in this skill's folder. Run it only for the agents this skill names.
 
 ## Work Folder
 
@@ -49,7 +49,7 @@ For the work folder, the spec and the plan, always give absolute paths in the ch
 
 First check that the superpowers plugin's skills are available, and stop and say so when they are not. Name the chat session by the ticket id and title, or a short title of the request, as soon as you know them, and say so if it cannot be set. Create the work folder, and record the request under `## Request`.
 
-Ask the user once which reviewers run and record it under `## Reviewer selection`. Offer these: `code-cleanliness-reviewer`, `acceptance-criteria-reviewer`, `design-system-reviewer`, `security-reviewer`, `performance-reviewer`, and architecture plan review. None is selected by default.
+Ask the user once which reviewers run and record it under `## Reviewer selection`. Offer these: `code-cleanliness-reviewer`, `acceptance-criteria-reviewer`, `design-system-reviewer`, `security-reviewer`, `performance-reviewer`, and architecture plan review. None is selected by default. Gathering can start while you wait for the answer.
 
 ## Gathering
 
@@ -91,13 +91,13 @@ Present the plan for approval with the plan reviewer's last result, and the arch
 
 ## Execute
 
-The user's instruction to execute the approved plan authorizes implementation and every later ticket transition. Record it under `## Approvals`, and move any ticket to its in-progress state.
+The user's instruction to execute the approved plan authorizes implementation, every later ticket transition, and pushing the work branch and opening its pull request. It never authorizes a merge. Record it under `## Approvals`, and move any ticket to its in-progress state.
 
 Before you start, add the stages after implementation to your task list, in place of choosing how to integrate the branch: selected reviewers, verification, the parity step when the work is prototype-backed, and PR readiness. Then execute the approved plan at the path `## Artifacts` records.
 
 ## After Implementation
 
-These stages start when the plan is implemented and its own review and fixes are finished. Do not ask how to integrate the finished branch; continue here. First save `reports/implementation-decisions.md`, then save every report these stages return under `reports/`.
+These stages start when the plan is implemented and its own review and fixes are finished. Do not ask how to integrate the finished branch; continue here. First save `reports/implementation-decisions.md`, before you discard any notes you kept during implementation, then save every report these stages return under `reports/`.
 
 ### Selected Reviewers
 
@@ -105,7 +105,7 @@ Dispatch every selected reviewer agent, if any, in parallel with the whole diff 
 
 ### Verification
 
-Once the selected reviewers' findings are settled, or at once when none is selected, dispatch `qa-verifier` with the paths of the spec and the plan, the diff of the work branch, and the app's start command and local URL: always all of them, and never narrow its job, such as to test where it can. When the work changes a rendered surface, dispatch `frontend-auditor` alongside it with the same inputs, the routes and states the work changes, and, when the visual spec's `basis` is `new`, the note that the visual direction is new.
+Once the selected reviewers' findings are settled, or at once when none is selected, dispatch `qa-verifier` with the paths of the spec and the plan, the diff of the work branch, the path of the checkout that holds the work branch, and the app's start command, which runs in that checkout, and local URL: always all of them, and never narrow its job, such as to test where it can. When the work changes a rendered surface, dispatch `frontend-auditor` alongside it with the same inputs, the routes and states the work changes, and, when the visual spec's `basis` is `new`, the note that the visual direction is new. The two share one running app: tell each to use the app at that URL when it is already serving, so that neither starts a second copy on the same port.
 
 Passing automated checks never satisfies this stage. `CLEAN` passes; `BUGS FOUND` and `FINDINGS` go to Findings below. Get any missing input, including one a `QA cannot proceed` or `BLOCKED` reply names, from `context-gatherer` with the `code` brief, or from the user when the gatherer cannot find it or only the user holds it; then dispatch the verifier again.
 
