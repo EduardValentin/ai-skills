@@ -227,6 +227,7 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
+experimental = { cacheTtl = "1h" }
 
 [[agent]]
 id = "spec-plan-reviser"
@@ -241,6 +242,7 @@ sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "medium"
+experimental = { cacheTtl = "1h" }
 
 [[agent]]
 id = "plan-reviewer"

@@ -185,6 +185,12 @@ manifest entries may share one source file to offer the same prompt on
 different tiers, as `implementer-small`, `implementer-mid` and
 `implementer-high` do. Agent prompts and skills never name a model.
 
+A manifest entry may set `experimental = { cacheTtl = "1h" }` under
+`[agent.claude]` (`"5m"` is the other accepted value) to keep the agent's prompt
+cache warm for an hour, which suits agents that wait on the owner. It applies
+to Claude output only, Codex ignores it, and it needs Claude Code 2.1.248 or
+later.
+
 Skills and native agents have separate source and delivery paths.
 
 ## Keep Documentation Current

@@ -33,9 +33,12 @@ CLAUDE_KEYS = {
     "memory",
     "background",
     "isolation",
+    "experimental",
     "color",
     "initialPrompt",
 }
+
+CACHE_TTLS = ("5m", "1h")
 
 CLAUDE_FIELD_ORDER = (
     "model",
@@ -50,6 +53,7 @@ CLAUDE_FIELD_ORDER = (
     "memory",
     "background",
     "isolation",
+    "experimental",
     "color",
     "initialPrompt",
 )
@@ -139,6 +143,7 @@ def load_agents() -> list[NativeAgent]:
             raise ValueError(f"{agent_id}.codex has unsupported keys: {', '.join(unknown_codex)}")
         if unknown_claude:
             raise ValueError(f"{agent_id}.claude has unsupported keys: {', '.join(unknown_claude)}")
+        validate_claude_experimental(agent_id, claude)
         apply_tier(agent_id, entry.get("tier"), tiers, {"codex": codex, "claude": claude})
 
         source_path = repo_root() / "agents" / source
@@ -157,6 +162,14 @@ def load_agents() -> list[NativeAgent]:
             )
         )
     return agents
+
+
+def validate_claude_experimental(agent_id: str, claude: dict[str, Any]) -> None:
+    if "experimental" not in claude:
+        return
+    value = claude["experimental"]
+    if not isinstance(value, dict) or set(value) != {"cacheTtl"} or value["cacheTtl"] not in CACHE_TTLS:
+        raise ValueError(f'{agent_id}.claude.experimental must be {{ cacheTtl = "5m" }} or {{ cacheTtl = "1h" }}')
 
 
 def load_tiers(value: Any) -> dict[str, dict[str, str]]:
