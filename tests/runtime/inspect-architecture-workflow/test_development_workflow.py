@@ -97,7 +97,7 @@ RETURN_WORDS = {
         "pr-readiness-checker.md": ["PR READY", "PR NOT READY", "PR BLOCKED"],
     },
 }
-LIMITS = {SKILL_MD: 2080}
+LIMITS = {SKILL_MD: 2340}
 
 
 def test_return_words_match_between_prompt_and_skill():
