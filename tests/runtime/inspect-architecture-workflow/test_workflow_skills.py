@@ -1,4 +1,4 @@
-"""The development workflow, which calls the architecture flows, stops without a baseline and defaults to one reviewer."""
+"""The development workflow, which calls the architecture flows, stops without a baseline and selects no reviewer by default."""
 
 import re
 
@@ -26,14 +26,11 @@ def between(text: str, start: str, end: str) -> str:
     return text.split(start, 1)[1].split(end, 1)[0].strip()
 
 
-def test_development_workflow_selects_only_the_cleanliness_reviewer_by_default():
-    defaults = between(flat(DEVELOPMENT), "Present the list with these defaults:", "The user may change any")
-    selected = between(defaults, "selected,", "; not selected,")
-    assert selected == "`code-cleanliness-reviewer`"
-    not_selected = defaults.split("; not selected,", 1)[1]
-    for reviewer in OTHER_REVIEWERS:
-        assert reviewer in not_selected, reviewer
-    assert "architecture change review" not in defaults
+def test_development_workflow_offers_every_reviewer_and_selects_none_by_default():
+    offered = between(flat(DEVELOPMENT), "Offer these:", "None is selected by default")
+    for reviewer in ["`code-cleanliness-reviewer`", *OTHER_REVIEWERS]:
+        assert reviewer in offered, reviewer
+    assert "architecture change review" not in offered
 
 
 def test_no_workflow_preselects_a_reviewer_by_what_the_change_touches():
