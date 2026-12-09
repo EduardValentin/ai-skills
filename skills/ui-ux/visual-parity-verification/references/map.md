@@ -8,6 +8,18 @@ its states file, joins a ledger to the map, prints one row, turns the ledger
 plus the map into the capture manifest, and converts a legacy recipe folder
 once.
 
+## Command line
+
+Positional arguments come first, in this order, then the options:
+
+- `parity_map.py check MAP [--ledger LEDGER] [--verbose]`
+- `parity_map.py row MAP ID`: `MAP` is the path to `parity-map.md`, `ID`
+  the map row id such as `C3`.
+- `parity_map.py manifest MAP --ledger LEDGER --prototype-url URL
+  --real-url URL --viewports WxH,WxH --out FILE [--only-viewports WxH,...]
+  [--rows ID,...]`
+- `parity_map.py migrate-actions MAP`
+
 ## Files
 
 - `.parity/parity-map.md`: one row per root pair the project has ever
@@ -68,7 +80,9 @@ last step, waits for network idle, the root, finished animations, a still
 root subtree, fonts and two animation frames (`capture.md`). States never
 carry readiness steps: no `waitFor` on the root, no settle sleeps.
 
-`check` reports two warnings, which do not fail it:
+`check` reports two warnings, which do not fail it. It prints one summary
+line per warning kind with its count; `check --verbose` lists every warning.
+Errors are always printed in full.
 
 - `state "<name>": step <i> is a fixed wait; prefer waitFor or the capture
   tool's readiness wait`.

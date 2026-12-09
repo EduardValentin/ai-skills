@@ -2,7 +2,8 @@
 """Check the durable parity map, print one of its rows, or build a capture manifest.
 
 `check` validates parity-map.md and the parity-states.json beside it against
-the contract in references/map.md and prints one line per warning and problem;
+the contract in references/map.md and prints one line per problem and one summary line per advisory warning
+kind (--verbose lists every warning);
 with --ledger it also joins the ledger to the map the way `manifest` does.
 `row` prints one map row as JSON. `manifest` joins the ledger's Elements rows
 with the map and writes the capture manifest the capture command consumes.
@@ -454,6 +455,7 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
     check = commands.add_parser("check", help="validate the map; one line per problem")
     check.add_argument("map", type=Path)
     check.add_argument("--ledger", type=Path, help="also join this ledger's Elements rows to the map, as manifest does")
+    check.add_argument("--verbose", action="store_true", help="list every advisory warning instead of one summary line per kind")
 
     row = commands.add_parser("row", help="print one map row as JSON")
     row.add_argument("map", type=Path)
@@ -474,6 +476,25 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+ADVISORY_KINDS = (
+    ("is a fixed wait", "fixed waits; prefer waitFor or the capture tool's readiness wait"),
+    ("resolves to", "state sides resolving to too many steps; split or shorten them"),
+)
+
+
+def summarize_warnings(warnings: list[str]) -> list[str]:
+    counts = {fragment: 0 for fragment, _ in ADVISORY_KINDS}
+    others: list[str] = []
+    for warning in warnings:
+        fragment = next((fragment for fragment, _ in ADVISORY_KINDS if fragment in warning), None)
+        if fragment:
+            counts[fragment] += 1
+        else:
+            others.append(warning)
+    summaries = [f"warning: {counts[fragment]} {label} (--verbose lists them)" for fragment, label in ADVISORY_KINDS if counts[fragment]]
+    return summaries + others
+
+
 def run_check(arguments: argparse.Namespace) -> int:
     problems, warnings, rows, states = check_map(arguments.map)
     if arguments.ledger and not problems:
@@ -483,7 +504,7 @@ def run_check(arguments: argparse.Namespace) -> int:
             ledger_problems, ledger_warnings = [str(error)], []
         problems += ledger_problems + unfilled_header_lines(arguments.ledger)
         warnings += ledger_warnings
-    for line in warnings + problems:
+    for line in (warnings if arguments.verbose else summarize_warnings(warnings)) + problems:
         print(line)
     return 1 if problems else 0
 
