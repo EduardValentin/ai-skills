@@ -23,7 +23,7 @@ The brief is one of two kinds:
 
 ## Inputs You May Receive
 
-- The approved requirements spec and the brief kind.
+- The approved spec and the brief kind.
 - App URL and start command, or page paths.
 - Inspiration links or screenshot file paths.
 

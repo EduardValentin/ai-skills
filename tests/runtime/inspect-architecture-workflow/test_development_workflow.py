@@ -1,4 +1,4 @@
-"""The orchestrator skill and its agents agree on names, return words, limits and model-free text."""
+"""The development workflow skill and its agents agree on names, return words, limits and model-free text."""
 
 import re
 import tomllib

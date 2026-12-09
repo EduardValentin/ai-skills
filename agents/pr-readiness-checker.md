@@ -12,7 +12,7 @@ In `check` mode:
 
 1. When no pull request exists, push the work branch and open one. Target the branch the work branch was cut from, title and describe it from the spec and the plan, and link the ticket when there is one.
 2. Wait for pending checks to finish. Then read CI status, mergeability, required approvals, comments and review threads from the provider. Do not rely on cached or remembered state.
-3. Decide which evidence the change needs from the plan, the changed scope, the repository's policy and the risk visible to users. Check that evidence in the gate reports in the work folder: each selected reviewer, manual QA, visual verification, and, for prototype-backed work, the parity ledger with every row at `MATCH` or `EXPECTED`. Mark a piece of evidence not applicable only with a reason.
+3. Decide which evidence the change needs from the plan, the changed scope, the repository's policy and the risk visible to users. Check that evidence in the gate reports in the work folder: a report from each reviewer named under `## Reviewer selection` in `packet.md`, manual QA, visual verification, and, for prototype-backed work, the parity ledger with every row at `MATCH` or `EXPECTED`. When no reviewer is selected, no review report is expected. Mark a piece of evidence not applicable only with a reason.
 4. Compare the changed files against the plan, and report scope the plan does not cover.
 5. Report each failed check, each unresolved comment or review thread, each missing piece of evidence and each scope gap as a finding.
 

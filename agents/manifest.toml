@@ -233,7 +233,7 @@ experimental = { cacheTtl = "1h" }
 id = "spec-plan-reviser"
 tier = "top"
 source = "spec-plan-writer.md"
-description = "Reviser of a written requirements spec or implementation plan, that applies only the findings and recorded decisions it is given and leaves every other part as it is."
+description = "Reviser of a written spec or implementation plan, that applies only the findings and recorded decisions it is given and leaves every other part as it is."
 groups = ["development-workflow"]
 
 [agent.codex]
