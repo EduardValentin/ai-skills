@@ -70,10 +70,26 @@ def test_no_model_name_in_the_workflow_text():
             assert not re.search(rf"\b{re.escape(name)}\b", path.read_text(), re.IGNORECASE), f"{path.name}: {name}"
 
 
-def test_writer_states_the_plan_format_the_sizer_reads():
+def test_writer_follows_the_named_skills_and_carries_no_plan_format():
     text = flat(AGENTS_DIR / "spec-plan-writer.md")
-    for line in ["## Execution shape", "## Rendered surface", "## Upcoming changes", "Implementer choices:", "Done-check:"]:
-        assert line in text, line
+    assert "`superpowers:brainstorming`" in text
+    assert "`superpowers:writing-plans`" in text
+    for gone in ["## Execution shape", "## Unit U", "Implementer choices", "Loads:", "Done-check:", "## Group G", "work folder as"]:
+        assert gone not in text, gone
+
+
+def test_writer_stops_after_the_spec_and_after_the_plan():
+    text = flat(AGENTS_DIR / "spec-plan-writer.md")
+    assert "return `SPEC WRITTEN` and stop" in text
+    assert "return `PLAN WRITTEN` and stop" in text
+    assert "Do not ask how the plan should be executed" in text
+
+
+def test_writer_adds_what_later_stages_read_to_the_design_doc():
+    text = flat(AGENTS_DIR / "spec-plan-writer.md")
+    for part in ["Acceptance criteria", "Verification surfaces", "Expected-demand profile",
+                 "Prototype-backed: <yes | no>", "UI appearance decision: <new app or page | changes existing UI | none>"]:
+        assert part in text, part
 
 
 def test_sizer_names_only_the_bounded_implementers():
@@ -172,7 +188,7 @@ def test_a_re_review_checks_earlier_findings_and_the_changed_headings_only():
 
 def test_a_revision_that_leaves_the_implementation_alone_skips_the_re_review():
     assert "`Re-review: not needed`, skip the plan re-review" in flat(SKILL_MD)
-    assert "A revision needs no re-review only when it changes no unit's files" in flat(AGENTS_DIR / "spec-plan-writer.md")
+    assert "A revision needs no re-review only when it changes no task's files" in flat(AGENTS_DIR / "spec-plan-writer.md")
 
 
 def test_behaviour_edge_cases_are_settled_in_the_spec():

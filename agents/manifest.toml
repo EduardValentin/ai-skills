@@ -218,7 +218,7 @@ disallowedTools = ["Edit", "Write", "NotebookEdit"]
 id = "spec-plan-writer"
 tier = "top"
 source = "spec-plan-writer.md"
-description = "Writer of the requirements spec and the implementation plan for one piece of work, from the gathered context and the user's recorded decisions, returning open questions instead of guessing."
+description = "Writer of the design spec and the implementation plan for one piece of work, who holds the design conversation through the session and returns open questions instead of guessing."
 groups = ["development-workflow"]
 
 [agent.codex]
