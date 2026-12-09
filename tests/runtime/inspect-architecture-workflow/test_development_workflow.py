@@ -284,3 +284,7 @@ def test_verifiers_get_the_work_checkout_and_share_one_running_app():
 def test_the_skill_says_where_the_pause_script_is():
     assert "The script is in this skill's folder." in flat(SKILL_MD)
 
+
+def test_plan_reviewer_leaves_the_branch_to_execution():
+    assert "a plan that names neither is not ambiguous" in flat(AGENTS_DIR / "plan-reviewer.md")
+
