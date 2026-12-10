@@ -38,8 +38,11 @@ otherwise record the row `EXPECTED` with a reason or change the prototype.
 ## Summary line
 
 ```
-<VERDICT> style=<n> geometry=<n> missing=<n> structure=<n> content=<n> accessibility=<n> ignored=<n> lowestScore=<0.00 | n/a>
+<VERDICT> style=<n> geometry=<n> missing=<n> structure=<n> content=<n> accessibility=<n> ignored=<n>[ contrastShared=<n>] lowestScore=<0.00 | n/a>
 ```
+
+`accessibility` excludes shared contrast findings; `contrastShared` appears
+only when above zero.
 
 A blocked run prints `BLOCKED <reason>` before the counts.
 
@@ -126,11 +129,18 @@ is unique on both sides, the same way a node with its own text does.
 | `missing` | `side`, `path`, `tag`, `role`, `name`, `suggestion` | yes |
 | `structure` | `kind` `moved` with `prototype` and `real` paths, or `kind` `collapsed-count` with both counts | no |
 | `content` | `path`, `realPath`, `prototype`, `real` own text | no |
-| `accessibility` | `side`, `path`, `check` in `missing-role`, `missing-name`, `contrast`, `contrast-unmeasurable`; contrast adds `ratio` and `threshold` | findings only |
+| `accessibility` | `side`, `path`, `check` in `missing-role`, `missing-name`, `contrast`, `contrast-unmeasurable`; contrast adds `ratio` and `threshold`; one aggregate `contrast-unmeasurable` item has `side` `both`, `shared` true and `count` | findings only |
 | `ignored` | `side`, `path`, `entry` for each subtree pruned by an ignore list | no |
 
 Semantic differences in `role`, `name`, `focusable`, `tabIndex` and `state`
 are reported under `style` with the field name as `property`.
+
+Contrast on text over an image, gradient, translucent colour or unparseable
+colour cannot be measured. A pair unmeasurable on both sides with the same
+`color` and `effectiveBackground` is folded, over the whole diff, into one
+`contrast-unmeasurable` item with `shared: true` and the pair `count`; it
+is not a blocked check. Every other unmeasurable node, being on one side
+only or over different colours, keeps its own per-side item and blocks.
 
 ## Verdict rules
 

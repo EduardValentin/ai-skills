@@ -297,7 +297,36 @@ class StatesReferenceTests(ParityMapCase):
         self.assertEqual(completed.returncode, 1)
         self.assertIn('states: state "loop": use cycle: loop -> loop', completed.stdout)
         self.assertIn('warning: ', completed.stdout)
-        self.assertIn('is a fixed wait', completed.stdout)
+        self.assertIn('1 fixed waits', completed.stdout)
+
+    def write_noisy_states(self) -> None:
+        long_state = [{"click": f"#b{index}"} for index in range(13)]
+        self.write_states({"order-hover": [{"wait": 1}, {"wait": 2}, {"wait": 3}], "long": long_state})
+
+    def test_advisory_warnings_collapse_to_one_line_per_kind(self) -> None:
+        self.write_noisy_states()
+        completed = run_map("check", str(self.write_map(ROW_C1)))
+        self.assertEqual(completed.returncode, 0, completed.stdout)
+        lines = completed.stdout.splitlines()
+        self.assertEqual(len(lines), 2, completed.stdout)
+        self.assertIn("3 fixed waits", lines[0])
+        self.assertIn("1 state sides resolving", lines[1])
+        self.assertNotIn('state "order-hover"', completed.stdout)
+
+    def test_verbose_lists_every_advisory_warning(self) -> None:
+        self.write_noisy_states()
+        completed = run_map("check", "--verbose", str(self.write_map(ROW_C1)))
+        self.assertEqual(completed.returncode, 0, completed.stdout)
+        self.assertEqual(completed.stdout.count("is a fixed wait"), 3)
+        self.assertEqual(completed.stdout.count("resolves to 13 steps"), 1)
+
+    def test_summary_keeps_errors_fully_printed_and_exit_code(self) -> None:
+        self.write_states({"order-hover": [{"wait": 1}, {"wait": 2}], "loop": [{"use": "loop"}], "bad": [{"nope": 1}]})
+        completed = run_map("check", str(self.write_map(ROW_C1)))
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("2 fixed waits", completed.stdout)
+        self.assertIn('state "loop": use cycle: loop -> loop', completed.stdout)
+        self.assertIn('state "bad"', completed.stdout)
 
     def test_warnings_alone_keep_exit_zero(self) -> None:
         self.write_states({"order-hover": [{"hover": "button"}, {"wait": 300}]})

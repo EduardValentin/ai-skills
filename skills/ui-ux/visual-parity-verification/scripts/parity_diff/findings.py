@@ -70,9 +70,37 @@ def collect_findings(alignment: dict[str, Any], collapsed: dict[str, list[dict[s
     return findings
 
 
+def own_accessibility(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [item for item in items if not item.get("shared")]
+
+
+def shared_contrast_count(items: list[dict[str, Any]]) -> int:
+    return sum(item["count"] for item in items if item.get("shared"))
+
+
+def contrast_unmeasurable(node: dict[str, Any]) -> bool:
+    contrast = node.get("contrast")
+    return contrast is not None and bool(node["ownText"]) and (contrast["needsAnalyzer"] or contrast["ratio"] is None)
+
+
+def shared_unmeasurable_pairs(pairs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pairs whose text contrast is unmeasurable on both sides over identical colors."""
+    def colors(node: dict[str, Any]) -> tuple[Any, ...]:
+        style = node.get("style") or {}
+        return tuple(style.get(key) for key in ("color", "backgroundColor", "effectiveBackground", "backgroundImage"))
+
+    return [
+        pair for pair in pairs
+        if contrast_unmeasurable(pair["prototype"]) and contrast_unmeasurable(pair["real"])
+        and colors(pair["prototype"]) == colors(pair["real"])
+    ]
+
+
 def accessibility_findings(alignment: dict[str, Any]) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
+    shared = shared_unmeasurable_pairs(alignment["pairs"])
+    shared_keys = {(side, pair[side]["path"]) for pair in shared for side in ("prototype", "real")}
     nodes_by_side = {"prototype": [], "real": []}
     for pair in alignment["pairs"]:
         nodes_by_side["prototype"].append(pair["prototype"])
@@ -91,7 +119,7 @@ def accessibility_findings(alignment: dict[str, Any]) -> list[dict[str, Any]]:
             if node["role"] in INTERACTIVE_ROLES and not node["name"]:
                 findings.append({"side": side, "path": node["path"], "check": "missing-name"})
             contrast = node.get("contrast")
-            if contrast is None or not node["ownText"]:
+            if contrast is None or not node["ownText"] or key in shared_keys:
                 continue
             if contrast["needsAnalyzer"] or contrast["ratio"] is None:
                 findings.append({"side": side, "path": node["path"], "check": "contrast-unmeasurable"})
@@ -99,6 +127,8 @@ def accessibility_findings(alignment: dict[str, Any]) -> list[dict[str, Any]]:
             threshold = CONTRAST_LARGE if contrast["largeText"] else CONTRAST_NORMAL
             if contrast["ratio"] < threshold:
                 findings.append({"side": side, "path": node["path"], "check": "contrast", "ratio": contrast["ratio"], "threshold": threshold})
+    if shared:
+        findings.append({"side": "both", "path": shared[0]["prototype"]["path"], "check": "contrast-unmeasurable", "shared": True, "count": len(shared)})
     return findings
 
 

@@ -66,9 +66,10 @@ own steps or map row.
 
 Paths resolve from the skill root.
 
-- `scripts/parity_map.py`: `check` validates the map, `row` prints one row,
+- `scripts/parity_map.py`: `check` validates the map (with `--ledger`, also the ledger header and rows), `row` prints one row,
   `manifest` joins ledger and map into the capture manifest with each row's
-  viewports, resolved steps and ignore entries. `references/map.md`.
+  viewports, resolved steps and ignore entries (`--rows` keeps chosen ledger
+  rows). `references/map.md`.
 - `scripts/capture-snapshots.mjs`: drives headless Chromium through
   Playwright from a manifest (`--manifest`, `--only-viewports`) or per side
   (`--viewport`, `--prototype-*`, `--real-*`), with recipe, storage-state
@@ -82,15 +83,19 @@ Paths resolve from the skill root.
   `references/diff-output.md`.
 - `scripts/write_ledger.py`: writes a row's worst verdict and evidence from
   `--row --diff`, `BLOCKED` from `--row --blocked REASON` or `EXPECTED`
-  from `--row --expected REASON`, and appends a provenance-gap row with
-  `--append-gap`.
+  from `--row --expected REASON`, appends a provenance-gap row with
+  `--append-gap`, and fills the ledger header with `--set-header --session
+  --viewports --theme`.
 
 ## Procedure
 
 1. Capture. Run `parity_map.py check --ledger`, then `parity_map.py manifest` with
    both URLs and viewports (`--only-viewports` on a recheck). Run
    `capture-snapshots.mjs --manifest` once per round and read the summary
-   lines once. The capture waits for each root after the state's steps;
+   lines once. A map note that names an environment variable or fixture
+   (`PARITY_...=value`) needs a run of its own: set it in the shell, pass
+   `--rows` to `manifest` and split the session into one run per fixture.
+   The capture waits for each root after the state's steps;
    states carry no readiness steps. A capture error line makes its row
    `BLOCKED` (`write_ledger.py --row <id> --blocked "<side> <root> <route>:
    <error>"`); `no roots found for component` everywhere means a
@@ -137,8 +142,10 @@ this order:
 Structure, content and `ignored` findings are reported and never change the
 verdict; the root's own box and margins are context, not evidence.
 Accessibility findings are reported even when both sides share them.
-Unmeasurable contrast is an accessibility finding that counts as a blocked
-check in Global Verdict step 2.
+Unmeasurable contrast that is identical on both sides is one `shared`
+finding (`contrastShared=<n>` in the summary): report its count and leave
+it to the project's Lighthouse gate. One-sided or differing unmeasurable
+contrast counts as a blocked check in Global Verdict step 2.
 
 ## Global Verdict
 

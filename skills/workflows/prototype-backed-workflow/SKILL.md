@@ -168,7 +168,8 @@ The implementer maintains the map and the ledger as the work progresses:
 add a map row for a new root pair, derived from the two apps and confirmed
 when it is not an obvious name match; edit `States`, `Viewports` or `Ignore`
 for touched rows, the states-file entries they name, and `.parity/parity-setup`
-when a row needs data or a session it does not provide; add a ledger row
+when a row needs data or a session it does not provide; fill the ledger's
+`Session`, `Viewport set` and `Theme` lines; add a ledger row
 when an element is added or modified and a design-change row when a design
 decision is made; commit these files with the code once
 `parity_map.py check --ledger <ledger>` passes. Do not wait

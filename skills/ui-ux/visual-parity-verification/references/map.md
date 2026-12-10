@@ -8,6 +8,18 @@ its states file, joins a ledger to the map, prints one row, turns the ledger
 plus the map into the capture manifest, and converts a legacy recipe folder
 once.
 
+## Command line
+
+Positional arguments come first, in this order, then the options:
+
+- `parity_map.py check MAP [--ledger LEDGER] [--verbose]`
+- `parity_map.py row MAP ID`: `MAP` is the path to `parity-map.md`, `ID`
+  the map row id such as `C3`.
+- `parity_map.py manifest MAP --ledger LEDGER --prototype-url URL
+  --real-url URL --viewports WxH,WxH --out FILE [--only-viewports WxH,...]
+  [--rows ID,...]`
+- `parity_map.py migrate-actions MAP`
+
 ## Files
 
 - `.parity/parity-map.md`: one row per root pair the project has ever
@@ -68,7 +80,9 @@ last step, waits for network idle, the root, finished animations, a still
 root subtree, fonts and two animation frames (`capture.md`). States never
 carry readiness steps: no `waitFor` on the root, no settle sleeps.
 
-`check` reports two warnings, which do not fail it:
+`check` reports two warnings, which do not fail it. It prints one summary
+line per warning kind with its count; `check --verbose` lists every warning.
+Errors are always printed in full.
 
 - `state "<name>": step <i> is a fixed wait; prefer waitFor or the capture
   tool's readiness wait`.
@@ -136,7 +150,7 @@ Example row:
 parity_map.py check <map> [--ledger <ledger>]
 parity_map.py row <map> <id>
 parity_map.py manifest <map> --ledger <ledger> --prototype-url U --real-url U
-  --viewports WxH,... [--only-viewports WxH,...] --out <file>
+  --viewports WxH,... [--only-viewports WxH,...] [--rows L1,L9] --out <file>
 parity_map.py migrate-actions <map>
 ```
 
@@ -155,7 +169,8 @@ placeholders, the setup command's permissions, and the states file itself as
 States file describes. An unreadable states file, or one that is not a JSON
 object, is one problem line.
 
-With `--ledger`, a valid map is also joined to the ledger exactly as
+With `--ledger`, a ledger header line (above `## Elements`) that still holds
+a `<…>` placeholder is also a problem, and a valid map is also joined to the ledger exactly as
 `manifest` joins it (below), so an implementer sees the problems the
 verifier's manifest would hit. Join problems and the route warning print
 with the others, in the same words `manifest` uses. A ledger `State` that
@@ -202,6 +217,10 @@ row named in `Map id`:
 - The ledger `State` must be one of the map row's `States`; otherwise exit 1
   naming the ledger row. A `Map id` missing from the map, or a ledger row
   with other than nine cells, also exits 1 naming the row.
+- `--rows` keeps only the named ledger rows (an unknown id exits 1), for a
+  run that needs its own fixture.
+- A real route holding a literal `…` or `...` exits 1 (`use a {param}
+  placeholder`); the prototype route may keep one.
 - Row viewports are the map's subset or the full `--viewports`, intersected
   with `--only-viewports` when given. A row left with no viewports is emitted
   with an empty list and a stderr warning.
@@ -235,6 +254,9 @@ row named in `Map id`:
   ]
 }
 ```
+
+A row also carries `"env": [...]` when its map `Notes` name environment
+variables (`NAME_PART=value`) as `"NAME_PART=value"` entries, or a bare name when the note gives no value or `unset`; the capture command warns only for an entry with a value the run does not have.
 
 Ignore entries are the side-stripped diff grammar strings, ready for
 `--ignore-prototype` and `--ignore-real`. Rechecking only some viewports is

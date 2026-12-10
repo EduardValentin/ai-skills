@@ -99,7 +99,10 @@ def blocked(result: dict[str, Any], reason: str, detail: Any) -> dict[str, Any]:
 
 
 def summary_line(result: dict[str, Any]) -> str:
-    counts = " ".join(f"{name}={len(items)}" for name, items in result["findings"].items())
+    names = [(name, findings.own_accessibility(items) if name == "accessibility" else items) for name, items in result["findings"].items()]
+    counts = " ".join(f"{name}={len(items)}" for name, items in names)
+    shared = findings.shared_contrast_count(result["findings"]["accessibility"])
+    counts += f" contrastShared={shared}" if shared else ""
     lowest = result["lowestScore"]
     lowest_text = "n/a" if lowest is None else f"{lowest:.2f}"
     if result["blocked"]:

@@ -5,7 +5,8 @@ Write mode edits only the Verdict and Evidence cells of one row. Blocked
 mode edits the same two cells with BLOCKED and a reason, for a row a capture
 error stopped before any diff could run. Expected mode edits them with
 EXPECTED and the reason an approved design change makes the difference
-intended. Append mode adds one PENDING row to the elements table. Every
+intended. Append mode adds one PENDING row to the elements table. Header
+mode sets the Session, Viewport set and Theme lines above the table. Every
 other byte is preserved.
 """
 
@@ -109,9 +110,13 @@ def finding_texts(result: dict[str, Any]) -> list[str]:
     return texts
 
 
+def own_accessibility(result: dict[str, Any]) -> list[dict[str, Any]]:
+    return [item for item in result["findings"].get("accessibility", []) if not item.get("shared")]
+
+
 def finding_counts(result: dict[str, Any]) -> str:
     counts = [f"{k}={len(v)}" for k, v in result["findings"].items() if k in ("style", "geometry", "missing")]
-    accessibility = len(result["findings"].get("accessibility", []))
+    accessibility = len(own_accessibility(result))
     if accessibility:
         counts.append(f"accessibility={accessibility}")
     return " ".join(counts)
@@ -123,7 +128,7 @@ def evidence_for(results: list[tuple[Path, dict[str, Any]]], ledger_dir: Path) -
         summary = f"{viewport_label(result)}: {result['verdict']}"
         if result["blocked"]:
             summary += f" {result['blocked']['reason']}"
-        accessibility = len(result["findings"].get("accessibility", []))
+        accessibility = len(own_accessibility(result))
         if result["verdict"] != "MATCH" or accessibility:
             summary += f" {finding_counts(result)}"
         listed = finding_texts(result)[:MAX_LISTED_FINDINGS]
@@ -180,6 +185,25 @@ def write_expected(ledger: Path, row_id: str, reason: str) -> None:
     write_row_cells(ledger, row_id, "EXPECTED", escape_cell(reason))
 
 
+HEADER_FIELDS = (("session", "Session"), ("viewports", "Viewport set"), ("theme", "Theme"))
+
+
+def set_header(ledger: Path, values: dict[str, str]) -> None:
+    lines, newline = read_ledger(ledger)
+    try:
+        limit = lines.index(ELEMENTS_SECTION)
+    except ValueError as error:
+        raise LedgerError("ledger has no '## Elements' section") from error
+    for field, label in HEADER_FIELDS:
+        if field not in values:
+            continue
+        index = next((i for i in range(limit) if lines[i].startswith(f"{label}:")), None)
+        if index is None:
+            raise LedgerError(f"ledger header has no '{label}:' line")
+        lines[index] = f"{label}: {' '.join(values[field].split())}"
+    ledger.write_text(newline.join(lines), encoding="utf-8")
+
+
 GAP_FIELDS = ("map_id", "route", "state", "prototype_root", "real_root")
 
 
@@ -210,6 +234,10 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--append-gap", action="store_true", help="append a provenance-gap row instead of writing a verdict")
     parser.add_argument("--blocked", help="write BLOCKED and this reason into --row instead of a diff-backed verdict")
     parser.add_argument("--expected", help="write EXPECTED and this reason into --row for an approved design change")
+    parser.add_argument("--set-header", action="store_true", help="set the header lines given by --session, --viewports and --theme")
+    parser.add_argument("--session")
+    parser.add_argument("--viewports")
+    parser.add_argument("--theme")
     parser.add_argument("--map-id")
     parser.add_argument("--route")
     parser.add_argument("--state")
@@ -224,6 +252,7 @@ def active_modes(arguments: argparse.Namespace) -> list[str]:
         "--blocked": arguments.blocked is not None,
         "--diff": bool(arguments.diff),
         "--append-gap": arguments.append_gap,
+        "--set-header": arguments.set_header,
     }
     return [flag for flag, active in flags.items() if active]
 
@@ -234,6 +263,12 @@ def main(argv: list[str]) -> int:
         modes = active_modes(arguments)
         if len(modes) > 1:
             raise LedgerError(" and ".join(modes) + " cannot be combined")
+        if arguments.set_header:
+            values = {name: getattr(arguments, name) for name, _ in HEADER_FIELDS if getattr(arguments, name) is not None}
+            if not values:
+                raise LedgerError("--set-header needs at least one of --session, --viewports, --theme")
+            set_header(arguments.ledger, values)
+            return 0
         if arguments.append_gap:
             missing = [f"--{name.replace('_', '-')}" for name in GAP_FIELDS if getattr(arguments, name) is None]
             if missing:
