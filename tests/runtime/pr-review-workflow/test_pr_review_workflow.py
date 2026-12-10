@@ -76,14 +76,15 @@ def test_new_agents_keep_the_house_shape_and_limits():
 def test_reviewer_marks_placement_and_scales_detail():
     text = flat(AGENTS_DIR / "pr-reviewer.md")
     for phrase in ["findings.md", "reading-map.md", "placement", "main comment", "blocking", "should fix",
-                   "nit", "Appendix", "proposed verdict", "not quoted code"]:
+                   "nit", "Appendix", "proposed verdict", "not quoted code", "**Problem**", "**Introduced by**",
+                   "**Evidence**", "**Fix**", "maintainable and easy to change", "one cohesive explanation"]:
         assert phrase in text, phrase
 
 
 def test_answerer_writes_one_train_of_thought_and_only_proposes():
     text = flat(AGENTS_DIR / "pr-question-answerer.md")
     for phrase in ["answers.md", "rectifications.md", "one single train of thought", "implications", "terse",
-                   "Read your earlier `answers.md` first"]:
+                   "Read your earlier `answers.md` first", "one bold sentence", "its own subheading"]:
         assert phrase in text, phrase
     assert "never edit `findings.md`" in text.lower() or "never edits `findings.md`" in text.lower()
 
