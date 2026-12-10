@@ -49,7 +49,8 @@ npx skills add EduardValentin/ai-skills -g -a claude-code
 ```
 
 The group folders in `skills/` organize the source repository; they are not
-installation bundles. Select one or more skills by name:
+installation bundles. Retired skills live in `archive/`, which the CLI
+does not search, so they never appear in the list. Select one or more skills by name:
 
 ```bash
 npx skills add EduardValentin/ai-skills \

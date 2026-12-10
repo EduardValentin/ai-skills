@@ -479,6 +479,29 @@ class DiscoveryAndFrontmatterValidationTests(TemporaryRepositoryTestCase):
             "outside the canonical skills/<group>/<skill>/SKILL.md source tree"
         )
 
+    def test_allows_retired_skill_documents_under_the_top_level_archive(self):
+        self.repository.add_skill("alpha")
+        retired = self.repository.root / "archive" / "beta" / "SKILL.md"
+        retired.parent.mkdir(parents=True)
+        retired.write_text("retired source\n", encoding="utf-8")
+
+        issues = static_validation.run_pre_model_validation(self.repository.root)
+
+        self.assertFalse(
+            any("outside the canonical" in issue.message for issue in issues),
+            issues,
+        )
+
+    def test_rejects_nested_archive_skill_documents_outside_the_source_tree(self):
+        self.repository.add_skill("alpha")
+        nested = self.repository.root / "docs" / "archive" / "beta" / "SKILL.md"
+        nested.parent.mkdir(parents=True)
+        nested.write_text("duplicate source\n", encoding="utf-8")
+
+        self.assert_issue(
+            "outside the canonical skills/<group>/<skill>/SKILL.md source tree"
+        )
+
     def test_static_context_rechecks_restored_out_of_tree_skill_documents(self):
         self.repository.add_skill("alpha")
         alternate = self.repository.root / "alternate" / "alpha" / "SKILL.md"

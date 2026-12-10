@@ -10,6 +10,7 @@ The repository has three products that share one source tree:
 
 ```text
 skills/                         canonical installable skills
+archive/                        retired skills, never installed or validated
 agents/                         canonical native-agent prompts and manifest
 scripts/ai_skills.py            repository CLI entry point
 scripts/ai_skills_lib/          validation and evaluation implementation
@@ -23,7 +24,9 @@ docs/                           user, author, evaluation, and architecture guide
 
 The source of every skill is exactly one folder under
 `skills/<group>/<skill>/`. Group folders aid navigation; skill folders are the
-installable units.
+installable units. A retired skill moves to `archive/<skill>/`, outside every
+folder the skills CLI searches, so installs skip it and the repository CLI
+ignores it.
 
 ```mermaid
 flowchart LR
