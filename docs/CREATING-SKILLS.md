@@ -35,6 +35,14 @@ This applies to contained directory symlinks as well as physical directories.
 Group and skill directory names must also avoid the public discovery exclusions
 `node_modules`, `.git`, `dist`, `build`, and `__pycache__`.
 
+`workflows` holds skills that coordinate several steps or agents end to end.
+A skill that does one job belongs in `abilities`, `integrations`, or `ui-ux`.
+
+To retire a skill without deleting it, `git mv` its folder to
+`archive/<skill>/`. The skills CLI does not search there, so the skill drops out
+of every install, and validation no longer checks it. Remove the existing
+installs by hand with `npx skills remove <skill> -g`.
+
 ## Write The Frontmatter
 
 Every `SKILL.md` starts with strict YAML frontmatter:

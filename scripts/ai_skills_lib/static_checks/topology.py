@@ -42,6 +42,7 @@ def validate_repository_shape(
 ) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
     skills_directory = root / "skills"
+    archive_directory = root / "archive"
     layout = inspect_skill_layout(root, budget=budget)
     if not skills_directory.exists() and not skills_directory.is_symlink():
         issues.append(
@@ -112,6 +113,7 @@ def validate_repository_shape(
         if (
             path.name.casefold() == "skill.md"
             and not path.is_relative_to(skills_directory)
+            and not path.is_relative_to(archive_directory)
         ):
             issues.append(
                 ValidationIssue(
