@@ -213,7 +213,17 @@ class ManifestRowsTests(map_tests.ParityMapCase):
         self.write_map(map_tests.ROW_C1.replace("Two roots share the summary", note))
         ledger = self.write_ledger(map_tests.ledger_row("L1", "C1", "/orders", "default"))
         _, out = self.manifest(ledger)
-        self.assertEqual(support.read_json(out)["rows"][0]["env"], ["PARITY_ARCHIVED_EXERCISES", "PARITY_WAITLIST_FIXTURE"])
+        self.assertEqual(support.read_json(out)["rows"][0]["env"], ["PARITY_ARCHIVED_EXERCISES=A,B", "PARITY_WAITLIST_FIXTURE=closed"])
+
+    def test_env_entries_drop_unset_values_and_trailing_punctuation(self) -> None:
+        note = "Default run leaves PARITY_WAITLIST_FIXTURE= unset; PARITY_OTHER_FLAG=unset; PARITY_REDUCED=reduced-entries:2."
+        self.write_map(map_tests.ROW_C1.replace("Two roots share the summary", note))
+        ledger = self.write_ledger(map_tests.ledger_row("L1", "C1", "/orders", "default"))
+        _, out = self.manifest(ledger)
+        self.assertEqual(
+            support.read_json(out)["rows"][0]["env"],
+            ["PARITY_OTHER_FLAG", "PARITY_REDUCED=reduced-entries:2", "PARITY_WAITLIST_FIXTURE"],
+        )
 
     def test_rows_without_env_notes_carry_no_env_key(self) -> None:
         self.write_map(map_tests.ROW_C1)
@@ -380,22 +390,32 @@ class PlaywrightResolutionTests(unittest.TestCase):
 
 
 class UnsetEnvWarningTests(HarnessBrowserCase):
-    def row(self) -> dict:
-        return capture_tests.manifest_row("R1", "R1", ["800x600"], env=["PARITY_FIXTURE_UNDER_TEST"])
+    def row(self, *env: str) -> dict:
+        return capture_tests.manifest_row("R1", "R1", ["800x600"], env=list(env))
 
-    def test_warns_when_a_note_env_variable_is_not_set(self) -> None:
+    def run_row(self, env_entries: tuple[str, ...], env: dict[str, str] | None = None):
         with tempfile.TemporaryDirectory() as work:
-            completed, _ = self.run_manifest(work, [self.row()], ["800x600"])
-            self.assertEqual(completed.returncode, 0, completed.stderr)
-            self.assertEqual(
-                completed.stderr.strip(),
-                "warning: row R1: its map note names PARITY_FIXTURE_UNDER_TEST, which is not set for this run",
-            )
+            completed, _ = self.run_manifest(work, [self.row(*env_entries)], ["800x600"], env=env or {})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return completed
 
-    def test_stays_quiet_when_the_variable_is_set(self) -> None:
-        with tempfile.TemporaryDirectory() as work:
-            completed, _ = self.run_manifest(work, [self.row()], ["800x600"], env={"PARITY_FIXTURE_UNDER_TEST": "1"})
-            self.assertEqual(completed.stderr, "")
+    def test_warns_when_a_named_value_is_not_set(self) -> None:
+        completed = self.run_row(("PARITY_FIXTURE_UNDER_TEST=reduced-entries:2",))
+        self.assertEqual(
+            completed.stderr.strip(),
+            "warning: row R1: its map note names PARITY_FIXTURE_UNDER_TEST=reduced-entries:2, which this run does not have",
+        )
+
+    def test_warns_when_the_variable_has_a_different_value(self) -> None:
+        completed = self.run_row(("PARITY_FIXTURE_UNDER_TEST=reduced-entries:2",), {"PARITY_FIXTURE_UNDER_TEST": "closed"})
+        self.assertIn("PARITY_FIXTURE_UNDER_TEST=reduced-entries:2", completed.stderr)
+
+    def test_stays_quiet_when_the_value_matches(self) -> None:
+        completed = self.run_row(("PARITY_FIXTURE_UNDER_TEST=reduced-entries:2",), {"PARITY_FIXTURE_UNDER_TEST": "reduced-entries:2"})
+        self.assertEqual(completed.stderr, "")
+
+    def test_a_bare_name_never_warns(self) -> None:
+        self.assertEqual(self.run_row(("PARITY_FIXTURE_UNDER_TEST",)).stderr, "")
 
 
 if __name__ == "__main__":

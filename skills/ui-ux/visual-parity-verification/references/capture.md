@@ -278,7 +278,7 @@ One capture run has one setup run, so a state that needs a different fixture
 its own: set the variable in the shell for that run (the setup inherits the
 environment) and select the rows with `parity_map.py manifest --rows`. Split
 a session into one run per fixture; the command warns when a selected row's
-map note names an environment variable the run does not set.
+map note names an environment variable value (`NAME=value`) the run does not have.
 
 ## Output files and summary line
 

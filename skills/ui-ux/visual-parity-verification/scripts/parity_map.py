@@ -44,7 +44,16 @@ SEPARATOR_PATTERN = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
 PLACEHOLDER_PATTERN = re.compile(r"\{([^{}]*)\}")
 ELLIPSIS_PATTERN = re.compile(r"…|\.\.\.")
 UNFILLED_HEADER_PATTERN = re.compile(r"<[^<>]*>")
-ENV_NAME_PATTERN = re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)=")
+ENV_ASSIGNMENT_PATTERN = re.compile(r"\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)=(\"[^\"]*\"|'[^']*'|[^\s,;]*)")
+ENV_UNSET_VALUES = {"", "unset", "none"}
+
+
+def env_entries(notes: str) -> list[str]:
+    entries = set()
+    for name, raw in ENV_ASSIGNMENT_PATTERN.findall(notes):
+        value = raw.strip("\"'") if raw[:1] in "\"'" else raw.rstrip(".")
+        entries.add(name if value.lower() in ENV_UNSET_VALUES else f"{name}={value}")
+    return sorted(entries)
 
 
 class MapError(Exception):
@@ -409,7 +418,7 @@ def manifest_row(ledger_row: dict[str, str], map_row: dict[str, Any], state: dic
     else:
         row["protoComponent"] = map_row["protoComponent"]
     row.update({"realRoot": map_row["realRoot"], "viewports": viewports, "ignore": map_row["ignore"], "protoSteps": sides["prototype"], "realSteps": sides["real"]})
-    env = sorted(set(ENV_NAME_PATTERN.findall(map_row["notes"])))
+    env = env_entries(map_row["notes"])
     if env:
         row["env"] = env
     return row

@@ -111,6 +111,18 @@ class CaptureCommandTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 2, completed.stderr)
             self.assertIn("playwright", completed.stderr)
 
+    def test_help_prints_usage_and_exits_zero(self) -> None:
+        if node_path() is None:
+            self.skipTest("node is not on PATH")
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                completed = run_capture([flag], cwd=support.REPO_ROOT, env=base_env())
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual(completed.stderr, "")
+                self.assertTrue(completed.stdout.startswith("usage: capture-snapshots.mjs"))
+                self.assertIn("--timeout MS", completed.stdout)
+                self.assertIn("default 30000", completed.stdout)
+
     def test_usage_error_without_any_side_exits_two(self) -> None:
         if node_path() is None:
             self.skipTest("node is not on PATH")

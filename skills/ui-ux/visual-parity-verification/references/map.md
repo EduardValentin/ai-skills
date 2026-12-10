@@ -256,7 +256,7 @@ row named in `Map id`:
 ```
 
 A row also carries `"env": [...]` when its map `Notes` name environment
-variables (`NAME_PART=value`); the capture command warns when one is unset.
+variables (`NAME_PART=value`) as `"NAME_PART=value"` entries, or a bare name when the note gives no value or `unset`; the capture command warns only for an entry with a value the run does not have.
 
 Ignore entries are the side-stripped diff grammar strings, ready for
 `--ignore-prototype` and `--ignore-real`. Rechecking only some viewports is

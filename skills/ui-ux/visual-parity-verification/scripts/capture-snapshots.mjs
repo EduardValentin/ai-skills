@@ -40,6 +40,34 @@ const VALUE_FLAGS = new Set([
   "--wait-for",
 ]);
 
+const USAGE = `usage: capture-snapshots.mjs --out DIR (--manifest FILE | --viewport WxH ... SIDE)
+
+Capture one rendered subtree per side and viewport into DIR.
+
+  --out DIR                     output directory (required)
+  --manifest FILE               rows from parity_map.py manifest; excludes the per-side flags and --viewport
+  --only-viewports WxH,WxH      with --manifest, capture only these viewports
+  --viewport WxH                viewport to capture; repeatable; required without --manifest
+  --prototype-url URL           prototype page; at least one side URL is required without --manifest
+  --prototype-component NAME    prototype React component to snapshot
+  --prototype-root SELECTOR     prototype root selector
+  --prototype-actions FILE      prototype steps JSON
+  --prototype-storage-state FILE  prototype Playwright storage state
+  --prototype-header "Name: value"  prototype request header; repeatable
+  --real-url URL                real page
+  --real-root SELECTOR          real root selector
+  --real-actions FILE           real steps JSON
+  --real-storage-state FILE     real Playwright storage state
+  --real-header "Name: value"   real request header; repeatable
+  --timeout MS                  per-page timeout (default ${DEFAULT_TIMEOUT_MS})
+  --step-timeout MS             per-step timeout (default ${DEFAULT_STEP_TIMEOUT_MS}, capped at --timeout)
+  --playwright-from DIR         project to resolve playwright from (default $PARITY_PLAYWRIGHT_FROM)
+  --color-scheme light|dark     emulated color scheme
+  --wait-for SELECTOR           selector to wait for before capture
+  --headed                      show the browser
+  -h, --help                    print this usage and exit 0
+`;
+
 const isNonEmptyString = (value) => typeof value === "string" && value.length > 0;
 const isMilliseconds = (value) => Number.isInteger(value) && value >= 0;
 const isHttpStatus = (value) => Number.isInteger(value) && value >= 100 && value <= 599;
@@ -142,6 +170,10 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+    if (arg === "--help" || arg === "-h") {
+      process.stdout.write(USAGE);
+      process.exit(0);
+    }
     if (arg === "--headed") {
       options.headed = true;
       continue;
@@ -354,8 +386,12 @@ function loadManifest(file) {
 
 function warnUnsetEnv(manifest) {
   for (const row of manifest.rows) {
-    const unset = row.env.filter((name) => process.env[name] === undefined);
-    if (unset.length > 0) console.error(`warning: row ${row.id}: its map note names ${unset.join(", ")}, which is not set for this run`);
+    const missing = row.env.filter((entry) => {
+      const separator = entry.indexOf("=");
+      if (separator < 0) return false;
+      return process.env[entry.slice(0, separator)] !== entry.slice(separator + 1);
+    });
+    if (missing.length > 0) console.error(`warning: row ${row.id}: its map note names ${missing.join(", ")}, which this run does not have`);
   }
 }
 
