@@ -37,7 +37,6 @@ HANDED_OFF_RULES = {"R15", "R37"}
 DESIGN_SCOPE_RULES = {"R24", "R29", "R33"}
 KNOB = re.compile(r"\{([a-z][A-Za-z]*)\}")
 BANNED_PHRASES = ["fewer than half", "a quarter of", "three or more", "two or more recent"]
-RETIRED_WORDS = re.compile(r"\b(evaluator|ledger|slice|packet)", re.IGNORECASE)
 NUMBERED_STEP = re.compile(r"^\s*\d+\.\s")
 RULE_NUMBER = re.compile(r"\bR\d+\b")
 NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
@@ -46,9 +45,6 @@ NUMBER_IN_TEXT = re.compile(rf"\d|\b({'|'.join(NUMBER_WORDS)})\b", re.IGNORECASE
 PLURAL_NOT_A_THRESHOLD = re.compile(r"\bmore than one\b", re.IGNORECASE)
 NO_EXEMPTION = "no exemption."
 CLAUSE_START = re.compile(r"^`[a-z]+(?:-[a-z]+)+`: ")
-REQUIRED_TERMS = ["Port", "Storage port", "Adapter", "Gateway", "Plugin", "Device boundary", "Collected evidence",
-                  "Metrics", "Presenter"]
-
 REGISTRY_SCRIPT = """
 import { CHECKS, JUDGMENTS, RULE_TITLES } from "./scripts/lib/checks/registry.mjs";
 import {
@@ -308,8 +304,6 @@ def vocabulary_terms() -> list[str]:
 def test_each_vocabulary_term_is_defined_once():
     terms = vocabulary_terms()
     assert len(terms) == len(set(term.lower() for term in terms)), "a term is defined twice in vocabulary.md"
-    for term in REQUIRED_TERMS:
-        assert term in terms, f"vocabulary.md does not define {term}"
     lowered = {term.lower() for term in terms}
     for path in sorted(REFERENCES.rglob("*.md")):
         if path == VOCABULARY:
@@ -342,12 +336,6 @@ def test_catalog_has_no_numbered_procedures():
             assert in_code or not NUMBERED_STEP.match(line), f"{path.name}: numbered step {line!r}"
 
 
-def test_catalog_names_no_retired_mechanism():
-    for path in catalog_files():
-        match = RETIRED_WORDS.search(path.read_text())
-        assert not match, f"{path.name} mentions {match.group(0)!r}"
-
-
 def test_metrics_lists_every_knob_with_its_default():
     rows = table_rows(METRICS.read_text(), "| Knob | Default | Meaning |")
     listed = {row[0].strip("`{}"): (row[1], row[2]) for row in rows}
@@ -367,12 +355,6 @@ def test_classification_kinds_table_matches_the_defaults():
         assert listed[kind] == (default["role"], default["ring"] or "none"), kind
 
 
-def test_classification_shows_the_model_commands():
-    text = CLASSIFICATION.read_text()
-    for command in ["arch model classify", "arch model add-component", "arch model add-port", "arch model explain"]:
-        assert command in text, command
-
-
 def test_old_catalog_files_are_gone():
     for name in ["preface.md", *[f"w{n}.md" for n in range(1, 9)]]:
         assert not (RULES_DIR / name).exists(), name
@@ -380,65 +362,7 @@ def test_old_catalog_files_are_gone():
     assert not (REFERENCES / "mapping.md").exists()
 
 
-def not_a_finding_line(rule: str) -> str:
-    return next(line for line in rule_sections()[rule]["lines"] if line.startswith(NOT_A_FINDING))
-
-
-def clause_for(rule: str, condition: str) -> str:
-    clauses = not_a_finding_clauses(not_a_finding_line(rule))
-    return next(clause for clause in clauses if clause.startswith(f"`{condition}`"))
-
-
-def test_the_port_r4_requires_is_never_an_abstraction_without_reason():
-    exemption = not_a_finding_line("R8")
-    assert "the port R4 requires between policy and a store, a vendor, or another external agency" in exemption
-    assert "even with one implementer" in exemption
-    assert "the port R4 (Dependencies point toward policy) requires" in clause_for("R25", "boundary-defers-nothing")
-
-
-def test_r6_raises_the_direct_call_only_for_more_than_one_delivery_mechanism():
-    text = " ".join("\n".join(rule_sections()["R6"]["lines"]).split())
-    assert "sees units of kind controller or entry-point" in text
-    assert "only when such units of more than one component call the same use case" in text
-    assert "It does not see two delivery mechanisms inside the same component" in text
-    row = condition_rows("dependency-direction")["controller-imports-use-case"][0]
-    assert row[1].startswith("Controllers or entry points of more than one component import the same use-case unit")
-    inside = "delivery-mechanisms-in-one-component-call-use-case"
-    assert f"`{inside}` covers that case" in text
-    assert "one delivery mechanism split into several units" in clause_for("R6", inside)
-    assert "returns its result to its caller" in clause_for("R6", "use-case-names-its-details")
-
-
-def test_distance_is_a_screen_and_never_a_verdict():
-    text = " ".join("\n".join(rule_sections()["R32"]["lines"]).split())
-    assert "Distance is an advisory screen" in text and "never on its own a finding" not in text
-    assert "never blocks unless the project enforces R32" in text
-    for rule in ["R28", "R32"]:
-        assert first_paragraph(rule_sections()[rule]["lines"]).startswith(GUIDANCE), rule
-
-
-UNRECORDED_STRUCTURE = "no change in scope was made harder by"
-
-
-def test_judgments_about_unrecorded_structure_need_a_change_made_harder():
-    for rule, condition in [
-        ("R27", "thin-use-of-unpublished-component"),
-        ("R28", "change-history-without-groups"),
-        ("R38", "unconsumed-export-of-unpublished-component"),
-    ]:
-        assert UNRECORDED_STRUCTURE in clause_for(rule, condition), condition
-
-
-CLASSIFY_ARGUMENTS = ["before=", "ring=", "actors=", "value-type=true", "reason="]
 CODE_BLOCK = re.compile(r"^```(json)?\n(.*?)^```", re.MULTILINE | re.DOTALL)
-
-
-def test_classification_gives_one_example_for_each_classify_argument():
-    text = CLASSIFICATION.read_text()
-    for argument in CLASSIFY_ARGUMENTS:
-        items = re.findall(rf"^- `{re.escape(argument)}.*?(?=^- |^$)", text, re.MULTILINE | re.DOTALL)
-        assert len(items) == 1, f"classification.md does not explain {argument} once"
-        assert "`arch model classify" in items[0], f"{argument} has no example"
 
 
 def test_classification_commands_build_the_component_it_shows(tmp_path):
@@ -453,11 +377,3 @@ def test_classification_commands_build_the_component_it_shows(tmp_path):
     model = json.loads((root / "docs/architecture/architecture.json").read_text())
     built = next(component for component in model["components"] if component["name"] == shown["name"])
     assert built == shown
-
-
-def test_the_audit_zone_of_pain_judgment_needs_the_changes_the_check_needs():
-    entries = {entry["id"]: entry for entry in registry()["entries"]}
-    for identifier in ["zone-of-pain", "zone-of-pain-changing"]:
-        row = condition_rows("components-and-stability")[identifier][0]
-        assert "at least {painMinChanges} commits touched within {historyWindow}" in row[1], identifier
-    assert "{painMinChanges}" in entries["zone-of-pain-changing"]["condition"]

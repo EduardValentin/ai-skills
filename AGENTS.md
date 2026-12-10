@@ -165,6 +165,13 @@ never edit installed or generated copies.
   initialization establish the non-production boundary, without requiring
   fixed disclosure prose in the actor prompt. Leave broader semantic
   private-state concerns to judge and human review.
+- Never write a test that asserts a Markdown file contains, or lacks, a word,
+  phrase, or heading written into the test. This covers every `SKILL.md`,
+  reference page, and agent prompt. Such a test only restates the prose and
+  has no value. A test may read Markdown when the expected value comes from
+  code or from running something: documented flags against the declared flag
+  spec, JSON examples against the schema the command reads, links that must
+  resolve, commands a flow shows run as written, and reading limits.
 - Hard absence evidence is allowed for structural, security, artifact, and
   negative-trigger contracts. Do not use brittle absence assertions against
   model prose.
