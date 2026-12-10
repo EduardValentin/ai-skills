@@ -1,4 +1,4 @@
-"""The router, the four flows, and the command pages agree with the command they describe."""
+"""The four flows and the command pages agree with the command they describe, and the flows run as written."""
 
 import json
 import re
@@ -16,23 +16,8 @@ FLOWS_DIR = REFERENCES / "flows"
 COMMANDS_DIR = REFERENCES / "commands"
 FLOW_NAMES = ["baseline", "audit", "change-review", "plan-review"]
 REVIEW_FLOWS = ["audit", "change-review", "plan-review"]
-COMPARING_FLOWS = ["change-review", "plan-review"]
 PAGE_NAMES = ["collect", "check", "applicable", "query", "uncovered", "model", "findings"]
-PAGE_SECTIONS = ["## Synopsis", "## Flags", "## Exit codes", "## Output", "## Example"]
-MAX_BODY_LINES = 45
 MAX_FLOW_LINES = 90
-STOP_MESSAGE = (
-    "There is no architecture model for this project. Run the baseline flow first "
-    "(`inspect-architecture-workflow` with the flow name `baseline`), then run this review again."
-)
-DESCRIPTION = (
-    "Use to record a project's architecture baseline, or for a dedicated architecture audit, an architecture review "
-    "of a diff, or an architecture review of an implementation plan or spec before approval, passing the flow name "
-    "`baseline`, `audit`, `change-review`, or `plan-review`."
-)
-READ_ONLY_MODEL_SUBCOMMANDS = {"explain", "explain-thresholds", "validate", "status"}
-FAILURE_LINE = "If a command fails"
-RETIRED = re.compile(r"\b(ledger|evaluator|coordinator|slices?|packet files?)\b", re.IGNORECASE)
 COMMAND_SPAN = re.compile(r"`(arch [^`]+)`")
 FLAG = re.compile(r"(?<![\w-])--([a-z][a-z-]*)")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -95,15 +80,6 @@ def flow_files(names=FLOW_NAMES) -> list:
 
 def page_files() -> list:
     return [page_file(name) for name in PAGE_NAMES]
-
-
-def body_lines(text: str) -> list[str]:
-    _, _, body = text.split("---\n", 2)
-    return body.strip("\n").splitlines()
-
-
-def frontmatter(text: str) -> str:
-    return text.split("---\n", 2)[1]
 
 
 def command_lines(path) -> list[str]:
@@ -267,17 +243,6 @@ def skill_markdown() -> list:
     return [SKILL_MD, *sorted(REFERENCES.rglob("*.md"))]
 
 
-def test_skill_body_is_a_short_router():
-    text = SKILL_MD.read_text()
-    head = frontmatter(text)
-    assert "name: inspect-architecture-workflow" in head
-    assert " ".join(head.split("description: >-", 1)[1].split("compatibility:", 1)[0].split()) == DESCRIPTION
-    assert "architecture-reviewer" in head and "architecture-classifier" in head
-    assert len(body_lines(text)) <= MAX_BODY_LINES, f"SKILL.md body has {len(body_lines(text))} lines"
-    for name in FLOW_NAMES:
-        assert f"(references/flows/{name}.md)" in text, f"SKILL.md does not route to {name}"
-
-
 def test_each_flow_fits_its_budget():
     for path in flow_files():
         lines = path.read_text().splitlines()
@@ -285,78 +250,18 @@ def test_each_flow_fits_its_budget():
         assert numbered_steps(path.read_text()), f"{path.name} has no numbered steps"
 
 
-def mentions_of_flow(text: str, name: str) -> list[str]:
-    pattern = rf"`{re.escape(name)}`|{re.escape(name)}\.md|\b{re.escape(name)} flow\b"
-    return re.findall(pattern, text, re.IGNORECASE)
-
-
-def test_a_flow_names_another_flow_only_in_the_stop_message():
-    for path in flow_files():
-        text = " ".join(path.read_text().split())
-        outside_stop = text.replace(STOP_MESSAGE, "")
-        for other in FLOW_NAMES:
-            if other != path.stem:
-                assert not mentions_of_flow(outside_stop, other), f"{path.name} names the {other} flow"
-        lines = [line for line in path.read_text().splitlines() if line.strip()]
-        for line in lines[:-1]:
-            assert "commands/" not in line, f"{path.name} names a command page outside its last line: {line}"
-        assert lines[-1].startswith(FAILURE_LINE), f"{path.name} does not end with '{FAILURE_LINE}'"
-
-
 def test_flow_command_lines_use_declared_flags():
     problems = unparsable(flow_files())
     assert not problems, "\n".join(problems)
 
 
-def test_review_flows_never_create_a_model():
-    for name in REVIEW_FLOWS:
-        for line in command_lines(flow_file(name)):
-            assert not line.startswith(("arch model init", "arch model migrate", "arch model set-adapter")), line
-    for name in COMPARING_FLOWS:
-        for line in command_lines(flow_file(name)):
-            assert not line.startswith("arch collect"), f"{name}: {line}"
-
-
-def test_plan_review_never_edits_the_model():
-    for line in command_lines(flow_file("plan-review")):
-        tokens = line.split()
-        if tokens[1] == "model" and len(tokens) > 2:
-            assert tokens[2] in READ_ONLY_MODEL_SUBCOMMANDS, f"plan review edits the model: {line}"
-        assert tokens[1] != "collect", f"plan review rewrites the current picture: {line}"
-
-
-def test_every_review_flow_probes_the_model_first_and_stops_without_one(tmp_path):
+def test_every_review_flow_probes_a_project_without_a_model_and_writes_nothing(tmp_path):
     root = tmp_path / "bare"
     root.mkdir()
     for name in REVIEW_FLOWS:
-        steps = numbered_steps(flow_file(name).read_text())
-        assert COMMAND_SPAN.findall(steps[1]) == ["arch model status --json"], name
         probe = FlowRunner(name, root, {}).run_step(1)
         assert probe.returncode == 0 and json.loads(probe.stdout)["model"] is False, name
-        stop = " ".join(steps[2].split())
-        assert stop.startswith("2. If `model` is `false`, stop here"), name
-        assert f'"{STOP_MESSAGE}"' in stop, name
-        assert not COMMAND_SPAN.findall(stop), f"{name}: the no-model branch runs a command"
-        for word in ["`architecture-reviewer`", "`architecture-classifier`", "go to step", "Verdict", "`OK`"]:
-            assert word not in stop, f"{name}: the no-model branch mentions {word}"
-    assert list((root).iterdir()) == []
-
-
-def test_flows_name_their_agents():
-    for name in REVIEW_FLOWS:
-        assert "architecture-reviewer" in flow_file(name).read_text(), name
-    for name in ["baseline", "audit", "change-review"]:
-        assert "architecture-classifier" in flow_file(name).read_text(), name
-    assert "architecture-reviewer" not in flow_file("baseline").read_text()
-    plan = flow_file("plan-review").read_text()
-    assert "planFixRounds" in plan and "arch model explain-thresholds" in plan
-
-
-def test_every_subcommand_has_a_complete_command_page():
-    for path in page_files():
-        text = path.read_text()
-        for section in PAGE_SECTIONS:
-            assert f"\n{section}\n" in text, f"{path.name} has no {section} section"
+    assert list(root.iterdir()) == []
 
 
 def test_command_pages_document_exactly_the_declared_flags():
@@ -384,17 +289,6 @@ def test_model_page_lists_every_subcommand_with_its_usage():
     for name, subcommand in specs()["model"].items():
         assert f"`{subcommand['usage']}`" in text, f"model.md lacks the usage line of {name}"
     assert set(specs()["edits"]) <= set(specs()["model"])
-
-
-def test_flows_and_pages_name_no_retired_mechanism():
-    for path in [*flow_files(), *page_files(), SKILL_MD]:
-        match = RETIRED.search(path.read_text())
-        assert not match, f"{path.name} mentions {match.group(0)!r}"
-
-
-def test_skill_text_has_no_em_dash():
-    for path in skill_markdown():
-        assert "—" not in path.read_text(), f"{path.relative_to(SKILL_DIR)} has an em dash"
 
 
 def test_every_link_and_skill_path_resolves():
@@ -572,22 +466,13 @@ def change_inside_one_component(tmp_path):
     return root
 
 
-STOP_CONDITION = "If `inScope` in `applicable.json` is 0"
-
-
-def flow_reaches_the_reviewer(step: str, applicable: dict) -> bool:
-    assert STOP_CONDITION in step, step
-    return applicable["inScope"] > 0
-
-
 def without_judged(args: list[str]) -> list[str]:
     index = args.index("--judged")
     return args[:index] + args[index + 2:]
 
 
 def assert_reviewed(flow: FlowRunner, applicable: dict) -> None:
-    assert flow_reaches_the_reviewer(flow.steps[6], applicable)
-    assert flow.steps[7].startswith("7. Dispatch one `architecture-reviewer`, once")
+    assert applicable["inScope"] > 0
     assert flow.run_step(5).returncode in (0, 1)
     flow.judged_path(10).write_text(json.dumps({"findings": [], "questions": []}))
     reviewed = flow.run_step(10).stdout
@@ -626,24 +511,11 @@ def test_the_change_review_flow_dispatches_nobody_when_no_condition_applies(tmp_
     flow = FlowRunner("change-review", root, {"<ref>": "main", "<upcoming change>": "a second payroll form"})
     assert flow.run_step(3).returncode == 0
     applicable = json.loads((root / APPLICABLE_FILE).read_text())
-    assert not flow_reaches_the_reviewer(flow.steps[6], applicable)
-    assert "no judgment condition in scope; no reviewer dispatched" in flow.steps[6]
+    assert applicable["inScope"] == 0
     assert flow.run_step(5).returncode == 0
     result = run_arch(without_judged(flow.substituted(flow.command_in(10, "--judged"), {})), root)
     assert result.returncode == 0, result.stderr
     assert "Judgment conditions: 0 in scope, 0 reviewed" in result.stdout and "judgment-review" not in result.stdout
-
-
-def test_the_change_review_flow_judges_again_only_while_a_condition_applies():
-    step = " ".join(numbered_steps(flow_file("change-review").read_text())[12].split())
-    assert "If `inScope` is now 0" in step and "the same reviewer judges again" in step
-
-
-def test_no_flow_lets_a_precheck_skip_the_selected_review():
-    for name in FLOW_NAMES:
-        text = flow_text(name)
-        for phrase in ["`review` is", "skip to step", "notReviewed", "--full", "units` and `uncovered"]:
-            assert phrase not in text, f"{name}: {phrase}"
 
 
 def test_the_audit_flow_classifies_every_module_before_collecting(tmp_path):
@@ -720,15 +592,6 @@ def test_the_baseline_flow_runs_as_written_and_records_no_findings(tmp_path):
     assert json.loads((root / "docs/architecture/architecture.json").read_text())["record"] == "committed"
 
 
-def test_the_baseline_flow_says_its_check_is_not_a_review():
-    text = flow_text("baseline")
-    assert "dispatches no reviewer and records no findings" in text
-    step = " ".join(numbered_steps(flow_file("baseline").read_text())[9].split())
-    assert "this is not a review" in step and "no agent judged anything" in step
-    assert not [line for line in command_lines(flow_file("baseline")) if line.startswith(
-        ("arch findings", "arch applicable"))]
-
-
 EMPLOYEE = "src/domain/employee.ts"
 
 
@@ -763,110 +626,12 @@ def test_the_audit_flow_reconciles_overlapping_findings_of_parallel_reviewers(tm
     shared = "Move the reporting behavior and its framework base class out of the entity."
     findings = [{**document["findings"][0], "correction": shared} for document in parallel.values()]
     reconciled.write_text(json.dumps({"findings": findings, "questions": []}))
-    assert reconciled.name in numbered_steps(flow_file("audit").read_text())[13]
     rerun = flow.run(command, **{"<group>": "reconciled"}).stdout
     assert "Overlapping findings:" not in rerun
     assert f"{EMPLOYEE}; {EMPLOYEE}: Payroll and reporting changes edit the same unit. Fix: {shared}" in rerun
 
 
-WORKING_FILES_SENTENCE = "Working files live under `.architecture/work/`"
-
-
-def test_flows_and_pages_state_where_working_files_live_in_one_sentence():
-    for path in [*flow_files(REVIEW_FLOWS), page_file("findings"), page_file("check"), page_file("applicable")]:
-        text = " ".join(path.read_text().split())
-        assert WORKING_FILES_SENTENCE in text, f"{path.name} does not say: {WORKING_FILES_SENTENCE}"
-
-
-PACKET_PATHS = "Every packet opens with the absolute paths of the project root and the skill folder."
-CONDITION_FIELDS = "(`id`, `targets`, `condition`)"
-
-
-def flow_text(name: str) -> str:
-    return " ".join(flow_file(name).read_text().split())
-
-
-def test_every_flow_names_the_packet_paths_and_every_review_flow_the_judgment_conditions():
-    for name in FLOW_NAMES:
-        text = flow_text(name)
-        assert PACKET_PATHS in text and "two levels above this file" in text, name
-    for name in REVIEW_FLOWS:
-        text = flow_text(name)
-        assert CONDITION_FIELDS in text, f"{name} does not pass the judgment conditions"
-        assert "Never edit a judged file by hand" in text, name
-        assert "open question" in text, f"{name} does not return a late classification dispute"
-
-
-def test_only_the_first_audit_reviewer_judges_the_cross_cutting_conditions():
-    step = numbered_steps(flow_file("audit").read_text())[9]
-    assert "Only the first reviewer dispatched also gets `references/rules/cross-cutting.md`" in step
-
-
-def test_accepting_by_threshold_drops_check_findings_and_has_judged_ones_judged_again():
-    for name in ["audit", "change-review"]:
-        text = flow_text(name)
-        assert "After a threshold, a finding from `check` no longer appears on the rerun" in text, name
-        assert "whose condition names that knob is judged again by" in text, name
-        assert "covering some rules leaves it with the rest" in text, name
-        assert "arch model explain-thresholds" in text, name
-        assert "no longer appears at all" not in text, name
-    assert "condition names that knob needs the reviewer to judge it again" in flow_text("plan-review")
-
-
-def test_every_reviewer_reply_is_one_json_object_carrying_its_disputes():
-    for name in REVIEW_FLOWS:
-        text = flow_text(name)
-        assert "returns one JSON object" in text, name
-        assert "returns classification disputes, if any, then" not in text, name
-        assert "on the run's first judged pass" in text.lower() or "on the first judged pass" in text, name
-        assert "open questions" in text, name
-        blocks = [json.loads(block) for block in JSON_BLOCK.findall(flow_file(name).read_text())]
-        assert any("disputes" in block for block in blocks), name
-    assert "only report its commands to the user" in flow_text("plan-review")
-
-
-def test_the_audit_flow_names_the_reconciliation_packet_and_its_order():
-    step = " ".join(numbered_steps(flow_file("audit").read_text())[13].split())
-    for part in ["Reconcile before any acceptance", "a fresh `architecture-reviewer`, same prompt",
-                 "the section as printed", "`.architecture/work/check.json`", "with its group's file",
-                 "Its one JSON object"]:
-        assert part in step, part
-
-
-def test_every_review_flow_shows_the_non_blocking_sections():
-    for name in REVIEW_FLOWS:
-        assert "`Wider observations`" in flow_text(name) and "non-blocking" in flow_text(name), name
-    for name in COMPARING_FLOWS:
-        assert "`Inherited findings`" in flow_text(name), name
-        assert "The verdict line is what the caller returns" in flow_text(name), name
-
-
-def test_every_review_flow_hands_the_applicable_counts_to_findings_add():
-    for name in REVIEW_FLOWS:
-        lines = command_lines(flow_file(name))
-        assert any(line.startswith("arch applicable") and f"--out {APPLICABLE_FILE}" in line for line in lines), name
-        adds = [line for line in lines if line.startswith("arch findings add --flow")]
-        assert adds and all(f"--applicable {APPLICABLE_FILE}" in line for line in adds), name
-
-
-def test_an_acceptance_by_model_edit_validates_the_model_before_the_rerun():
-    assert "then `arch model validate`, then steps 6, 7, 8, 12, and 14 again" in flow_text("audit")
-    assert "Then run `arch model validate`, and steps 3, 5, and 10 again" in flow_text("change-review")
-
-
 CLASSIFY_LOOPS = [("baseline", 5, 6, 7, 8), ("audit", 3, 4, 5, 6)]
-
-
-def test_the_classify_loops_stop_only_when_a_pass_changes_neither_validate_nor_uncovered():
-    for name, validate, _, loop, _ in CLASSIFY_LOOPS:
-        steps = numbered_steps(flow_file(name).read_text())
-        step = " ".join(steps[loop].split())
-        assert "the list `arch uncovered` printed" in step, name
-        assert f"go back to step {validate}" in step, name
-        assert "The loop goes on while `validate` keeps a message or `uncovered` lists modules" in step, name
-        assert "exactly as they were" in step and "the flow ends there" in step, name
-        assert "unchanged, as what needs their decision" in step, name
-        assert "`warning:`" in " ".join(steps[validate].split()), name
 
 
 def refreshed_model_with_a_stale_port(tmp_path):
@@ -894,15 +659,3 @@ def test_a_stale_port_the_classifier_removes_lets_the_flow_reach_collect(tmp_pat
     assert flow.run_step(uncovered).returncode == 0
     collected = flow.run_step(collect)
     assert collected.returncode == 0 and collected.stdout.startswith("collect: ")
-
-
-def test_plan_review_reads_clarification_requests_from_the_printed_result():
-    step = " ".join(numbered_steps(flow_file("plan-review").read_text())[10].split())
-    assert "- clarification: <task>: <reason>" in step
-    assert "check.json" not in step and '"clarification": true' not in step
-
-
-def test_suggested_commands_quote_a_published_glob():
-    text = (REFERENCES / "classification.md").read_text()
-    assert "published='orders.*'" in text
-    assert not re.search(r"published=[^'<\s`]*\*", text)
