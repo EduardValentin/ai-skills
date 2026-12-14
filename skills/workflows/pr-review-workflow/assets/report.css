@@ -120,7 +120,7 @@ ol.reading > li > a.ref:focus-visible, .finding .location a.ref:focus-visible, o
   font-weight: 600;
   color: var(--text-muted);
 }
-.finding > p.label, .finding.nit > p:not(.objection) > .label, article.question > p.label, .qa-verdict .label, ol.checks .label {
+.finding > p.label, .finding.nit > p:not(.objection) > .label, .qa-verdict .label, ol.checks .label {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -296,14 +296,14 @@ ol.checks p + p { margin-top: 4px; }
 /* Questions */
 
 article.question + article.question,
-.earlier-round article.question + article.question,
-ol.follow-ups > li {
+.earlier-round article.question + article.question {
   margin-top: 40px;
   padding-top: 40px;
   border-top: 1px solid var(--rule);
 }
-article.question > h3 { margin-top: 8px; font-size: 1.375rem; line-height: 1.3; }
-article.question > h4 { margin-top: 8px; font-size: 1.1875rem; line-height: 1.35; }
+article.question > h3 { max-width: 34em; font-size: 1.375rem; line-height: 1.3; }
+article.question > h4 { max-width: 34em; font-size: 1.1875rem; line-height: 1.35; }
+article.question .number { margin-right: 0.35em; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .answer {
   margin-top: 16px;
   padding-left: 16px;
@@ -313,7 +313,8 @@ article.question > h4 { margin-top: 8px; font-size: 1.1875rem; line-height: 1.35
 .answer + p { margin-top: 20px; }
 article.question ul { margin-top: 0.9em; padding-left: 1.25em; }
 article.question ul li + li { margin-top: 6px; }
-ol.follow-ups { list-style: none; padding-left: 24px; }
+ol.follow-ups { list-style: none; margin-top: 40px; padding-left: 24px; }
+ol.follow-ups > li + li { margin-top: 32px; }
 .earlier-round { margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--rule); }
 .earlier-round > summary {
   min-height: 24px;
@@ -323,7 +324,8 @@ ol.follow-ups { list-style: none; padding-left: 24px; }
   cursor: pointer;
 }
 .earlier-round[open] > summary { margin-bottom: 24px; }
-.earlier-round, .earlier-round a, .earlier-round .label { color: var(--text-muted); }
+.earlier-round, .earlier-round a { color: var(--text-muted); }
+.earlier-round h4 { font-weight: 600; }
 
 /* Details */
 
@@ -349,6 +351,9 @@ dl.facts dd { margin: 0; font-family: var(--font-mono); font-size: var(--small-s
   :root { --body-size: 1.0625rem; --body-leading: 1.6; --title-size: 1.875rem; }
   .page { padding-left: 16px; padding-right: 16px; }
   .carousel li { flex-basis: 232px; }
+  article.question > h3 { font-size: 1.1875rem; }
+  article.question > h4 { font-size: 1.0625rem; }
+  ol.follow-ups { padding-left: 16px; }
   dl.facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
   dl.facts dd + dt { margin-top: 8px; }
 }

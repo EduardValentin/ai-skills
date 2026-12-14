@@ -377,7 +377,7 @@ def test_titles_questions_and_criteria_render_inline_code_and_bold(tmp_path):
     heading = next(n for n in page.finding("F1").walk() if n.tag == "h3")
     assert [(n.tag, n.text()) for n in heading.elements()] == [("code", "refresh"), ("strong", "expiry")]
     question = next(n for n in page.by_id("questions").walk() if n.tag == "h3" and "count()" in n.text())
-    assert [n.tag for n in question.elements()] == ["code"]
+    assert [n.tag for n in question.elements()] == ["span", "code"]
     criterion = next(n for n in page.check(1).walk() if "criterion" in n.classes())
     assert [n.tag for n in criterion.elements()] == ["code"]
     assert page.images()[0].attrs["alt"] == "Screenshot 1: The --fast flag works"
