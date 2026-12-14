@@ -14,6 +14,7 @@ NEW_AGENTS = {
     "pr-question-answerer": ("high", "medium"),
     "findings-judge": ("top", "medium"),
     "review-comment-drafter": ("mid", "medium"),
+    "clarity-reviewer": ("high", "medium"),
 }
 READING_LIMITS = {
     **{AGENTS_DIR / f"{agent_id}.md": 700 for agent_id in ["context-gatherer", *NEW_AGENTS]},
@@ -40,6 +41,12 @@ def test_new_agents_are_pinned_and_grouped():
         assert agent["codex"]["model_reasoning_effort"] == effort, agent_id
         assert agent["groups"] == [GROUP], agent_id
     assert manifest_agent("review-comment-drafter")["preload_skills"] == ["writing-in-owner-voice"]
+
+
+def test_clarity_reviewer_only_reads():
+    agent = manifest_agent("clarity-reviewer")
+    assert agent["claude"]["tools"] == ["Read", "Glob", "Grep", "Bash"]
+    assert agent["codex"]["sandbox_mode"] == "read-only"
 
 
 def test_reading_limits():
