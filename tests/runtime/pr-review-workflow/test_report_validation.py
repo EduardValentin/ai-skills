@@ -103,6 +103,42 @@ def test_a_judgement_names_the_action_and_target_it_decided():
         "judgement[0].action: must be one of: withdraw, correct, add", "judgement[0].target: required"]
 
 
+BLOCK = "Use this:\n```\nconst x = a <b> && `c` **d** [[src/a.ts:3]] F1;\n```\nThen rerun."
+
+
+def test_a_code_block_renders_as_pre_with_its_contents_left_alone():
+    html = prose.to_html(BLOCK, lambda ref: "vscode://x", {"F1": "F1"}.get)
+    assert html == ('Use this:<pre role="group" aria-label="Code" tabindex="0"><code>const x = a &lt;b&gt; &amp;&amp; `c` **d** '
+                    '[[src/a.ts:3]] F1;</code></pre>Then rerun.')
+
+
+def test_a_code_block_is_not_counted_and_escapes_the_prose_rules():
+    long_block = "Fix it:\n```\n" + "word aa97917 # heading [x](y) " * 30 + "\n```"
+    assert prose.word_count(long_block) == 2
+    assert validation.validate("findings", findings_with(fix=long_block)) == []
+
+
+def test_a_code_block_has_at_most_twelve_lines():
+    doc = findings_with(fix="Fix it:\n```\n" + "\n".join(["x"] * 13) + "\n```")
+    assert validation.validate("findings", doc) == ["findings[0].fix: a code block has 13 lines, the limit is 12"]
+
+
+def test_an_unclosed_fence_is_named():
+    doc = findings_with(fix="Fix it:\n```\nx = 1")
+    assert validation.validate("findings", doc) == ["findings[0].fix: has a ``` fence that is never closed"]
+
+
+def test_a_code_block_in_a_one_line_field_is_named():
+    doc = findings_with(title="Title\n```\nx\n```")
+    assert validation.validate("findings", doc) == [
+        "findings[0].title: a code block is not allowed here; this field is a single line"]
+
+
+def test_a_line_break_outside_a_code_block_is_named():
+    problems = validation.validate("findings", findings_with(fix="One line\nanother line"))
+    assert len(problems) == 1 and problems[0].startswith("findings[0].fix: has a line break outside a code block")
+
+
 def test_a_reference_counts_as_one_word():
     assert prose.word_count("See [[src/a.ts:3|the long label here]] and **now**") == 4
 

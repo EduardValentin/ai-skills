@@ -5,9 +5,9 @@
       "batch": 1,
       "from": "owner",
       "question": "How does the capture decide a step is dead, and what happens to the row's remaining viewports?",
-      "lead": "A step is dead when it times out and its selector matches nothing; only that row's side is then skipped.",
+      "lead": "A step is dead when it times out and `count()` finds nothing for its selector; only that row's side is then skipped.",
       "body": [
-        "A `click`, `hover`, `fill` or `waitFor` step runs with `--step-timeout`, 5 seconds by default. It is dead only if the error is a Playwright timeout, the step has a selector, and `count()` returns zero right after. The decision sits in [[skills/ui-ux/visual-parity-verification/scripts/capture-snapshots.mjs:640-657]]. A hidden element has a count above zero, so it still fails normally at each viewport.",
+        "A `click`, `hover`, `fill` or `waitFor` step runs with `--step-timeout`, 5 seconds by default. Both conditions are checked right after the timeout, and only for a step that has a selector. The decision sits in [[skills/ui-ux/visual-parity-verification/scripts/capture-snapshots.mjs:640-657]]. A hidden element has a count above zero, so it still fails normally at each viewport.",
         "Later `runCapture` calls for the same row and side return at once, the run still exits 1, and the skipped viewports get no snapshot, so no `MATCH` can be written for them. The other side keeps capturing. Data slower than the timeout looks the same as a missing selector, which is what O2 is about."
       ]
     },

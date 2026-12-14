@@ -34,6 +34,19 @@ def marked(text: str, link: Links) -> str:
     return prose.to_html(text, link, link.anchor)
 
 
+def paragraphs(text: str, link: Links, lead: str = "", trail: str = "") -> str:
+    blocks = [
+        (s.is_code, prose.code_block_html(s.text) if s.is_code else prose.inline_html(s.text, link, link.anchor))
+        for s in prose.lenient_segments(text)]
+    if lead:
+        starts_with_prose = blocks and not blocks[0][0]
+        blocks[:1] = [(False, lead + blocks[0][1])] if starts_with_prose else [(False, lead.rstrip()), *blocks[:1]]
+    if trail:
+        ends_with_prose = blocks and not blocks[-1][0]
+        blocks[-1:] = [(False, blocks[-1][1] + trail)] if ends_with_prose else [*blocks[-1:], (False, trail.strip())]
+    return "".join(markup if is_code else f"<p>{markup}</p>" for is_code, markup in blocks)
+
+
 def with_ids_linked(text: str, link: Links) -> str:
     return prose.plain_to_html(text, link.anchor)
 

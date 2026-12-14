@@ -12,11 +12,11 @@ Look for what would hurt someone using or maintaining this code: wrong behaviour
 
 On a re-review, use the previous round's material to record in `earlier` whether each previously posted finding is now `resolved` or `standing`; do not repeat one that still stands unless the new commits changed it. When you are told the previous round was not posted, carry forward every earlier finding that still stands as one of your own, with its reference pointing at the new head.
 
-Write `findings.json` and `reading-map.json` in the round folder. Before writing each, run `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to code with references such as `[[src/auth/session.ts:42-57]]`, never with quoted code. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
+Write `findings.json` and `reading-map.json` in the round folder. Before writing each, run `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to existing code with references such as `[[src/auth/session.ts:42-57]]`, never by quoting it. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
 
 **`findings.json`.** One entry per finding, with its id (`F1`, `F2`, ...), severity, placement, a short title and its location. The placement is `inline` when the line is part of the diff and `main comment` otherwise; a finding about the PR as a whole has no location. The severity is `blocking`, `should fix` or `nit`.
 
-A `blocking` or `should fix` finding is explained in four parts, in this order. Write each clearly and concisely, adding only what the related line and the parts before it have not said, so the finding reads as one chain of thought.
+A `blocking` or `should fix` finding is explained in four parts, in this order. Write each clearly and concisely, adding only what the related line and earlier parts have not said, so the finding reads as one chain of thought.
 
 - `problem`: what goes wrong and why it matters, with the concrete case that breaks it (the input, the state and the outcome).
 - `introducedBy`: the change in this PR that caused or exposed it.

@@ -12,6 +12,7 @@ LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
 BLOCK_START = re.compile(r"\s*(#{1,6}\s|[-*+]\s|\d+\.\s|>)")
 NUMBERING = {"agent": (re.compile(r"F[1-9]\d*"), "F1, F2"), "owner": (re.compile(r"O[1-9]\d*"), "O1, O2")}
 PARTS = ("problem", "introducedBy", "evidence", "fix")
+BLOCK_LINES = 12
 
 
 def validate(kind: str, document: object, base_dir: Path | None = None) -> list[str]:
@@ -106,26 +107,41 @@ class _Walker:
         if not value.strip():
             self.add(path, "must not be empty")
             return
-        words = prose.word_count(value)
+        try:
+            parts = prose.segments(value)
+        except ValueError as error:
+            self.add(path, str(error))
+            return
+        blocks = [part.text for part in parts if part.is_code]
+        if blocks and not spec.blocks:
+            self.add(path, "a code block is not allowed here; this field is a single line")
+            return
+        for block in blocks:
+            lines = block.count("\n") + 1
+            if lines > BLOCK_LINES:
+                self.add(path, f"a code block has {lines} lines, the limit is {BLOCK_LINES}")
+        text = " ".join(part.text for part in parts if not part.is_code)
+        words = prose.word_count(text)
         if spec.limit is not None and words > spec.limit:
             self.add(path, f"{words} words, the limit is {spec.limit}")
-        self._markup(value, path)
-        bare = CODE_AND_REFS.sub(" ", value)
+        self._markup(text, path, spec.blocks)
+        bare = CODE_AND_REFS.sub(" ", text)
         for match in HASH.finditer(bare):
             run = match[0]
             if any(c.isdigit() for c in run) and any(c.isalpha() for c in run):
                 self.add(path, f"looks like a commit hash ({run}); mechanical details belong in the Details section")
                 break
-        for token in prose.ref_tokens(value):
+        for token in prose.ref_tokens(text):
             try:
                 refs.parse_ref(token)
             except ValueError as error:
                 self.add(path, str(error))
 
-    def _markup(self, value, path):
+    def _markup(self, value, path, blocks):
         allowed = "only **bold**, `code` and [[path:line]] references are allowed"
         if "\n" in value:
-            self.add(path, "must be a single line; " + allowed)
+            where = "has a line break outside a code block; " if blocks else "must be a single line; "
+            self.add(path, where + allowed)
             return
         residue = prose.MARKUP.sub(" ", value)
         if BLOCK_START.match(value) or LINK.search(CODE_AND_REFS.sub(" ", value)):

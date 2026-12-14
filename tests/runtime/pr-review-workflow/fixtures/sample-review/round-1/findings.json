@@ -10,7 +10,7 @@
       "problem": "The env parser keeps a trailing backtick or cuts at a comma, so the capture warns even when the shell holds the value the note names. A note that wraps the assignment in a Markdown code span becomes an entry ending in a backtick, and an unquoted `A,B` list becomes `=A`. A warning that fires on correct runs teaches people to ignore the check meant to catch a wrong fixture.",
       "introducedBy": "The PR adds `env_entries` and `ENV_ASSIGNMENT_PATTERN` to copy assignments from map notes into the manifest, and `warnUnsetEnv`, which compares each entry with `process.env` for an exact match.",
       "evidence": "The value group in [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:47]] is `[^\\s,;]*`, and [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:54]] strips only a trailing dot. QA check 3 saw the warning on a correctly set run, with a trailing backtick in the entry. The tests in [[tests/runtime/visual-parity-verification/test_harness_fixes.py:211-226]] cover only quoted and bare values.",
-      "fix": "Make one notation the documented contract in `map.md`, for example a backticked `NAME=value` span that may hold commas. Parse exactly that notation, strip the span delimiters before reading the value, and add tests for the backticked and comma-list forms."
+      "fix": "Make one notation the documented contract in `map.md`, a backticked `NAME=value` span that may hold commas, and parse exactly that, stripping the span delimiters first:\n```py\nENV_ASSIGNMENT_PATTERN = re.compile(r\"`([A-Z_][A-Z0-9_]*)=([^`]*)`\")\n```\nAdd tests for the backticked and comma-list forms."
     },
     {
       "id": "F2",

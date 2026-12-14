@@ -3,7 +3,7 @@
 from urllib.parse import quote
 
 from ..loading import Review, Round
-from .common import esc, marked, word
+from .common import esc, marked, paragraphs, word
 
 
 def qa(review: Review, link) -> str:
@@ -37,7 +37,7 @@ def _entry(number: int, check: dict, link) -> str:
     return (
         f'<li id="check-{number}"><p>{word(check["result"], "label")}</p>'
         f'<p class="criterion">{esc(check["criterion"])}</p>'
-        f"<p>{marked(check['did'], link)}{observed}</p>"
+        f"{paragraphs(check['did'], link, trail=observed)}"
         f'<p class="small">{pointer}</p></li>')
 
 

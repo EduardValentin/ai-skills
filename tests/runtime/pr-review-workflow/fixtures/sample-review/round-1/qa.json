@@ -19,7 +19,7 @@
     {
       "criterion": "A variable named in a backticked note prints no warning when it is set",
       "result": "failed",
-      "did": "Ran the capture with the variable set to the value a backticked note names.",
+      "did": "Ran the capture with the variable set to the value a backticked note names:\n```sh\nPARITY_FIXTURE=archived node capture-snapshots.mjs --rows 3\n```",
       "screenshot": "qa/3.png",
       "caption": "The warning still appears, with a trailing backtick in the entry."
     }

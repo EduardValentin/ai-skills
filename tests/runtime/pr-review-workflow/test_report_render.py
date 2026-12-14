@@ -158,7 +158,7 @@ class Page:
         shape = []
 
         def visit(node):
-            if {"related", "objection"} & set(node.classes()):
+            if {"related", "objection"} & set(node.classes()) or node.tag == "pre":
                 return
             if not (node.tag in PROSE_INLINE and not node.classes()):
                 shape.append((node.tag, tuple(node.classes())))
@@ -384,7 +384,7 @@ def test_a_check_says_what_was_observed_and_its_card_only_names_the_check(tmp_pa
     check = json.loads((work / "round-1" / "qa.json").read_text())["checks"][2]
     page = render(work)
     entry = page.check(3).text()
-    assert entry.index(check["did"]) < entry.index(check["caption"])
+    assert entry.index(check["did"].split("\n")[0]) < entry.index(check["caption"])
     assert [c.text() for c in page.captions()] == ["Check 1", "Check 2", "Check 3"]
     assert page.check(3).attrs["id"] == "check-3"
     assert [a.text() for a in page.check(3).walk() if a.tag == "a"] == ["Screenshot"]
@@ -440,3 +440,17 @@ def test_a_skip_link_leads_the_page_to_its_main_content(tmp_path):
     assert first.tag == "a" and first.attrs["href"] == "#main"
     assert page.by_id("main").tag == "main"
     assert page.all("header")[0].elements()[0].tag == "h1"
+
+
+def test_a_code_block_in_prose_is_a_focusable_pre_set_off_from_its_paragraphs(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "answers.json", lambda a: a["questions"][0]["body"].__setitem__(
+        0, "Before.\n```\n<script>alert(1)</script> **x** F1\n```\nAfter."))
+    page = render(work)
+    question = page.all("article")[[a.attrs.get("class") for a in page.all("article")].index("question")]
+    blocks = [n for n in question.walk() if n.tag == "pre"]
+    assert len(blocks) == 1 and blocks[0].attrs["tabindex"] == "0"
+    assert blocks[0].parent.tag == "article" and blocks[0].links() == []
+    assert blocks[0].text() == "<script>alert(1)</script> **x** F1"
+    assert "alert(1)" not in page.script_text()
+    assert page.external_urls() == [SAMPLE_PR_URL]

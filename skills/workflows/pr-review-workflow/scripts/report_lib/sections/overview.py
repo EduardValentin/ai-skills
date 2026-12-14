@@ -1,7 +1,7 @@
 """The header with the verdict and counts, and the reading map."""
 
 from ..loading import SEVERITY_ORDER, Review
-from .common import code_ref, esc, marked, word
+from .common import code_ref, esc, marked, paragraphs, word
 
 
 def header(review: Review, link) -> str:
@@ -42,12 +42,12 @@ def reading_map(review: Review, link) -> str | None:
     if latest is None or latest.reading_map is None:
         return None
     files = "".join(
-        f"<li>{code_ref(entry['ref'], link)}<p>{marked(entry['summary'], link)}</p></li>"
+        f"<li>{code_ref(entry['ref'], link)}{paragraphs(entry['summary'], link)}</li>"
         for entry in latest.reading_map["files"])
     body = f'<ol class="reading">{files}</ol>'
     appendix = latest.reading_map.get("appendix") or []
     if appendix:
         items = "".join(
-            f"<li><h4>{esc(entry['title'])}</h4><p>{marked(entry['text'], link)}</p></li>" for entry in appendix)
+            f"<li><h4>{esc(entry['title'])}</h4>{paragraphs(entry['text'], link)}</li>" for entry in appendix)
         body += f'<h3 class="label">Appendix</h3><ol class="reading appendix">{items}</ol>'
     return body

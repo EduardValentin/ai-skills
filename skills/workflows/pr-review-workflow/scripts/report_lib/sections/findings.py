@@ -1,7 +1,7 @@
 """The agent's findings and the owner's findings, drawn with one finding markup."""
 
 from ..loading import Review, Shown
-from .common import code_ref, esc, marked, word
+from .common import code_ref, esc, marked, paragraphs, word
 
 PARTS = (("problem", "Problem"), ("introducedBy", "Introduced by"), ("evidence", "Evidence"), ("fix", "Fix"))
 
@@ -50,7 +50,7 @@ def _full(shown: Shown, link) -> str:
     location = code_ref(data["location"], link) if data.get("location") else "The whole pull request"
     parts = [f'<p class="label">{_label(shown)}</p>', f"<h3>{esc(data['title'])}</h3>", f'<p class="location">{location}</p>']
     if data.get("note"):
-        parts.append(f"<p>{marked(data['note'], link)}</p>")
+        parts.append(paragraphs(data["note"], link))
     rows = "".join(
         f"<dt>{name}</dt><dd>{marked(data[key], link)}</dd>" for key, name in PARTS if data.get(key))
     if rows:
@@ -61,7 +61,7 @@ def _full(shown: Shown, link) -> str:
 def _nit_line(shown: Shown, link) -> str:
     data = shown.finding
     location = f"{code_ref(data['location'], link)} — " if data.get("location") else ""
-    return f'<p><span class="label">{_label(shown)}</span> {location}{marked(data["note"], link)}</p>'
+    return paragraphs(data["note"], link, lead=f'<span class="label">{_label(shown)}</span> {location}')
 
 
 def _related(related: dict, review: Review, link) -> str:

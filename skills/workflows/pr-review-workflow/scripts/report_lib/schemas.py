@@ -32,6 +32,7 @@ LIMITS = {
 @dataclass(frozen=True)
 class Text:
     limit: int | None = None
+    blocks: bool = False
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,10 @@ def _text(name):
     return Text(LIMITS[name])
 
 
+def _text_with_blocks(name):
+    return Text(LIMITS[name], blocks=True)
+
+
 PROPOSAL_ACTIONS = ("withdraw", "correct", "add")
 
 RELATED = Shape({"to": Plain(), "how": _text("related.how")})
@@ -95,11 +100,11 @@ FINDING = Shape(
         "title": _text("title"),
         "location": Nullable(Reference()),
         "related": RELATED,
-        "problem": _text("problem"),
-        "introducedBy": _text("introducedBy"),
-        "evidence": _text("evidence"),
-        "fix": _text("fix"),
-        "note": _text("note"),
+        "problem": _text_with_blocks("problem"),
+        "introducedBy": _text_with_blocks("introducedBy"),
+        "evidence": _text_with_blocks("evidence"),
+        "fix": _text_with_blocks("fix"),
+        "note": _text_with_blocks("note"),
         "objection": _text("objection"),
     },
     optional=frozenset({"related", "problem", "introducedBy", "evidence", "fix", "note", "objection"}),
@@ -114,8 +119,8 @@ def _question(with_follow_ups):
         "from": Choice(("owner", "drafter")),
         "question": Plain(),
         "lead": _text("lead"),
-        "body": Seq(_text("body"), min=1, max=2),
-        "points": Seq(_text("points"), max=LIMITS["points.count"]),
+        "body": Seq(_text_with_blocks("body"), min=1, max=2),
+        "points": Seq(_text_with_blocks("points"), max=LIMITS["points.count"]),
     }
     optional = {"points"}
     if with_follow_ups:
@@ -140,8 +145,8 @@ SCHEMAS = {
     }),
     "reading-map": Shape(
         {
-            "files": Seq(Shape({"ref": Reference(), "summary": _text("reading-map.summary")})),
-            "appendix": Seq(Shape({"title": Plain(), "text": Text()})),
+            "files": Seq(Shape({"ref": Reference(), "summary": _text_with_blocks("reading-map.summary")})),
+            "appendix": Seq(Shape({"title": Plain(), "text": Text(blocks=True)})),
         },
         rule="reading-map",
     ),
@@ -173,8 +178,8 @@ SCHEMAS = {
                     "source": Choice(("agent", "owner")),
                     "action": Choice(PROPOSAL_ACTIONS),
                     "target": Plain(),
-                    "reason": _text("proposal.reason"),
-                    "evidence": _text("proposal.evidence"),
+                    "reason": _text_with_blocks("proposal.reason"),
+                    "evidence": _text_with_blocks("proposal.evidence"),
                     "finding": Nullable(FINDING),
                 },
                 rule="proposal",
@@ -189,7 +194,7 @@ SCHEMAS = {
             {
                 "criterion": Plain(),
                 "result": Choice(("passed", "failed", "not run")),
-                "did": _text("did"),
+                "did": _text_with_blocks("did"),
                 "screenshot": Nullable(Plain()),
                 "caption": _text("caption"),
             },
@@ -212,8 +217,12 @@ EXAMPLE_FINDING = {
     "introducedBy": "The caching change moved the expiry comparison into the login path only.",
     "evidence": "`refreshSession` returns `cache.token` at once; the only expiry check sits in "
                 "[[src/auth/login.ts:18]].",
-    "fix": "Compare `token.expiresAt` with the current time before returning the cached token, "
-           "and fetch a new one when it has passed.",
+    "fix": "Compare the expiry before returning the cached token, and fetch a new one when it has passed:\n"
+           "```ts\n"
+           "if (cache.token.expiresAt <= Date.now()) {\n"
+           "  cache.token = await fetchToken();\n"
+           "}\n"
+           "```",
 }
 
 EXAMPLES = {
@@ -261,7 +270,8 @@ EXAMPLES = {
             "from": "owner",
             "question": "Why does the cache never expire?",
             "lead": "It does expire, but only when the login path runs.",
-            "body": ["`refreshSession` never compares the expiry, so the cache keeps a token until a new login."],
+            "body": ["`refreshSession` never compares the expiry, so the cache keeps a token until a new login. "
+                     "The whole path is two lines:\n```ts\nif (cache.token) return cache.token;\nreturn login();\n```"],
             "points": ["Expiry is checked in [[src/auth/login.ts:18]] only."],
             "followUps": [{
                 "id": "Q2",
@@ -317,7 +327,8 @@ EXAMPLES = {
             {
                 "criterion": "An expired session is refreshed",
                 "result": "failed",
-                "did": "Waited past the expiry and reloaded.",
+                "did": "Shortened the token lifetime, waited past the expiry and reloaded:\n"
+                       "```sh\nTOKEN_TTL=5 npm run dev\n```",
                 "screenshot": None,
             },
         ],
