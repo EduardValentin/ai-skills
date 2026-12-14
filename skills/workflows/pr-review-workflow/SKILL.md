@@ -14,9 +14,7 @@ metadata:
 
 ## Scope
 
-Review one pull request written by a colleague, ending with review comments and a verdict posted from the owner's account after the owner approves them.
-
-Session start -> Gathering -> Review and QA -> Reading, questions and your findings -> Findings judgement -> Drafting -> Draft approval -> Posting -> Final report
+Review one pull request written by a colleague, ending with review comments and a verdict posted from the owner's account once approved.
 
 ## Orchestrator Rules
 
@@ -32,9 +30,9 @@ Keep the review's files in `.pr-review/<pr-number>/` in the checkout the session
 
 ## Session Start
 
-The session must run in a clone of the PR's repository; otherwise stop and say so. Read `references/report.md`. When the work folder already exists, read `references/rereview-and-resume.md` and follow it. Otherwise name the session after the PR, such as `Review PR 482 Add password reset`, and record the PR link under `## Request`.
+The session must run in a clone of the PR's repository; otherwise stop and say so. Read `references/report.md`. When the work folder already exists, read `references/rereview-and-resume.md` and follow it. Otherwise name the session `Review PR <number> <title>` and record the PR link under `## Request`.
 
-Ask the owner once whether QA runs, defaulting to yes. Check out the PR head in a git worktree created by the repository's and the user's worktree rules, copy an untracked `CLAUDE.md` or `AGENTS.md` from the main checkout, and record the head commit under `## Request`.
+Ask the owner once whether QA runs, defaulting to yes. Take the head and base from the code host's source and destination commits, never a local merge base, so a merged pull request is reviewable too. Check out the PR head in a git worktree created by the repository's and the user's worktree rules, copy an untracked `CLAUDE.md` or `AGENTS.md` from the main checkout, and record the head commit under `## Request`.
 
 List the diff with `git diff --numstat <base>...<head>` and mark the bulk files `references/report.md` names as skipped. When the rest exceeds 2,000 changed lines, warn the owner and ask whether to continue. Then run `init` with the owner's QA answer, then `round`.
 
@@ -48,25 +46,25 @@ QA runs only when the owner kept it on and the review report names a start comma
 
 In one message, dispatch `pr-reviewer` with the diff range and the skipped list, and `qa-verifier` with the start command and local URL from the review report, the PR description and its acceptance criteria in place of an approved plan, the diff range, `round-<n>/qa.json` as its results path and the validate command `references/report.md` gives, so they run in parallel. Save QA's report under `reports/`. On the reviewer's `BLOCKED`, relay what it needs.
 
-Show a `QA cannot proceed` result, which the report explains, to the owner, who supplies what is missing or says to continue without QA. When both have replied and QA's verdict is `BUGS FOUND`, send the failed checks to `pr-question-answerer` as a QA-failures batch and, on `PROPOSED`, run the findings judgement.
+Show a `QA cannot proceed` result to the owner, who supplies what is missing or says to continue without QA. When both have replied and QA's verdict is `BUGS FOUND`, send the failed checks to `pr-question-answerer` as a QA-failures batch.
 
 ## Reading, Questions And Your Findings
 
-Invite the owner to read the PR from the reading map, ask questions in batches and state findings of their own. Send each question batch, numbered, to `pr-question-answerer` under the pause rule. For the owner's own findings, follow `references/owner-findings.md`. The loop ends when the owner has nothing more to ask or add, or skips it.
+Invite the owner to read the PR from the reading map, ask questions in batches and state findings of their own. Send each question batch, numbered, to `pr-question-answerer` under the pause rule, naming the earlier question's id for any the owner calls a follow-up. For the owner's own findings, follow `references/owner-findings.md`. The loop ends when the owner has nothing more to ask or add, or skips it.
 
 Whenever the owner drops an agent finding or changes a severity or the verdict, record it with `decide` as given; it is judged only when the owner asks. Drop the owner's own findings through `findings-judge`, as `references/owner-findings.md` says.
 
 ## Findings Judgement
 
-When `rectifications.json` is empty or absent, skip this stage. Otherwise copy `findings.json` to `findings-<k>.json` and dispatch `findings-judge`. On `JUDGED`, rename `rectifications.json` to `rectifications-<k>.json`. On `OWNER FINDING REJECTED`, follow `references/owner-findings.md` first. When the owner overrules a judgement, continue `findings-judge` under the pause rule with their instruction.
+Whenever a reply leaves proposals in `rectifications.json`, whatever the batch or result word, run this stage before going on, so the owner reads current findings: copy `findings.json` to `findings-<k>.json` and dispatch `findings-judge`. Relay the judge's line for each proposal with the report link. On `JUDGED`, rename `rectifications.json` to `rectifications-<k>.json`. On `OWNER FINDING REJECTED`, follow `references/owner-findings.md` first. When the owner overrules a judgement, continue `findings-judge` under the pause rule with their instruction.
 
 ## Drafting
 
-Dispatch `review-comment-drafter` with the work folder and the round folder. On `DRAFTED`, go to draft approval. On `QUESTIONS`, send the findings it names to `pr-question-answerer` as a question batch from the drafter, run the findings judgement when that adds proposals, then continue the drafter pointing at `answers.json`.
+Dispatch `review-comment-drafter` with the work folder and the round folder. On `DRAFTED`, go to draft approval. On `QUESTIONS`, send the findings it names to `pr-question-answerer` as a question batch from the drafter, then continue the drafter pointing at `answers.json`.
 
 ## Draft Approval
 
-Link `drafts.md`. The owner may edit it, ask for changes, which go to the drafter under the pause rule, drop drafts or change the verdict. Record the approval under `## Approvals` with the owner's words and the date. Nothing is posted before it.
+Link `drafts.md`. The owner may edit it, ask for changes, which go to the drafter under the pause rule, drop drafts or change the verdict. Record the approval under `## Approvals` with the owner's words and the date.
 
 ## Posting
 
