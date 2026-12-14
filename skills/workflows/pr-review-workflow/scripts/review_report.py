@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Validate the PR review report's JSON files and print an example of each kind."""
+"""Validate, record and render the PR review report's JSON files."""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from report_lib import review_file, schemas, validation  # noqa: E402
+from report_lib import loading, render, review_file, schemas, validation  # noqa: E402
 
 
 def fail(message):
@@ -66,6 +67,26 @@ def command_decide(args):
     return recording(lambda: review_file.record_decision(Path(args.work), args.kind, args.finding, args.value))
 
 
+def command_render(args):
+    work = Path(args.work)
+    try:
+        problems = [
+            f"{path.relative_to(work).as_posix()}: {problem}"
+            for path, kind in loading.json_files(work)
+            for problem in validation.validate(kind, loading.read_json(path))
+        ]
+        if problems:
+            print("\n".join(problems))
+            return 1
+        page = render.render_report(work)
+    except loading.LoadError as error:
+        return fail(str(error))
+    target = work / "report.html"
+    target.write_text(page, encoding="utf-8")
+    print(target)
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -100,6 +121,9 @@ def build_parser():
         if takes_value:
             sub.add_argument("value")
         sub.set_defaults(run=command_decide)
+    draw = commands.add_parser("render", help="validate a work folder and write its report.html")
+    draw.add_argument("work")
+    draw.set_defaults(run=command_render)
     return parser
 
 

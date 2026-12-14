@@ -1,0 +1,42 @@
+"""The owner's questions with their answers, the latest round first and earlier rounds folded."""
+
+from ..loading import Review
+from .common import esc, marked
+
+
+def questions(review: Review, link) -> str | None:
+    latest = review.latest
+    current = _owner_questions(latest.answers) if latest is not None else []
+    earlier = [
+        (r.n, asked) for r in reversed(review.rounds)
+        if r is not latest and (asked := _owner_questions(r.answers))
+    ]
+    if not current and not earlier:
+        return None
+    body = [_question(q, 3, link) for q in current]
+    for n, asked in earlier:
+        articles = "".join(_question(q, 3, link) for q in asked)
+        noun = "question" if len(asked) == 1 else "questions"
+        body.append(f'<details class="earlier-round"><summary>Round {n} ({len(asked)} {noun})</summary>{articles}</details>')
+    return "".join(body)
+
+
+def _owner_questions(answers: dict | None) -> list[dict]:
+    if answers is None:
+        return []
+    return [q for q in answers["questions"] if q["from"] == "owner"]
+
+
+def _question(question: dict, level: int, link) -> str:
+    parts = [
+        f"<h{level}>{esc(question['question'])}</h{level}>",
+        f'<p class="answer">{marked(question["lead"], link)}</p>',
+        *(f"<p>{marked(paragraph, link)}</p>" for paragraph in question["body"]),
+    ]
+    if question.get("points"):
+        parts.append("<ul>" + "".join(f"<li>{marked(p, link)}</li>" for p in question["points"]) + "</ul>")
+    follow_ups = [q for q in question.get("followUps") or [] if q["from"] == "owner"]
+    if follow_ups:
+        items = "".join(f"<li>{_question(q, level + 1, link)}</li>" for q in follow_ups)
+        parts.append(f'<ol class="follow-ups">{items}</ol>')
+    return f'<article class="question">{"".join(parts)}</article>'

@@ -1,0 +1,330 @@
+"""The render command turns a work folder into one self-contained HTML page."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import quote
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SKILL = REPO_ROOT / "skills" / "workflows" / "pr-review-workflow"
+SCRIPTS = SKILL / "scripts"
+SAMPLE = Path(__file__).parent / "fixtures" / "sample-review"
+SAMPLE_PR_URL = "https://example.com/acme/tools/pull/9614"
+SEVERITY_DECISION_ID = "F3"
+SEVERITY_DECISION_VALUE = "should fix"
+sys.path.insert(0, str(SCRIPTS))
+
+from report_lib import render as report_render  # noqa: E402
+
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+PROSE_INLINE = {"a", "code", "strong"}
+
+
+class Node:
+    def __init__(self, tag, attrs, parent):
+        self.tag, self.attrs, self.parent, self.children = tag, dict(attrs), parent, []
+
+    def classes(self):
+        return (self.attrs.get("class") or "").split()
+
+    def elements(self):
+        return [child for child in self.children if isinstance(child, Node)]
+
+    def walk(self):
+        yield self
+        for child in self.elements():
+            yield from child.walk()
+
+    def ancestors(self):
+        node = self.parent
+        while node is not None:
+            yield node
+            node = node.parent
+
+    def text(self, skip=None):
+        if self.tag in ("style", "script") or (skip is not None and self is skip):
+            return ""
+        return "".join(c if isinstance(c, str) else c.text(skip) for c in self.children)
+
+    def links(self):
+        return [n.attrs["href"] for n in self.walk() if n.tag == "a" and "href" in n.attrs]
+
+
+class TreeBuilder(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.root = self.current = Node("#root", {}, None)
+
+    def handle_starttag(self, tag, attrs):
+        node = Node(tag, attrs, self.current)
+        self.current.children.append(node)
+        if tag not in VOID:
+            self.current = node
+
+    def handle_startendtag(self, tag, attrs):
+        self.current.children.append(Node(tag, attrs, self.current))
+
+    def handle_endtag(self, tag):
+        node = self.current
+        while node is not None and node.tag != tag:
+            node = node.parent
+        if node is not None and node.parent is not None:
+            self.current = node.parent
+
+    def handle_data(self, data):
+        self.current.children.append(data)
+
+
+class Page:
+    def __init__(self, markup):
+        builder = TreeBuilder()
+        builder.feed(markup)
+        self.root = builder.root
+
+    def all(self, tag):
+        return [n for n in self.root.walk() if n.tag == tag]
+
+    def by_id(self, identifier):
+        return next(n for n in self.root.walk() if n.attrs.get("id") == identifier)
+
+    def body(self):
+        return self.all("body")[0]
+
+    def sections(self):
+        return [n.attrs for n in self.all("section") if n.attrs.get("id")]
+
+    def contents_links(self):
+        return self.all("nav")[0].links()
+
+    def text_of(self, identifier):
+        return self.by_id(identifier).text()
+
+    def text_outside(self, identifier):
+        return self.body().text(skip=self.by_id(identifier))
+
+    def text_of_header(self):
+        return self.all("header")[0].text()
+
+    def script_text(self):
+        return "".join(c for n in self.all("script") for c in n.children if isinstance(c, str))
+
+    def code_links(self):
+        return [href for href in self.root.links() if href.startswith("vscode:")]
+
+    def external_urls(self):
+        values = [v for n in self.root.walk() for k, v in n.attrs.items() if k in ("href", "src") and v]
+        return [v for v in values if v.startswith(("http://", "https://"))]
+
+    def stylesheet_links(self):
+        return [n for n in self.all("link") if "stylesheet" in (n.attrs.get("rel") or "")]
+
+    def script_srcs(self):
+        return [n.attrs["src"] for n in self.all("script") if n.attrs.get("src")]
+
+    def images(self):
+        return self.all("img")
+
+    def captions(self):
+        return self.all("figcaption")
+
+    def findings(self):
+        return [n for n in self.root.walk() if n.tag == "article" and "finding" in n.classes()]
+
+    def finding(self, finding_id):
+        return next(n for n in self.findings() if n.attrs.get("id") == finding_id)
+
+    def finding_ids(self, section_id, group=None, inside=None):
+        ids = []
+        for node in self.by_id(section_id).walk():
+            if node.tag != "article" or "finding" not in node.classes():
+                continue
+            groups = [a for a in node.ancestors() if "group" in a.classes()]
+            if group is None and groups or group is not None and not any(group in a.classes() for a in groups):
+                continue
+            if inside is not None and not any(a.tag == inside for a in node.ancestors()):
+                continue
+            ids.append(node.attrs["id"].rsplit("-", 1)[-1])
+        return ids
+
+    def severity_of(self, finding_id):
+        return next(n for n in self.finding(finding_id).walk() if "severity" in n.classes()).text()
+
+    def shape_of_finding(self, finding_id):
+        shape = []
+
+        def visit(node):
+            if {"related", "objection"} & set(node.classes()):
+                return
+            if not (node.tag in PROSE_INLINE and not node.classes()):
+                shape.append((node.tag, tuple(node.classes())))
+            for child in node.elements():
+                visit(child)
+
+        for child in self.finding(finding_id).elements():
+            visit(child)
+        return shape
+
+    def first_line_of(self, finding_id):
+        return self.finding(finding_id).elements()[0]
+
+    def has_objection(self, finding_id):
+        return any("objection" in n.classes() for n in self.finding(finding_id).walk())
+
+
+def run(*args, env=None):
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "review_report.py"), *map(str, args)],
+        capture_output=True, text=True, env=env,
+    )
+
+
+def edit(path, change):
+    document = json.loads(path.read_text())
+    change(document)
+    path.write_text(json.dumps(document, indent=2))
+
+
+def copy_sample(tmp_path, worktree=None, checkout=None):
+    work = tmp_path / "work"
+    shutil.copytree(SAMPLE, work)
+    edit(work / "review.json", lambda r: r.update(
+        worktree=str(worktree or tmp_path / "absent-tree"), checkout=str(checkout or tmp_path / "absent-main")))
+    return work
+
+
+def render(work, validate=True):
+    if not validate:
+        return Page(report_render.render_report(work))
+    result = run("render", work)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == str(work / "report.html")
+    return Page((work / "report.html").read_text())
+
+
+def with_second_round(work, standing, resolved):
+    edit(work / "review.json", lambda r: r["rounds"].append(
+        {"n": 2, "head": "a" * 40, "base": "b" * 40, "skipped": []}))
+    (work / "round-2").mkdir()
+    earlier = [{"id": i, "round": 1, "state": "standing"} for i in standing]
+    earlier += [{"id": i, "round": 1, "state": "resolved"} for i in resolved]
+    findings = {
+        "findings": [{
+            "id": "F6", "source": "agent", "severity": "nit", "placement": "inline",
+            "title": "A new name is unclear", "location": "src/a.ts:3", "note": "Rename it.",
+        }],
+        "earlier": earlier,
+        "verdict": {"value": "comment", "reason": "Only small points remain."},
+        "judgement": [],
+    }
+    (work / "round-2" / "findings.json").write_text(json.dumps(findings))
+    return work
+
+
+def test_the_sample_renders_every_section_in_order(tmp_path):
+    page = render(copy_sample(tmp_path))
+    assert [s["id"] for s in page.sections()] == [
+        "reading-map", "findings", "your-findings", "qa", "questions", "details"]
+    assert page.contents_links() == ["#" + s["id"] for s in page.sections()]
+
+
+def test_mechanical_facts_appear_only_in_details(tmp_path):
+    work = copy_sample(tmp_path)
+    review = json.loads((work / "review.json").read_text())
+    page = render(work)
+    for fact in [review["rounds"][0]["head"], review["rounds"][0]["base"], str(review["pr"]["number"])]:
+        assert fact in page.text_of("details") and fact not in page.text_outside("details")
+
+
+def test_links_open_the_worktree_and_fall_back_to_the_checkout(tmp_path):
+    work = copy_sample(tmp_path, worktree=tmp_path / "tree", checkout=tmp_path / "main")
+    (tmp_path / "tree").mkdir()
+    links = render(work).code_links()
+    assert links and all(href.startswith("vscode://file" + quote(str(tmp_path / "tree"))) for href in links)
+    (tmp_path / "tree").rmdir()
+    assert all(quote(str(tmp_path / "main")) in href for href in render(work).code_links())
+
+
+def test_a_partial_work_folder_renders_what_exists(tmp_path):
+    work = copy_sample(tmp_path)
+    for name in ["findings.json", "answers.json", "qa.json"]:
+        (work / "round-1" / name).unlink()
+    page = render(work)
+    assert [s["id"] for s in page.sections()] == ["reading-map", "qa", "details"]
+    assert page.text_of("qa").strip().endswith("QA did not run.")
+
+
+def test_text_from_the_data_is_never_markup(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "review.json", lambda r: r["pr"].update(title='<script>alert(1)</script> "quoted" & more'))
+    page = render(work)
+    assert "alert(1)" not in page.script_text()
+    assert '<script>alert(1)</script> "quoted" & more' in page.text_of_header()
+
+
+def test_decisions_change_what_is_shown(tmp_path):
+    page = render(copy_sample(tmp_path))
+    assert "F5" not in page.finding_ids("findings") and "F5" in page.text_of("details")
+    assert page.severity_of(SEVERITY_DECISION_ID) == SEVERITY_DECISION_VALUE
+
+
+def test_owner_and_agent_findings_share_one_markup(tmp_path):
+    work = copy_sample(tmp_path)
+    how = json.loads((work / "round-1" / "findings.json").read_text())["findings"][5]["related"]["how"]
+    page = render(work)
+    assert page.shape_of_finding("F1") == page.shape_of_finding("O1")
+    assert page.shape_of_finding("F4") == page.shape_of_finding("O2")
+    first = page.first_line_of("O1")
+    assert how in first.text() and "#F2" in first.links()
+    assert page.has_objection("O2")
+
+
+def test_a_missing_screenshot_keeps_its_caption_and_drops_the_image(tmp_path):
+    work = copy_sample(tmp_path)
+    (work / "round-1" / "qa" / "2.png").unlink()
+    page = render(work, validate=False)
+    assert len(page.images()) == 2 and len(page.captions()) == 3
+
+
+def test_a_check_without_a_screenshot_gets_no_card(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "qa.json", lambda q: q["checks"][0].update(screenshot=None))
+    page = render(work)
+    assert len(page.images()) == 2 and len(page.captions()) == 2
+    assert "No screenshot" in page.text_of("qa")
+
+
+def test_earlier_rounds_fold_and_old_rounds_are_noted(tmp_path):
+    work = with_second_round(copy_sample(tmp_path), standing=["F1"], resolved=["F2"])
+    (work / "round-0").mkdir()
+    (work / "round-0" / "findings.md").write_text("old")
+    page = render(work)
+    assert page.finding_ids("findings", group="standing") == ["F1"]
+    assert page.finding_ids("findings", group="resolved", inside="details") == ["F2"]
+    assert "written before this report existed" in page.text_of("details")
+
+
+def test_the_page_loads_nothing_from_outside(tmp_path):
+    page = render(copy_sample(tmp_path))
+    assert page.external_urls() == [SAMPLE_PR_URL]
+    assert page.stylesheet_links() == [] and page.script_srcs() == []
+
+
+def test_render_refuses_invalid_data(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "findings.json", lambda f: f["findings"][0].pop("fix"))
+    result = run("render", work)
+    assert result.returncode == 1 and "findings.json: findings[0].fix" in result.stdout
+    assert not (work / "report.html").exists()
+
+
+def test_render_writes_no_bytecode_into_the_skill(tmp_path):
+    for cache in SKILL.rglob("__pycache__"):
+        shutil.rmtree(cache)
+    env = {key: value for key, value in os.environ.items() if key in {"PATH", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "TZ"}}
+    result = run("render", copy_sample(tmp_path), env=env)
+    assert result.returncode == 0, result.stderr
+    assert list(SKILL.rglob("__pycache__")) == []
