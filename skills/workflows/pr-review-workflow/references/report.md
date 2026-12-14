@@ -6,12 +6,12 @@ Read this once at session start. The owner reads the whole review in one page, `
 
 Run the script as `python3 <skill folder>/scripts/review_report.py <command>`, and give its absolute path to the agents `SKILL.md` names.
 
-- `init <work folder> --number <n> --title <title> --url <PR link> --worktree <PR worktree> --checkout <main checkout> --qa on|off` creates `review.json` at session start. With `--qa on`, the report says QA is running until `qa.json` exists.
+- `init <work folder> --number <n> --title <title> --url <PR link> --worktree <PR worktree> --checkout <main checkout> --qa on|off` creates `review.json` at session start. With QA on, the report says QA is running until `qa.json` exists; `qa <work folder> on|off` changes it later.
 - `round <work folder> --head <head> --base <base> --skipped <paths>` records a round and creates its `round-<n>/` folder. The skipped paths are the diff's bulk files: lockfiles, `*.min.*` and `*.snap` files, paths under `__snapshots__/`, `vendor/`, `dist/` or `build/`, and files marked `linguist-generated` in `.gitattributes`.
 - `decide <work folder> drop <id>`, `decide <work folder> severity <id> "<severity>"` and `decide <work folder> verdict "<verdict>"` record the owner's decisions against the latest round, exactly as the owner gave them. `drop` takes only the agent's findings.
 - `render <work folder>` checks every JSON file in the work folder and writes `report.html`.
 
-`validate` and `example` are for the agents. The validate command to give `qa-verifier` is `python3 <script> validate qa <round folder>/qa.json --files`.
+The validate command to give `qa-verifier` is `python3 <script> validate qa <round folder>/qa.json --files`.
 
 ## After Every Stage
 

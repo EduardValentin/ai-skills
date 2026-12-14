@@ -307,6 +307,16 @@ def test_qa_is_still_running_until_its_results_arrive_when_qa_is_on(tmp_path):
     assert render(work).text_of("qa").strip().endswith("QA did not run.")
 
 
+def test_the_qa_command_switches_the_qa_line_after_init(tmp_path):
+    work = copy_sample(tmp_path)
+    (work / "round-1" / "qa.json").unlink()
+    assert run("qa", work, "off").returncode == 0
+    assert render(work).text_of("qa").strip().endswith("QA did not run.")
+    assert run("qa", work, "on").returncode == 0
+    assert render(work).text_of("qa").strip().endswith("QA is still running.")
+    assert run("qa", work, "maybe").returncode == 2
+
+
 def test_an_invalid_or_half_written_file_is_skipped_and_the_rest_renders(tmp_path):
     work = copy_sample(tmp_path)
     edit(work / "round-1" / "findings.json", lambda f: f["findings"][0].pop("fix"))

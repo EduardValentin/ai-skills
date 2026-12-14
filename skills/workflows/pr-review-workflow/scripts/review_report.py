@@ -63,6 +63,10 @@ def command_round(args):
     return recording(lambda: review_file.add_round(Path(args.work), args.head, args.base, args.skipped))
 
 
+def command_qa(args):
+    return recording(lambda: review_file.set_qa(Path(args.work), args.state == "on"))
+
+
 def command_decide(args):
     return recording(lambda: review_file.record_decision(Path(args.work), args.kind, args.finding, args.value))
 
@@ -106,6 +110,10 @@ def build_parser():
     new_round.add_argument("--base", required=True)
     new_round.add_argument("--skipped", nargs="*", default=[])
     new_round.set_defaults(run=command_round)
+    switch = commands.add_parser("qa", help="record whether QA runs, after init")
+    switch.add_argument("work")
+    switch.add_argument("state", choices=("on", "off"))
+    switch.set_defaults(run=command_qa)
     decide = commands.add_parser("decide", help="record an owner decision against the latest round")
     decide.add_argument("work")
     kinds = decide.add_subparsers(dest="kind", required=True)

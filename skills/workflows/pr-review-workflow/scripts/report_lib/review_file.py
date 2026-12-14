@@ -39,6 +39,12 @@ def add_round(work, head, base, skipped):
     (work / f"round-{number}").mkdir(exist_ok=True)
 
 
+def set_qa(work, qa_on):
+    review = _read(work)
+    review["qa"] = qa_on
+    _write(work, review)
+
+
 def record_decision(work, kind, finding, value):
     review = _read(work)
     if not review["rounds"]:
