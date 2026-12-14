@@ -279,7 +279,7 @@ effort = "medium"
 id = "pr-reviewer"
 tier = "top"
 source = "pr-reviewer.md"
-description = "Reviewer of a colleague's pull request that writes detailed findings with placement and severity, a proposed verdict, and a reading map with an appendix for the owner's own reading."
+description = "Reviewer of a colleague's pull request that writes structured findings with placement and severity, a proposed verdict, and a structured reading map with an appendix for the owner's own reading."
 groups = ["pr-review-workflow"]
 
 [agent.codex]
@@ -295,7 +295,7 @@ color = "red"
 id = "pr-question-answerer"
 tier = "high"
 source = "pr-question-answerer.md"
-description = "Answerer of the owner's questions about a reviewed pull request and its findings, writing plain one-train-of-thought answers and proposing rectifications to the findings without applying them."
+description = "Answerer of the owner's questions about a reviewed pull request and its findings, writing plain one-train-of-thought answers and writing up the owner's own findings and QA failures as proposed rectifications to the findings without applying them."
 groups = ["pr-review-workflow"]
 
 [agent.codex]
@@ -311,7 +311,7 @@ color = "blue"
 id = "findings-judge"
 tier = "top"
 source = "findings-judge.md"
-description = "Judge of proposed rectifications to a pull request review's findings, accepting or rejecting each against the evidence and editing only the affected findings and the verdict."
+description = "Judge of proposed rectifications to a pull request review's findings, including the owner's own findings, accepting or rejecting each against the evidence and editing only the affected findings and the verdict."
 groups = ["pr-review-workflow"]
 
 [agent.codex]
@@ -339,3 +339,19 @@ sandbox_mode = "workspace-write"
 effort = "medium"
 tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
 color = "green"
+
+[[agent]]
+id = "clarity-reviewer"
+tier = "high"
+source = "clarity-reviewer.md"
+description = "Read-only reviewer of a rendered page, such as a pull request review report, that finds clutter and slow prose and traces each to the template or prompt that produced it."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "read-only"
+
+[agent.claude]
+effort = "medium"
+tools = ["Read", "Glob", "Grep", "Bash"]
+color = "magenta"

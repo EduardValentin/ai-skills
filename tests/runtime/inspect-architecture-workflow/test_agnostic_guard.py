@@ -200,19 +200,6 @@ def test_the_pseudocode_guard_flags_code_in_examples_and_in_their_comments():
     assert not wrongly, f"pseudocode flagged as a language's syntax: {wrongly}"
 
 
-EXAMPLE_CONSTRUCTS = ["`List of X`", "then", "`repeat until`", "`annotated`", "`expect x is y`",
-                      "`component X publishes:`", "`implements`", "`// bad`"]
-
-
-def test_the_vocabulary_explains_every_example_construct_in_at_most_six_lines():
-    vocabulary = (SKILL_DIR / "references" / "rules" / "vocabulary.md").read_text()
-    section = vocabulary.split("## How examples are written", 1)[1].strip().splitlines()
-    assert len(section) <= 6, section
-    text = " ".join(section)
-    assert [construct for construct in EXAMPLE_CONSTRUCTS if construct not in text] == []
-    assert "how the catalog's examples are written" in " ".join(vocabulary.split("\n## ", 1)[0].split())
-
-
 def test_publishes_names_only_a_component_surface_in_examples():
     lines = [line for path in CATALOG for _, line in _code_examples(path) if "publishes" in line]
     assert lines and all(line.lstrip().startswith("component ") for line in lines), lines

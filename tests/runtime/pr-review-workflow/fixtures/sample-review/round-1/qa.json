@@ -1,0 +1,46 @@
+{
+  "verdict": "BUGS FOUND",
+  "summary": "Bare and quoted notes work, but a correctly set variable named in a backticked note still prints the unset warning.",
+  "checks": [
+    {
+      "criterion": "A correctly set variable named in a bare or quoted note prints no warning",
+      "result": "passed",
+      "did": "Ran the capture twice, with the variable set to the value a bare and then a quoted note names.",
+      "screenshot": "qa/1.png",
+      "caption": "The terminal output ends with no warning line."
+    },
+    {
+      "criterion": "A missing selector skips only that row and side",
+      "result": "passed",
+      "did": "Ran a recipe whose selector matches nothing at the first viewport.",
+      "screenshot": "qa/2.png",
+      "caption": "One error line reports the skipped viewports."
+    },
+    {
+      "criterion": "A variable named in a backticked note prints no warning when it is set",
+      "result": "failed",
+      "did": "Ran the capture with the variable set to the value a backticked note names:\n```sh\nPARITY_FIXTURE=archived node capture-snapshots.mjs --rows 3\n```",
+      "screenshot": "qa/3.png",
+      "caption": "The warning still appears, with a trailing backtick in the entry."
+    },
+    {
+      "criterion": "A step that outlasts its timeout ends only that row",
+      "result": "passed",
+      "did": "Ran the capture against a page whose second row waits longer than the step timeout, and captured the whole page.",
+      "screenshot": "qa/4.png",
+      "caption": "The second row is marked timed out and the rows below it are captured."
+    },
+    {
+      "criterion": "The diff summary counts shared contrast findings apart from the row findings",
+      "result": "passed",
+      "did": "Diffed two snapshots that share one heading too low in contrast.",
+      "screenshot": "qa/5.png",
+      "caption": "The summary line lists one shared finding and no row findings."
+    }
+  ],
+  "environment": {
+    "browser": "Chromium",
+    "node": "22.11.0",
+    "fixture": "archived exercises"
+  }
+}

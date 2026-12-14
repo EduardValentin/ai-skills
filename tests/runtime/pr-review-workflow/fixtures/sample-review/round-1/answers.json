@@ -1,0 +1,37 @@
+{
+  "questions": [
+    {
+      "id": "Q1",
+      "batch": 1,
+      "from": "owner",
+      "question": "How does the capture decide a step is dead, and what happens to the row's remaining viewports?",
+      "lead": "A step is dead when it times out and `count()` finds nothing for its selector; only that row's side is then skipped.",
+      "body": [
+        "A `click`, `hover`, `fill` or `waitFor` step runs with `--step-timeout`, 5 seconds by default. Both conditions are checked right after the timeout, and only for a step that has a selector. The decision sits in [[skills/ui-ux/visual-parity-verification/scripts/capture-snapshots.mjs:640-657]]. A hidden element has a count above zero, so it still fails normally at each viewport.",
+        "Later `runCapture` calls for the same row and side return at once, the run still exits 1, and the skipped viewports get no snapshot, so no `MATCH` can be written for them. The other side keeps capturing. Data slower than the timeout looks the same as a missing selector, which is what O2 is about."
+      ]
+    },
+    {
+      "id": "Q2",
+      "batch": 1,
+      "from": "owner",
+      "question": "Is F2 really a problem, given that Global Verdict step 3 requires every accessibility check to pass?",
+      "lead": "Yes, F2 stands: step 3 asks only for the checks the skill counts, and the PR takes shared contrast out of the count.",
+      "body": [
+        "Before the PR, all unmeasurable contrast counted as a blocked check under step 2. The new rule limits that to one-sided or differing cases and leaves the shared case to the project's Lighthouse gate, so a verifier reading step 3 will not treat it as required. The counts and the ledger agree with that reading, yet nothing in the skill defines or checks for that gate. The report template repeats the hand-off, which is why O1 exists."
+      ],
+      "followUps": [
+        {
+          "id": "Q3",
+          "batch": 2,
+          "from": "owner",
+          "question": "Could the script fold alone be changed instead?",
+          "lead": "No, the fold is not the cause, and the count stays visible either way.",
+          "body": [
+            "The fold in `findings.py` only keeps the shared pairs from blocking every row, and `contrastShared` still reports them. The gap is the documented assumption of a gate, so the fix belongs in SKILL.md and the report template."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "findings": [
+    {
+      "id": "F1",
+      "source": "agent",
+      "severity": "should fix",
+      "placement": "inline",
+      "title": "A correctly set fixture variable still triggers the unset warning",
+      "location": "skills/ui-ux/visual-parity-verification/scripts/parity_map.py:47-57|env_entries",
+      "problem": "The env parser keeps a trailing backtick or cuts at a comma, so the capture warns even when the shell holds the value the note names. A note that wraps the assignment in a Markdown code span becomes an entry ending in a backtick, and an unquoted `A,B` list becomes `=A`. A warning that fires on correct runs teaches people to ignore the check meant to catch a wrong fixture.",
+      "introducedBy": "The PR adds `env_entries` and `ENV_ASSIGNMENT_PATTERN` to copy assignments from map notes into the manifest, and `warnUnsetEnv`, which compares each entry with `process.env` for an exact match.",
+      "evidence": "The value group in [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:47]] is `[^\\s,;]*`, and [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:54]] strips only a trailing dot. QA check 3 saw the warning on a correctly set run, with a trailing backtick in the entry. The tests in [[tests/runtime/visual-parity-verification/test_harness_fixes.py:211-226]] cover only quoted and bare values.",
+      "fix": "Make one notation the documented contract in `map.md`, a backticked `NAME=value` span that may hold commas, and parse exactly that, stripping the span delimiters first:\n```py\nENV_ASSIGNMENT_PATTERN = re.compile(r\"`([A-Z_][A-Z0-9_]*)=([^`]*)`\")\n```\nAdd tests for the backticked and comma-list forms."
+    },
+    {
+      "id": "F2",
+      "source": "agent",
+      "severity": "should fix",
+      "placement": "inline",
+      "title": "Unmeasured shared contrast can end a run CLEAN without a contrast gate",
+      "location": "skills/ui-ux/visual-parity-verification/SKILL.md:145-148",
+      "problem": "Text whose contrast cannot be measured on either side now counts as a reported, non-blocking finding, and the skill hands it to the project's Lighthouse gate without checking that one exists. A hero heading over a gradient, identical on both sides but too low in contrast, used to end the run as blocked. In a project without Lighthouse it now ends CLEAN, yet the text was never measured.",
+      "introducedBy": "The PR adds `shared_unmeasurable_pairs` and the aggregate shared finding, and excludes it from the counts in `diff_snapshots.py` and `write_ledger.py`.",
+      "evidence": "The pairs are folded in [[skills/ui-ux/visual-parity-verification/scripts/parity_diff/findings.py:86-96]] and dropped from the counts in [[skills/ui-ux/visual-parity-verification/scripts/write_ledger.py:113-114]]. Global Verdict step 3 at [[skills/ui-ux/visual-parity-verification/SKILL.md:158-160]] still asks for complete accessibility checks.",
+      "fix": "Keep the aggregation, since it rightly stops the noise from blocking every row. Make the non-blocking treatment depend on a contrast gate the project names, for example in the parity map header. Without it, keep the shared finding blocked under step 2, and state the exception in step 3."
+    },
+    {
+      "id": "F3",
+      "source": "agent",
+      "severity": "nit",
+      "placement": "inline",
+      "title": "An explicit step timeout is not capped at the run timeout",
+      "location": "skills/ui-ux/visual-parity-verification/scripts/capture-snapshots.mjs:230",
+      "note": "The usage text and capture.md promise that the run timeout bounds every step timeout, but only the default is limited. Apply `Math.min` after parsing, or document the exception."
+    },
+    {
+      "id": "F4",
+      "source": "agent",
+      "severity": "nit",
+      "placement": "inline",
+      "title": "The docs name two colour fields where the code compares four",
+      "location": "skills/ui-ux/visual-parity-verification/references/diff-output.md:139-140",
+      "note": "The docs list `color` and `effectiveBackground`, but [[skills/ui-ux/visual-parity-verification/scripts/parity_diff/findings.py:88-90]] also compares `backgroundColor` and `backgroundImage`. List all four."
+    },
+    {
+      "id": "F5",
+      "source": "agent",
+      "severity": "nit",
+      "placement": "inline",
+      "title": "The warning summary matches on wording from another module",
+      "location": "skills/ui-ux/visual-parity-verification/scripts/parity_map.py:488-504",
+      "note": "`summarize_warnings` finds warning kinds by searching for prose that `parity_states.py` produces, so rewording a message there silently breaks the summary. Have `validate_states` return a kind with each warning."
+    },
+    {
+      "id": "O1",
+      "source": "owner",
+      "severity": "should fix",
+      "placement": "main comment",
+      "title": "The report template still claims a Lighthouse gate measured the text",
+      "location": "skills/ui-ux/visual-parity-verification/references/report-format.md:72",
+      "related": {"to": "F2", "how": "Same missing gate, found in the report template instead of SKILL.md."},
+      "problem": "The template prints the shared unmeasurable contrast total as measured by the project's Lighthouse gate. In a project with no such gate, the report states as fact something that never happened. Fixing only SKILL.md would leave this line saying so.",
+      "introducedBy": "The PR rewrites this line, which used to report the shared total as blocked until someone measured it.",
+      "evidence": "Nothing around [[skills/ui-ux/visual-parity-verification/references/report-format.md:72]] asks whether the project has a gate, and the counts in [[skills/ui-ux/visual-parity-verification/references/diff-output.md:44]] already leave shared findings out.",
+      "fix": "Change the line so it names the project's contrast check, or says the shared total is blocking when the project names none."
+    },
+    {
+      "id": "O2",
+      "source": "owner",
+      "severity": "nit",
+      "placement": "inline",
+      "title": "The slow-data trade-off deserves a sentence in the capture docs",
+      "location": "skills/ui-ux/visual-parity-verification/references/capture.md:60",
+      "note": "Say plainly that a wait slower than the step timeout kills the row for the remaining viewports, so a slow backend needs `--step-timeout` raised first.",
+      "objection": "The docs already tell the user to raise `--step-timeout` for slow data, so this may be repetition."
+    }
+  ],
+  "earlier": [],
+  "verdict": {
+    "value": "request changes",
+    "reason": "F1 makes the unset-variable warning fire on correct runs, and F2 lets a parity run pass with contrast never measured. Both are small fixes."
+  },
+  "judgement": [
+    {"proposal": "P1", "action": "add", "target": "O1", "outcome": "accepted", "reason": "The report template states the Lighthouse hand-off as fact, so the review must cover it."},
+    {"proposal": "P2", "action": "withdraw", "target": "F1", "outcome": "rejected", "reason": "The parser has no guard that strips a trailing backtick."},
+    {"proposal": "P3", "action": "correct", "target": "F1", "outcome": "accepted", "reason": "QA check 3 shows the trailing backtick on a correctly set run."}
+  ]
+}

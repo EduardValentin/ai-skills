@@ -49,7 +49,9 @@ The owner's overriding priority is the highest quality of work per token spent.
 
 ## Lifecycle
 
-Session start -> Gathering -> QA (optional) -> Review -> Reading and questions -> Findings judgement (only with rectifications) -> Drafting -> Draft approval -> Posting -> Final report
+Session start -> Gathering -> Review and QA (in parallel, QA optional) -> Reading, questions and your findings -> Findings judgement (only with rectifications) -> Drafting -> Draft approval -> Posting -> Final report
+
+Since this design, the agents write JSON files that a bundled script renders into one `report.html`, QA runs beside the review, and the owner can state findings of their own, which are always judged. The stage sections below keep the original Markdown design for its reasoning; `SKILL.md` and its references describe the current flow.
 
 ### Agent replies
 
@@ -155,12 +157,15 @@ The PR link, the verdict posted, the number of comments posted, any draft that f
 
 | File | Written by |
 |---|---|
-| `packet.md` | orchestrator: `## Request` (PR link, reviewed head commit per round), `## Gathered context`, `## Decisions`, `## Approvals` |
+| `packet.md` | orchestrator: `## Request` (PR link, reviewed head commit per round), `## Gathered context`, `## Approvals` |
+| `review.json` | report script: the PR's facts, the rounds, and the owner's drop, severity and verdict decisions |
+| `report.html` | report script, rendered after every stage |
 | `reports/<agent>-<n>.md` | orchestrator, saving agent reports |
-| `round-<n>/findings.md`, `findings-<k>.md` | `pr-reviewer`, then `findings-judge`; copies by the orchestrator |
-| `round-<n>/reading-map.md` | `pr-reviewer` |
-| `round-<n>/answers.md` | `pr-question-answerer` |
-| `round-<n>/rectifications.md` | `pr-question-answerer` |
+| `round-<n>/findings.json`, `findings-<k>.json` | `pr-reviewer`, then `findings-judge`; copies by the orchestrator |
+| `round-<n>/reading-map.json` | `pr-reviewer` |
+| `round-<n>/answers.json` | `pr-question-answerer` |
+| `round-<n>/rectifications.json`, `rectifications-<k>.json` | `pr-question-answerer`; copies by the orchestrator |
+| `round-<n>/qa.json`, `qa/` | `qa-verifier` |
 | `round-<n>/drafts.md` | `review-comment-drafter`, then owner edits |
 
 ## Re-review and resume
