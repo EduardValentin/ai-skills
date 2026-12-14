@@ -12,7 +12,7 @@ def qa(review: Review, link) -> str:
     if report is None:
         return '<p class="quiet-line">QA did not run.</p>'
     entries, cards = [], []
-    for number, check in enumerate(report["checks"], 1):
+    for number, check in enumerate(report.get("checks") or [], 1):
         entries.append(_entry(number, check, link))
         if check.get("screenshot"):
             cards.append(_card(number, check, review, latest))

@@ -172,8 +172,10 @@ class _Walker:
         action, finding = value.get("action"), value.get("finding")
         if action == "add" and finding is None:
             self.add(_join(path, "finding"), "required when the action is add")
-        elif action in ("withdraw", "correct") and finding is not None:
-            self.add(_join(path, "finding"), "must be null unless the action is add")
+        elif action == "correct" and finding is None:
+            self.add(_join(path, "finding"), "required when the action is correct: the finding as corrected")
+        elif action == "withdraw" and finding is not None:
+            self.add(_join(path, "finding"), "must be null when the action is withdraw")
 
     def rule_check(self, value, path):
         screenshot = value.get("screenshot")

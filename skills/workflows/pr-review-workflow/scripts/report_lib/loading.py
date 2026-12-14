@@ -73,7 +73,7 @@ class Review:
         if latest is None or latest.findings is None:
             return []
         shown = []
-        for entry in latest.findings["earlier"]:
+        for entry in latest.findings.get("earlier") or []:
             finding = self._finding_in(entry["round"], entry["id"])
             if entry["state"] == state and finding is not None:
                 shown.append(self._shown(finding, entry["round"], f"round-{entry['round']}-{entry['id']}"))
@@ -93,7 +93,7 @@ class Review:
 
     def check_anchor(self, number: int) -> str | None:
         latest = self.latest
-        if latest is None or latest.qa is None or not 1 <= number <= len(latest.qa["checks"]):
+        if latest is None or latest.qa is None or not 1 <= number <= len(latest.qa.get("checks") or []):
             return None
         return f"check-{number}"
 

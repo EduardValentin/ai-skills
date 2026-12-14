@@ -283,6 +283,14 @@ def test_a_partial_work_folder_renders_what_exists(tmp_path):
     assert page.text_of("qa").strip().endswith("QA did not run.")
 
 
+def test_findings_without_their_optional_lists_still_render(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "findings.json", lambda f: (f.pop("earlier", None), f.pop("judgement", None)))
+    edit(work / "round-1" / "qa.json", lambda q: q.update(verdict="QA cannot proceed", checks=[]))
+    assert run("render", work).returncode == 0
+    assert "findings" in [s["id"] for s in render(work).sections()]
+
+
 def test_text_from_the_data_is_never_markup(tmp_path):
     work = copy_sample(tmp_path)
     edit(work / "review.json", lambda r: r["pr"].update(title='<script>alert(1)</script> "quoted" & more'))
