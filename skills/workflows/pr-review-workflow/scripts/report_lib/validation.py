@@ -11,7 +11,7 @@ from .schemas import Choice, Flag, Mapping, Nullable, Plain, Reference, Seq, Sha
 HASH = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
 CODE_AND_REFS = re.compile(r"`[^`\n]+`|\[\[.+?\]\]")
 LINK = re.compile(r"\[[^\]]*\]\([^)]*\)")
-BLOCK_START = re.compile(r"\s*(#{1,6}\s|[-*+]\s|\d+\.\s|>)")
+BLOCK_START = re.compile(r"\s*(#{1,6}\s|[-*+]\s|>)")
 NUMBERING = {"agent": (re.compile(r"F[1-9]\d*"), "F1, F2"), "owner": (re.compile(r"O[1-9]\d*"), "O1, O2")}
 PARTS = ("problem", "introducedBy", "evidence", "fix")
 BLOCK_LINES = 12
