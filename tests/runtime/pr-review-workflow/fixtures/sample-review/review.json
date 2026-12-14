@@ -10,7 +10,7 @@
     {"n": 1, "head": "9f3b7c2e4a1d58606b9e0c7d2a4f81e35c6b7a90", "base": "3d8e1a5c7b920f4e6a1c9d03b57e82f4a6c1d7e5", "skipped": ["package-lock.json"]}
   ],
   "decisions": [
-    {"round": 1, "kind": "drop", "finding": "F5", "value": "drop", "date": "2026-12-14"},
+    {"round": 1, "kind": "drop", "finding": "F5", "value": null, "date": "2026-12-14"},
     {"round": 1, "kind": "severity", "finding": "F3", "value": "should fix", "date": "2026-12-14"}
   ]
 }
