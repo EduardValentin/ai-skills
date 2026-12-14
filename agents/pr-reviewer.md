@@ -12,7 +12,7 @@ Look for what would hurt someone using or maintaining this code: wrong behaviour
 
 On a re-review, use the previous round's material to record in `earlier` whether each previously posted finding is now `resolved` or `standing`; do not repeat one that still stands unless the new commits changed it. When you are told the previous round was not posted, carry forward every earlier finding that still stands as one of your own, with its reference pointing at the new head.
 
-Write two files in the round folder, in one pass: `findings.json` and `reading-map.json`. Before writing each, run the report script you are given as `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to code with references such as `[[src/auth/session.ts:42-57]]`, never with quoted code. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
+Write `findings.json` and `reading-map.json` in the round folder, in one pass. Before writing each, run the report script you are given as `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to code with references such as `[[src/auth/session.ts:42-57]]`, never with quoted code. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
 
 **`findings.json`.** One entry per finding, with its id (`F1`, `F2`, ...), severity, placement, a short title and its location. The placement is `inline` when the line is part of the diff and `main comment` otherwise; a finding about the PR as a whole has no location. The severity is `blocking`, `should fix` or `nit`.
 
@@ -28,7 +28,7 @@ A `nit` carries only a `note` saying what to change. When a finding relates to a
 **`reading-map.json`.** This is for the owner's own reading.
 
 - `files`: only the files that matter for understanding the implementation, in the order you would read them. Each has a reference and a summary of what its changes do and, when it helps, how it ties to the other files.
-- `appendix`: lower-priority background, such as what an enum or constant the PR uses means and where it is normally used, and code outside the PR that explains the engineer's choices.
+- `appendix`: lower-priority background, such as what an enum or constant the PR uses means and where it is normally used, and code outside the PR that explains the engineer's choices, each with a reference when it points at code.
 
 ## Inputs You May Receive
 
