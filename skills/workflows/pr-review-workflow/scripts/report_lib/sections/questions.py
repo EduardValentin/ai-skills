@@ -17,9 +17,9 @@ def questions(review: Review, link) -> str | None:
     if not current and not earlier and not being_corrected:
         return None
     body = [quiet_line("The answers are being corrected.")] if being_corrected else []
-    body += [_question(q, 3, link) for q in current]
+    body += [_question(q, f"Question {n}", link, anchor=f"q{n}") for n, q in enumerate(current, 1)]
     for n, asked in earlier:
-        articles = "".join(_question(q, 3, link) for q in asked)
+        articles = "".join(_question(q, f"Question {i}", link) for i, q in enumerate(asked, 1))
         noun = "question" if len(asked) == 1 else "questions"
         body.append(f'<details class="earlier-round"><summary>Round {n} ({len(asked)} {noun})</summary>{articles}</details>')
     return "".join(body)
@@ -31,8 +31,7 @@ def _owner_questions(answers: dict | None) -> list[dict]:
     return [q for q in answers["questions"] if q["from"] == "owner"]
 
 
-def _question(question: dict, level: int, link) -> str:
-    label = "Question" if level == 3 else "Follow-up"
+def _question(question: dict, label: str, link, anchor: str | None = None, level: int = 3) -> str:
     parts = [
         f'<p class="label">{label}</p>',
         f"<h{level}>{marked(question['question'], link)}</h{level}>",
@@ -43,6 +42,15 @@ def _question(question: dict, level: int, link) -> str:
         parts.append("<ul>" + "".join(f"<li>{marked(p, link)}</li>" for p in question["points"]) + "</ul>")
     follow_ups = [q for q in question["followUps"] if q["from"] == "owner"]
     if follow_ups:
-        items = "".join(f"<li>{_question(q, level + 1, link)}</li>" for q in follow_ups)
+        parent = label.rsplit(" ", 1)[-1]
+        items = "".join(
+            f"<li>{_question(q, _follow_up_label(parent, i, len(follow_ups)), link, level=level + 1)}</li>"
+            for i, q in enumerate(follow_ups, 1)
+        )
         parts.append(f'<ol class="follow-ups">{items}</ol>')
-    return f'<article class="question">{"".join(parts)}</article>'
+    identity = f' id="{anchor}"' if anchor else ""
+    return f'<article class="question"{identity}>{"".join(parts)}</article>'
+
+
+def _follow_up_label(parent: str, position: int, count: int) -> str:
+    return f"Follow-up to {parent}" if count == 1 else f"Follow-up to {parent} · {position}"
