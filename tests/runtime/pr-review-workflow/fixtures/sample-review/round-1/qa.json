@@ -22,6 +22,20 @@
       "did": "Ran the capture with the variable set to the value a backticked note names:\n```sh\nPARITY_FIXTURE=archived node capture-snapshots.mjs --rows 3\n```",
       "screenshot": "qa/3.png",
       "caption": "The warning still appears, with a trailing backtick in the entry."
+    },
+    {
+      "criterion": "A step that outlasts its timeout ends only that row",
+      "result": "passed",
+      "did": "Ran the capture against a page whose second row waits longer than the step timeout, and captured the whole page.",
+      "screenshot": "qa/4.png",
+      "caption": "The second row is marked timed out and the rows below it are captured."
+    },
+    {
+      "criterion": "The diff summary counts shared contrast findings apart from the row findings",
+      "result": "passed",
+      "did": "Diffed two snapshots that share one heading too low in contrast.",
+      "screenshot": "qa/5.png",
+      "caption": "The summary line lists one shared finding and no row findings."
     }
   ],
   "environment": {

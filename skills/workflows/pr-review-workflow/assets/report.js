@@ -1,31 +1,96 @@
 (() => {
   const viewer = document.querySelector("dialog.viewer");
-  const shots = [...document.querySelectorAll(".carousel a.shot")];
+  const shots = [...document.querySelectorAll("ol.checks a.shot")];
   if (!viewer || !shots.length || !viewer.showModal) return;
-  const caption = viewer.querySelector(".viewer-caption");
-  const image = viewer.insertBefore(document.createElement("img"), caption);
-  const count = viewer.querySelector(".viewer-count");
+  const part = (name) => viewer.querySelector(`.viewer-${name}`);
+  const [stage, missing, count, closer, check, criterion, observed, covered, steps, previous, next] = [
+    "stage", "missing", "count", "close", "check", "criterion", "observed", "covered", "steps", "previous", "next",
+  ].map(part);
+  const fullSize = part("open").querySelector("a");
+  const image = stage.insertBefore(document.createElement("img"), missing);
+  const home = () => (shots.length > 1 ? next : closer);
   let current = 0;
+  let request = 0;
+  let leaving = false;
+  image.hidden = true;
+  steps.hidden = shots.length < 2;
+
+  const copy = (target, source) => target.replaceChildren(...(source ? source.cloneNode(true).childNodes : []));
+  const setTall = (tall) => {
+    stage.classList.toggle("tall", tall);
+    if (tall) stage.tabIndex = 0;
+    else {
+      if (document.activeElement === stage) home().focus();
+      stage.removeAttribute("tabindex");
+    }
+    stage.scrollTop = 0;
+  };
+  const load = (shot) => {
+    const ticket = ++request;
+    const loaded = new Image();
+    loaded.onload = () => {
+      if (ticket !== request) return;
+      image.src = loaded.src;
+      image.alt = shot.querySelector("img").alt;
+      image.hidden = false;
+      missing.hidden = true;
+      setTall(loaded.naturalHeight > 2.5 * loaded.naturalWidth);
+    };
+    loaded.onerror = () => {
+      if (ticket !== request) return;
+      image.hidden = true;
+      missing.hidden = false;
+      missing.textContent = `Image not found: ${decodeURIComponent(shot.getAttribute("href").split("/").pop())}`;
+      setTall(false);
+    };
+    loaded.src = shot.href;
+  };
   const show = (index) => {
     current = (index + shots.length) % shots.length;
     const shot = shots[current];
-    image.src = shot.href;
-    image.alt = shot.querySelector("img").alt;
-    caption.textContent = shot.dataset.caption;
-    count.textContent = `${current + 1} of ${shots.length}`;
+    const entry = shot.closest("li");
+    count.value = `Screenshot ${current + 1} of ${shots.length}`;
+    check.replaceChildren(`Check ${entry.id.replace("check-", "")} · `, entry.querySelector(".label").cloneNode(true));
+    copy(criterion, entry.querySelector(".criterion"));
+    copy(observed, entry.querySelector(".observed"));
+    copy(covered, entry.querySelector(".covered"));
+    covered.hidden = !entry.querySelector(".covered");
+    fullSize.href = shot.href;
+    load(shot);
   };
+
   shots.forEach((shot, index) => shot.addEventListener("click", (event) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     show(index);
     viewer.showModal();
+    home().focus();
   }));
-  viewer.querySelector(".viewer-previous").addEventListener("click", () => show(current - 1));
-  viewer.querySelector(".viewer-next").addEventListener("click", () => show(current + 1));
-  viewer.querySelector(".viewer-close").addEventListener("click", () => viewer.close());
-  viewer.addEventListener("click", (event) => { if (event.target === viewer) viewer.close(); });
+  previous.addEventListener("click", () => show(current - 1));
+  next.addEventListener("click", () => show(current + 1));
+  closer.addEventListener("click", () => viewer.close());
+  viewer.addEventListener("click", (event) => {
+    if (event.target === viewer) viewer.close();
+    if (event.target.closest(".viewer-evidence a[href^='#']")) {
+      leaving = true;
+      viewer.close();
+    }
+  });
   viewer.addEventListener("keydown", (event) => {
+    if (event.target.closest("pre")) return;
     if (event.key === "ArrowLeft") show(current - 1);
     if (event.key === "ArrowRight") show(current + 1);
+    const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
+    if (vertical && stage.classList.contains("tall") && !event.target.closest(".viewer-stage, .viewer-evidence")) {
+      event.preventDefault();
+      stage.scrollBy(0, event.key === "ArrowUp" ? -48 : 48);
+    }
   });
-  viewer.addEventListener("close", () => shots[current].focus());
+  viewer.addEventListener("close", () => {
+    if (!leaving) {
+      shots[current].closest("li").scrollIntoView({ block: "nearest" });
+      shots[current].focus({ preventScroll: true });
+    }
+    leaving = false;
+  });
 })();

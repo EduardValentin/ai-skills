@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import schemas, validation
+from . import prose, schemas, validation
 
 ROUND_FOLDER = re.compile(r"round-(\d+)")
 ROUND_KINDS = tuple(kind for kind in schemas.KINDS if kind != "review")
@@ -23,6 +23,7 @@ DEFAULTS = {
     "qa": {"checks": list, "environment": dict},
 }
 QUESTION_DEFAULTS = {"points": list, "followUps": list}
+FINDING_PROSE = ("title", "problem", "introducedBy", "evidence", "fix", "note", "objection")
 
 
 class LoadError(Exception):
@@ -111,6 +112,11 @@ class Review:
             return None
         return f"check-{number}"
 
+    def covering_findings(self, check_number: int) -> list[Shown]:
+        name = re.compile(rf"\bQA check {check_number}\b")
+        current = self.current_findings("agent") + self.current_findings("owner")
+        return [s for s in current if any(name.search(prose.prose_only(text)) for text in _prose_of(s.finding))]
+
     def _shown(self, finding, round_n, anchor):
         decided = self.decision(round_n, "severity", finding["id"])
         return Shown(finding, round_n, decided["value"] if decided else finding["severity"], anchor)
@@ -134,6 +140,11 @@ class Review:
 def _order(shown: Shown):
     number = shown.finding["id"][1:]
     return SEVERITY_ORDER.index(shown.severity), int(number) if number.isdigit() else 0, shown.finding["id"]
+
+
+def _prose_of(finding: dict) -> list[str]:
+    texts = [finding[key] for key in FINDING_PROSE if finding.get(key)]
+    return texts + ([finding["related"]["how"]] if finding.get("related") else [])
 
 
 def read_json(path: Path) -> object:
