@@ -295,7 +295,7 @@ color = "red"
 id = "pr-question-answerer"
 tier = "high"
 source = "pr-question-answerer.md"
-description = "Answerer of the owner's questions about a reviewed pull request and its findings, writing plain one-train-of-thought answers and proposing rectifications to the findings without applying them."
+description = "Answerer of the owner's questions about a reviewed pull request and its findings, writing plain one-train-of-thought answers and writing up the owner's own findings and QA failures as proposed rectifications to the findings without applying them."
 groups = ["pr-review-workflow"]
 
 [agent.codex]
