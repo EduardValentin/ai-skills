@@ -1,9 +1,11 @@
 """Prose: text that may hold only **bold**, `code`, [[code references]] and fenced code blocks."""
 
+from __future__ import annotations
+
 import html
 import re
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Optional
 
 from .refs import Ref, parse_ref
 
@@ -12,7 +14,7 @@ MARKUP = re.compile(r"`[^`\n]+`|\[\[(.+?)\]\]|\*\*(.+?)\*\*")
 IN_PAGE_NAME = re.compile(r"\b(?:[FO][1-9]\d*|QA check [1-9]\d*)\b")
 FENCE_OPEN = re.compile(r"```[A-Za-z0-9_+-]*")
 FENCE_CLOSE = "```"
-Anchors = Callable[[str], str | None]
+Anchors = Callable[[str], Optional[str]]
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,15 @@ def word_count(text: str) -> int:
 def to_html(text: str, link: Callable[[Ref], str], anchors: Anchors | None = None) -> str:
     return "".join(
         code_block_html(s.text) if s.is_code else inline_html(s.text, link, anchors) for s in lenient_segments(text))
+
+
+def plain_text(text: str) -> str:
+    def unmarked(match):
+        if match[2] is not None:
+            return plain_text(match[2])
+        return match[1] if match[1] is not None else match[0][1:-1]
+
+    return MARKUP.sub(unmarked, text)
 
 
 def code_block_html(code: str) -> str:

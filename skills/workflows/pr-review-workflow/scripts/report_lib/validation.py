@@ -1,10 +1,12 @@
 """Check a document against its kind's schema and the rules a schema cannot express."""
 
+from __future__ import annotations
+
 import re
 from pathlib import Path
 
 from . import prose, refs, schemas
-from .schemas import Choice, Mapping, Nullable, Plain, Reference, Seq, Shape, Text, Whole
+from .schemas import Choice, Flag, Mapping, Nullable, Plain, Reference, Seq, Shape, Text, Whole
 
 HASH = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{7,40}(?![0-9A-Za-z])")
 CODE_AND_REFS = re.compile(r"`[^`\n]+`|\[\[.+?\]\]")
@@ -13,6 +15,9 @@ BLOCK_START = re.compile(r"\s*(#{1,6}\s|[-*+]\s|\d+\.\s|>)")
 NUMBERING = {"agent": (re.compile(r"F[1-9]\d*"), "F1, F2"), "owner": (re.compile(r"O[1-9]\d*"), "O1, O2")}
 PARTS = ("problem", "introducedBy", "evidence", "fix")
 BLOCK_LINES = 12
+DECISION_VALUES = {"severity": schemas.SEVERITIES, "verdict": schemas.VERDICTS}
+WITH_REFS = "only **bold**, `code` and [[path:line]] references are allowed"
+WITHOUT_REFS = "only **bold** and `code` are allowed"
 
 
 def validate(kind: str, document: object, base_dir: Path | None = None) -> list[str]:
@@ -47,6 +52,10 @@ class _Walker:
     def _whole(self, spec, value, path):
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             self.add(path, "must be a whole number")
+
+    def _flag(self, spec, value, path):
+        if not isinstance(value, bool):
+            self.add(path, "must be true or false")
 
     def _choice(self, spec, value, path):
         if value not in spec.options:
@@ -124,23 +133,27 @@ class _Walker:
         words = prose.word_count(text)
         if spec.limit is not None and words > spec.limit:
             self.add(path, f"{words} words, the limit is {spec.limit}")
-        self._markup(text, path, spec.blocks)
+        self._markup(text, path, spec)
         bare = CODE_AND_REFS.sub(" ", text)
         for match in HASH.finditer(bare):
             run = match[0]
             if any(c.isdigit() for c in run) and any(c.isalpha() for c in run):
                 self.add(path, f"looks like a commit hash ({run}); mechanical details belong in the Details section")
                 break
-        for token in prose.ref_tokens(text):
+        tokens = prose.ref_tokens(text)
+        if tokens and not spec.refs:
+            self.add(path, "code references are not allowed here; " + WITHOUT_REFS)
+            return
+        for token in tokens:
             try:
                 refs.parse_ref(token)
             except ValueError as error:
                 self.add(path, str(error))
 
-    def _markup(self, value, path, blocks):
-        allowed = "only **bold**, `code` and [[path:line]] references are allowed"
+    def _markup(self, value, path, spec):
+        allowed = WITH_REFS if spec.refs else WITHOUT_REFS
         if "\n" in value:
-            where = "has a line break outside a code block; " if blocks else "must be a single line; "
+            where = "has a line break outside a code block; " if spec.blocks else "must be a single line; "
             self.add(path, where + allowed)
             return
         residue = prose.MARKUP.sub(" ", value)
@@ -176,6 +189,11 @@ class _Walker:
             self.add(_join(path, "finding"), "required when the action is correct: the finding as corrected")
         elif action == "withdraw" and finding is not None:
             self.add(_join(path, "finding"), "must be null when the action is withdraw")
+
+    def rule_decision(self, value, path):
+        options = DECISION_VALUES.get(value.get("kind"))
+        if options is not None and value.get("value") not in options:
+            self.add(_join(path, "value"), f"a {value['kind']} decision is one of: {', '.join(options)}")
 
     def rule_check(self, value, path):
         screenshot = value.get("screenshot")

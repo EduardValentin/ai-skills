@@ -8,8 +8,6 @@ from pathlib import Path
 
 from . import validation
 
-SEVERITIES = ("blocking", "should fix", "nit")
-VERDICTS = ("approve", "request changes", "comment")
 ROUND_FOLDER = re.compile(r"round-(\d+)")
 
 
@@ -17,13 +15,14 @@ class ReviewFileError(Exception):
     pass
 
 
-def init_review(work, number, title, url, worktree, checkout):
+def init_review(work, number, title, url, worktree, checkout, qa_on):
     if _path(work).exists():
         raise ReviewFileError(f"{_path(work)} already exists")
     review = {
         "pr": {"number": number, "title": title, "url": url},
         "worktree": os.path.abspath(worktree),
         "checkout": os.path.abspath(checkout),
+        "qa": qa_on,
         "rounds": [],
         "decisions": [],
     }
@@ -44,10 +43,10 @@ def record_decision(work, kind, finding, value):
     review = _read(work)
     if not review["rounds"]:
         raise ReviewFileError("record a round with the round command before deciding")
-    if kind == "severity" and value not in SEVERITIES:
-        raise ReviewFileError(f"severity must be one of: {', '.join(SEVERITIES)}")
-    if kind == "verdict" and value not in VERDICTS:
-        raise ReviewFileError(f"verdict must be one of: {', '.join(VERDICTS)}")
+    if kind == "drop" and finding.startswith("O"):
+        raise ReviewFileError(
+            f"drop records only the agent's findings; to drop the owner's {finding}, "
+            "continue findings-judge with the owner's choice")
     latest = review["rounds"][-1]["n"]
     decision = {"round": latest, "kind": kind, "finding": finding, "value": value, "date": date.today().isoformat()}
     review["decisions"] = [

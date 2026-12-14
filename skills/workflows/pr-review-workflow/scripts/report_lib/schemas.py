@@ -1,8 +1,12 @@
 """The shape of every JSON kind, its reading limits and one valid example each."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 
 KINDS = ("review", "reading-map", "findings", "answers", "rectifications", "qa")
+SEVERITIES = ("blocking", "should fix", "nit")
+VERDICTS = ("approve", "request changes", "comment")
 
 LIMITS = {
     "title": 12,
@@ -33,6 +37,7 @@ LIMITS = {
 class Text:
     limit: int | None = None
     blocks: bool = False
+    refs: bool = True
 
 
 @dataclass(frozen=True)
@@ -42,6 +47,11 @@ class Plain:
 
 @dataclass(frozen=True)
 class Reference:
+    pass
+
+
+@dataclass(frozen=True)
+class Flag:
     pass
 
 
@@ -87,6 +97,10 @@ def _text_with_blocks(name):
     return Text(LIMITS[name], blocks=True)
 
 
+def _inline(limit=None):
+    return Text(limit, refs=False)
+
+
 PROPOSAL_ACTIONS = ("withdraw", "correct", "add")
 
 RELATED = Shape({"to": Plain(), "how": _text("related.how")})
@@ -95,9 +109,9 @@ FINDING = Shape(
     {
         "id": Plain(),
         "source": Choice(("agent", "owner")),
-        "severity": Choice(("blocking", "should fix", "nit")),
+        "severity": Choice(SEVERITIES),
         "placement": Choice(("inline", "main comment")),
-        "title": _text("title"),
+        "title": _inline(LIMITS["title"]),
         "location": Nullable(Reference()),
         "related": RELATED,
         "problem": _text_with_blocks("problem"),
@@ -117,7 +131,7 @@ def _question(with_follow_ups):
         "id": Plain(),
         "batch": Whole(),
         "from": Choice(("owner", "drafter")),
-        "question": Plain(),
+        "question": _inline(),
         "lead": _text("lead"),
         "body": Seq(_text_with_blocks("body"), min=1, max=2),
         "points": Seq(_text_with_blocks("points"), max=LIMITS["points.count"]),
@@ -134,6 +148,7 @@ SCHEMAS = {
         "pr": Shape({"number": Whole(), "title": Plain(), "url": Plain()}),
         "worktree": Plain(),
         "checkout": Plain(),
+        "qa": Flag(),
         "rounds": Seq(Shape({"n": Whole(), "head": Plain(), "base": Plain(), "skipped": Seq(Plain())})),
         "decisions": Seq(Shape({
             "round": Whole(),
@@ -141,8 +156,8 @@ SCHEMAS = {
             "finding": Nullable(Plain()),
             "value": Nullable(Plain()),
             "date": Plain(),
-        })),
-    }),
+        }, rule="decision")),
+    }, optional=frozenset({"qa"})),
     "reading-map": Shape(
         {
             "files": Seq(Shape({"ref": Reference(), "summary": _text_with_blocks("reading-map.summary")})),
@@ -155,7 +170,7 @@ SCHEMAS = {
             "findings": Seq(FINDING),
             "earlier": Seq(Shape({"id": Plain(), "round": Whole(), "state": Choice(("resolved", "standing"))})),
             "verdict": Shape({
-                "value": Choice(("approve", "request changes", "comment")),
+                "value": Choice(VERDICTS),
                 "reason": _text("verdict.reason"),
             }),
             "judgement": Seq(Shape({
@@ -192,7 +207,7 @@ SCHEMAS = {
         "summary": _text("qa.summary"),
         "checks": Seq(Shape(
             {
-                "criterion": Plain(),
+                "criterion": _inline(),
                 "result": Choice(("passed", "failed", "not run")),
                 "did": _text_with_blocks("did"),
                 "screenshot": Nullable(Plain()),
@@ -230,6 +245,7 @@ EXAMPLES = {
         "pr": {"number": 412, "title": "Cache the session token", "url": "https://example.test/acme/app/pull/412"},
         "worktree": "../worktrees/app/pr-412",
         "checkout": "../app",
+        "qa": True,
         "rounds": [{"n": 1, "head": "3fa9c01", "base": "main", "skipped": ["package-lock.json"]}],
         "decisions": [{"round": 1, "kind": "severity", "finding": "F2", "value": "nit", "date": "2026-12-14"}],
     },
@@ -287,7 +303,7 @@ EXAMPLES = {
         "proposals": [
             {
                 "id": "P1",
-                "source": "owner",
+                "source": "agent",
                 "action": "withdraw",
                 "target": "F2",
                 "reason": "The name is already the team convention.",
@@ -296,7 +312,7 @@ EXAMPLES = {
             },
             {
                 "id": "P2",
-                "source": "agent",
+                "source": "owner",
                 "action": "add",
                 "target": "O1",
                 "reason": "The owner pointed at a missing test.",

@@ -56,7 +56,7 @@ def recording(action):
 
 def command_init(args):
     return recording(lambda: review_file.init_review(
-        Path(args.work), args.number, args.title, args.url, args.worktree, args.checkout))
+        Path(args.work), args.number, args.title, args.url, args.worktree, args.checkout, args.qa == "on"))
 
 
 def command_round(args):
@@ -70,21 +70,16 @@ def command_decide(args):
 def command_render(args):
     work = Path(args.work)
     try:
-        problems = [
-            f"{path.relative_to(work).as_posix()}: {problem}"
-            for path, kind in loading.json_files(work)
-            for problem in validation.validate(kind, loading.read_json(path))
-        ]
-        if problems:
-            print("\n".join(problems))
-            return 1
-        page = render.render_report(work)
+        review = loading.load(work)
+        page = render.render_page(review)
     except loading.LoadError as error:
         return fail(str(error))
+    except Exception as error:
+        return fail(f"render could not build the page: {type(error).__name__}: {error}")
     target = work / "report.html"
     target.write_text(page, encoding="utf-8")
-    print(target)
-    return 0
+    print("\n".join([*review.problems, str(target)]))
+    return 1 if review.problems else 0
 
 
 def build_parser():
@@ -103,6 +98,7 @@ def build_parser():
     start.add_argument("--number", type=int, required=True)
     for name in ("title", "url", "worktree", "checkout"):
         start.add_argument(f"--{name}", required=True)
+    start.add_argument("--qa", choices=("on", "off"), required=True, help="whether QA runs in this review")
     start.set_defaults(run=command_init)
     new_round = commands.add_parser("round", help="record a new review round and create its folder")
     new_round.add_argument("work")

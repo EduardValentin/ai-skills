@@ -1,5 +1,7 @@
 """Markup shared by every section: escaping, prose, code references and attention words."""
 
+from __future__ import annotations
+
 import html
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,6 +47,10 @@ def paragraphs(text: str, link: Links, lead: str = "", trail: str = "") -> str:
         ends_with_prose = blocks and not blocks[-1][0]
         blocks[-1:] = [(False, blocks[-1][1] + trail)] if ends_with_prose else [*blocks[-1:], (False, trail.strip())]
     return "".join(markup if is_code else f"<p>{markup}</p>" for is_code, markup in blocks)
+
+
+def quiet_line(text: str) -> str:
+    return f'<p class="quiet-line">{esc(text)}</p>'
 
 
 def with_ids_linked(text: str, link: Links) -> str:

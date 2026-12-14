@@ -154,6 +154,31 @@ def test_ids_are_unique_and_match_their_source():
         "findings[0].id: an agent finding is numbered F1, F2, ..."]
 
 
+def test_a_decision_value_must_suit_its_kind():
+    doc = copy.deepcopy(schemas.EXAMPLES["review"])
+    doc["decisions"] += [
+        {"round": 1, "kind": "severity", "finding": "F1", "value": "huge", "date": "2026-12-14"},
+        {"round": 1, "kind": "verdict", "finding": None, "value": "ship it", "date": "2026-12-14"},
+        {"round": 1, "kind": "drop", "finding": "F2", "value": None, "date": "2026-12-14"},
+    ]
+    assert validation.validate("review", doc) == [
+        "decisions[1].value: a severity decision is one of: blocking, should fix, nit",
+        "decisions[2].value: a verdict decision is one of: approve, request changes, comment",
+    ]
+
+
+def test_titles_questions_and_criteria_take_inline_markup_only():
+    assert validation.validate("findings", findings_with(title="`refresh` skips **expiry**")) == []
+    assert validation.validate("findings", findings_with(title="See [[src/a.ts:3]]")) == [
+        "findings[0].title: code references are not allowed here; only **bold** and `code` are allowed"]
+    answers = copy.deepcopy(schemas.EXAMPLES["answers"])
+    answers["questions"][0]["question"] = "Why does `count()` decide?\nAnd why now?"
+    assert validation.validate("answers", answers) == [
+        "questions[0].question: must be a single line; only **bold** and `code` are allowed"]
+    assert validation.validate("qa", qa_with(criterion="Runs:\n```\nx\n```")) == [
+        "checks[0].criterion: a code block is not allowed here; this field is a single line"]
+
+
 def test_unknown_fields_are_named():
     doc = findings_with(colour="red")
     assert validation.validate("findings", doc) == ["findings[0].colour: unknown field"]

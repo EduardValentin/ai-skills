@@ -1,5 +1,7 @@
 """Assemble the sections of a work folder into one self-contained HTML page."""
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 
@@ -18,7 +20,11 @@ SECTIONS = (
 
 
 def render_report(work: Path) -> str:
-    review = loading.load(work)
+    return render_page(loading.load(work))
+
+
+def render_page(review: loading.Review) -> str:
+    work = review.work
     worktree = _from_work_folder(work, review.review["worktree"])
     root = worktree if worktree.is_dir() else _from_work_folder(work, review.review["checkout"])
     link = Links(root, review)

@@ -280,15 +280,97 @@ def test_a_partial_work_folder_renders_what_exists(tmp_path):
         (work / "round-1" / name).unlink()
     page = render(work)
     assert [s["id"] for s in page.sections()] == ["reading-map", "qa", "details"]
-    assert page.text_of("qa").strip().endswith("QA did not run.")
+    assert page.text_of("qa").strip().endswith("QA is still running.")
 
 
 def test_findings_without_their_optional_lists_still_render(tmp_path):
     work = copy_sample(tmp_path)
-    edit(work / "round-1" / "findings.json", lambda f: (f.pop("earlier", None), f.pop("judgement", None)))
+    edit(work / "round-1" / "findings.json", lambda f: (f.pop("earlier", None), f.update(judgement=None)))
     edit(work / "round-1" / "qa.json", lambda q: q.update(verdict="QA cannot proceed", checks=[]))
-    assert run("render", work).returncode == 0
-    assert "findings" in [s["id"] for s in render(work).sections()]
+
+    def strip_optional(answers):
+        for question in answers["questions"]:
+            question.pop("followUps", None)
+            question["points"] = None
+
+    edit(work / "round-1" / "answers.json", strip_optional)
+    assert [s["id"] for s in render(work).sections()] == [
+        "reading-map", "findings", "your-findings", "qa", "questions", "details"]
+
+
+def test_qa_is_still_running_until_its_results_arrive_when_qa_is_on(tmp_path):
+    work = copy_sample(tmp_path)
+    (work / "round-1" / "qa.json").unlink()
+    edit(work / "review.json", lambda r: r.update(qa=True))
+    assert render(work).text_of("qa").strip().endswith("QA is still running.")
+    edit(work / "review.json", lambda r: r.update(qa=False))
+    assert render(work).text_of("qa").strip().endswith("QA did not run.")
+
+
+def test_an_invalid_or_half_written_file_is_skipped_and_the_rest_renders(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "findings.json", lambda f: f["findings"][0].pop("fix"))
+    (work / "round-1" / "qa.json").write_text('{"verdict": "CLEAN", "summ')
+    result = run("render", work)
+    assert result.returncode == 1
+    lines = result.stdout.splitlines()
+    assert "round-1/findings.json: findings[0].fix: required unless the severity is nit" in lines
+    assert any(line.startswith("round-1/qa.json: ") for line in lines)
+    assert lines[-1] == str(work / "report.html")
+    page = Page((work / "report.html").read_text())
+    assert page.findings() == [] and "being corrected" in page.text_of("findings")
+    assert "being corrected" in page.text_of("qa") and page.images() == []
+    assert "questions" in [s["id"] for s in page.sections()]
+
+
+def test_a_review_file_that_cannot_be_used_stops_the_render_without_a_traceback(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "review.json", lambda r: r["decisions"].append(
+        {"round": 1, "kind": "severity", "finding": "F1", "value": "huge", "date": "2026-12-14"}))
+    result = run("render", work)
+    assert result.returncode == 2 and "Traceback" not in result.stderr
+    assert "review.json: decisions[2].value" in result.stderr
+    assert not (work / "report.html").exists()
+
+
+def test_an_unexpected_error_is_a_message_and_exit_2(tmp_path, monkeypatch, capsys):
+    import review_report
+
+    def broken(_review):
+        raise KeyError("checks")
+
+    monkeypatch.setattr(review_report.render, "render_page", broken)
+    assert review_report.main(["render", str(copy_sample(tmp_path))]) == 2
+    error = capsys.readouterr().err
+    assert "KeyError" in error and "Traceback" not in error
+
+
+def test_an_earlier_finding_whose_round_has_no_findings_file_is_named(tmp_path):
+    work = copy_sample(tmp_path)
+    (work / "round-0").mkdir()
+    (work / "round-0" / "findings.md").write_text("old")
+    edit(work / "round-1" / "findings.json", lambda f: f.update(earlier=[
+        {"id": "F3", "round": 0, "state": "standing"}, {"id": "F4", "round": 0, "state": "resolved"}]))
+    page = render(work)
+    standing = next(n for n in page.by_id("findings").walk() if "standing" in n.classes())
+    resolved = next(n for n in page.by_id("findings").walk() if "resolved" in n.classes())
+    assert "F3" in standing.text() and "round 0" in standing.text()
+    assert "F4" in resolved.text() and "round 0" in resolved.text()
+
+
+def test_titles_questions_and_criteria_render_inline_code_and_bold(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "findings.json", lambda f: f["findings"][0].update(title="`refresh` skips **expiry**"))
+    edit(work / "round-1" / "answers.json", lambda a: a["questions"][0].update(question="Why does `count()` decide?"))
+    edit(work / "round-1" / "qa.json", lambda q: q["checks"][0].update(criterion="The `--fast` flag works"))
+    page = render(work)
+    heading = next(n for n in page.finding("F1").walk() if n.tag == "h3")
+    assert [(n.tag, n.text()) for n in heading.elements()] == [("code", "refresh"), ("strong", "expiry")]
+    question = next(n for n in page.by_id("questions").walk() if n.tag == "h3" and "count()" in n.text())
+    assert [n.tag for n in question.elements()] == ["code"]
+    criterion = next(n for n in page.check(1).walk() if "criterion" in n.classes())
+    assert [n.tag for n in criterion.elements()] == ["code"]
+    assert page.images()[0].attrs["alt"] == "Screenshot 1: The --fast flag works"
 
 
 def test_text_from_the_data_is_never_markup(tmp_path):
@@ -368,14 +450,6 @@ def test_the_page_loads_nothing_from_outside(tmp_path):
     page = render(copy_sample(tmp_path))
     assert page.external_urls() == [SAMPLE_PR_URL]
     assert page.stylesheet_links() == [] and page.script_srcs() == []
-
-
-def test_render_refuses_invalid_data(tmp_path):
-    work = copy_sample(tmp_path)
-    edit(work / "round-1" / "findings.json", lambda f: f["findings"][0].pop("fix"))
-    result = run("render", work)
-    assert result.returncode == 1 and "findings.json: findings[0].fix" in result.stdout
-    assert not (work / "report.html").exists()
 
 
 def test_render_writes_no_bytecode_into_the_skill(tmp_path):

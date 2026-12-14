@@ -1,25 +1,36 @@
 """The agent's findings and the owner's findings, drawn with one finding markup."""
 
+from __future__ import annotations
+
 from ..loading import Review, Shown
-from .common import code_ref, esc, marked, paragraphs, word
+from .common import code_ref, esc, marked, paragraphs, quiet_line, word
 
 PARTS = (("problem", "Problem"), ("introducedBy", "Introduced by"), ("evidence", "Evidence"), ("fix", "Fix"))
 
 
 def findings(review: Review, link) -> str | None:
     latest = review.latest
+    if latest is not None and "findings" in latest.broken:
+        return quiet_line("The findings are being corrected.")
     if latest is None or latest.findings is None:
         return None
     body = [finding(shown, review, link) for shown in review.current_findings("agent")]
-    standing = review.earlier_findings("standing")
-    if standing:
-        articles = "".join(finding(shown, review, link) for shown in standing)
-        body.append(f'<div class="group standing"><h3>Posted earlier and still standing</h3>{articles}</div>')
-    resolved = review.earlier_findings("resolved")
-    if resolved:
-        articles = "".join(finding(shown, review, link) for shown in resolved)
-        body.append(f'<details class="group resolved"><summary>Resolved ({len(resolved)})</summary>{articles}</details>')
+    standing, standing_count = _earlier(review, "standing", link)
+    if standing_count:
+        body.append(f'<div class="group standing"><h3>Posted earlier and still standing</h3>{standing}</div>')
+    resolved, resolved_count = _earlier(review, "resolved", link)
+    if resolved_count:
+        summary = f"<summary>Resolved ({resolved_count})</summary>"
+        body.append(f'<details class="group resolved">{summary}{resolved}</details>')
     return "".join(body)
+
+
+def _earlier(review: Review, state: str, link) -> tuple[str, int]:
+    shown = review.earlier_findings(state)
+    not_shown = review.earlier_not_shown(state)
+    articles = [finding(s, review, link) for s in shown]
+    lines = [quiet_line(f"{e['id']}, from round {e['round']}, is in that round's own files.") for e in not_shown]
+    return "".join(articles + lines), len(shown) + len(not_shown)
 
 
 def owner_findings(review: Review, link) -> str | None:
@@ -48,7 +59,7 @@ def _label(shown: Shown) -> str:
 def _full(shown: Shown, link) -> str:
     data = shown.finding
     location = code_ref(data["location"], link) if data.get("location") else "The whole pull request"
-    parts = [f'<p class="label">{_label(shown)}</p>', f"<h3>{esc(data['title'])}</h3>", f'<p class="location">{location}</p>']
+    parts = [f'<p class="label">{_label(shown)}</p>', f"<h3>{marked(data['title'], link)}</h3>", f'<p class="location">{location}</p>']
     if data.get("note"):
         parts.append(paragraphs(data["note"], link))
     rows = "".join(

@@ -1,18 +1,23 @@
 """The QA result: verdict, summary, one entry per check, and a row of screenshot cards."""
 
+from __future__ import annotations
+
 from urllib.parse import quote
 
 from ..loading import Review, Round
-from .common import esc, marked, paragraphs, word
+from .. import prose
+from .common import esc, marked, paragraphs, quiet_line, word
 
 
 def qa(review: Review, link) -> str:
     latest = review.latest
     report = latest.qa if latest is not None else None
+    if latest is not None and "qa" in latest.broken:
+        return quiet_line("The QA result is being corrected.")
     if report is None:
-        return '<p class="quiet-line">QA did not run.</p>'
+        return quiet_line("QA is still running." if review.review.get("qa") else "QA did not run.")
     entries, cards = [], []
-    for number, check in enumerate(report.get("checks") or [], 1):
+    for number, check in enumerate(report["checks"], 1):
         entries.append(_entry(number, check, link))
         if check.get("screenshot"):
             cards.append(_card(number, check, review, latest))
@@ -36,7 +41,7 @@ def _entry(number: int, check: dict, link) -> str:
     observed = f" {marked(check['caption'], link)}" if check.get("caption") else ""
     return (
         f'<li id="check-{number}"><p>{word(check["result"], "label")}</p>'
-        f'<p class="criterion">{esc(check["criterion"])}</p>'
+        f'<p class="criterion">{marked(check["criterion"], link)}</p>'
         f"{paragraphs(check['did'], link, trail=observed)}"
         f'<p class="small">{pointer}</p></li>')
 
@@ -45,7 +50,7 @@ def _card(number: int, check: dict, review: Review, latest: Round) -> str:
     screenshot = check["screenshot"]
     if (latest.folder / screenshot).is_file():
         source = quote(f"{latest.folder.relative_to(review.work).as_posix()}/{screenshot}")
-        alt = f"Screenshot {number}: {check['criterion']}"
+        alt = f"Screenshot {number}: {prose.plain_text(check['criterion'])}"
         image = f'<img src="{esc(source)}" alt="{esc(alt)}" loading="lazy">'
     else:
         image = f'<p class="missing">Image not found: {esc(screenshot)}</p>'

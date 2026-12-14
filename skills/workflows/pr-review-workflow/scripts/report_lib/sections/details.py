@@ -1,5 +1,7 @@
 """Details: every mechanical fact about the review, placed last and kept quiet."""
 
+from __future__ import annotations
+
 from ..loading import Review
 from .common import bullet_list, esc, marked, per_round, with_ids_linked
 
@@ -18,9 +20,9 @@ def details(review: Review, link) -> str:
     skipped = [(r["n"], esc(path)) for r in data["rounds"] for path in r["skipped"]]
     body.append(bullet_list("Skipped files", per_round(skipped)))
     judged = [
-        (r.n, _judgement(j, link)) for r in review.rounds if r.findings is not None for j in r.findings.get("judgement") or []]
+        (r.n, _judgement(j, link)) for r in review.rounds if r.findings is not None for j in r.findings["judgement"]]
     body.append(bullet_list("Judging record", per_round(judged)))
-    dropped = [(n, f"{esc(f['id'])} · {esc(f['title'])}") for n, f in review.dropped_findings()]
+    dropped = [(n, f"{esc(f['id'])} · {marked(f['title'], link)}") for n, f in review.dropped_findings()]
     body.append(bullet_list("Dropped findings", per_round(dropped)))
     body += [
         f"<p>Round {r.n} was written before this report existed and is not shown.</p>"

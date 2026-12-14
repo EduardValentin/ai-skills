@@ -1,5 +1,7 @@
 """Code references: a repository path, a line or line range, and an optional label."""
 
+from __future__ import annotations
+
 import os
 import re
 from dataclasses import dataclass

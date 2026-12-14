@@ -6,6 +6,7 @@
   },
   "worktree": "/tmp/sample-worktree",
   "checkout": "/tmp/sample-checkout",
+  "qa": true,
   "rounds": [
     {"n": 1, "head": "9f3b7c2e4a1d58606b9e0c7d2a4f81e35c6b7a90", "base": "3d8e1a5c7b920f4e6a1c9d03b57e82f4a6c1d7e5", "skipped": ["package-lock.json"]}
   ],
