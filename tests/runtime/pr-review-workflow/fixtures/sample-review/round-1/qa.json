@@ -1,0 +1,10 @@
+{
+  "verdict": "BUGS FOUND",
+  "summary": "Captures and the ledger work for a normal run. A recipe with a hidden element stops after the first viewport.",
+  "checks": [
+    {"criterion": "A run with a correct fixture variable prints no warning", "result": "passed", "did": "Ran the capture with the variable set as the note names it.", "screenshot": "qa/1.png", "caption": "The terminal output ends with no warning line."},
+    {"criterion": "A missing selector skips only that row and side", "result": "passed", "did": "Ran a recipe whose selector matches nothing at the first viewport.", "screenshot": "qa/2.png", "caption": "One error line reports the skipped viewports."},
+    {"criterion": "A hidden element still fails per viewport", "result": "failed", "did": "Ran a recipe whose element exists but is hidden.", "screenshot": "qa/3.png", "caption": "The row stops after the first viewport instead of failing at each."}
+  ],
+  "environment": {"browser": "Chromium", "node": "present", "fixture": "archived exercises"}
+}

@@ -1,0 +1,16 @@
+{
+  "pr": {
+    "number": 9614,
+    "title": "Parity harness: fail-fast captures and shared contrast findings",
+    "url": "https://example.com/acme/tools/pull/9614"
+  },
+  "worktree": "/tmp/sample-worktree",
+  "checkout": "/tmp/sample-checkout",
+  "rounds": [
+    {"n": 1, "head": "a41c7e9", "base": "main", "skipped": ["package-lock.json"]}
+  ],
+  "decisions": [
+    {"round": 1, "kind": "drop", "finding": "F5", "value": "drop", "date": "2026-12-14"},
+    {"round": 1, "kind": "severity", "finding": "F3", "value": "should fix", "date": "2026-12-14"}
+  ]
+}

@@ -113,3 +113,12 @@ def test_the_command_line_reports_and_exits(tmp_path):
     assert run("validate", "qa", bad).returncode == 1
     assert run("validate", "nope", good).returncode == 2
     assert json.loads(run("example", "findings").stdout) == schemas.EXAMPLES["findings"]
+
+
+SAMPLE = Path(__file__).parent / "fixtures" / "sample-review"
+
+
+def test_the_sample_review_is_valid():
+    for path in sorted(SAMPLE.rglob("*.json")):
+        kind = "review" if path.name == "review.json" else path.stem
+        assert validation.validate(kind, json.loads(path.read_text()), path.parent) == [], path.name
