@@ -311,7 +311,7 @@ color = "blue"
 id = "findings-judge"
 tier = "top"
 source = "findings-judge.md"
-description = "Judge of proposed rectifications to a pull request review's findings, accepting or rejecting each against the evidence and editing only the affected findings and the verdict."
+description = "Judge of proposed rectifications to a pull request review's findings, including the owner's own findings, accepting or rejecting each against the evidence and editing only the affected findings and the verdict."
 groups = ["pr-review-workflow"]
 
 [agent.codex]
