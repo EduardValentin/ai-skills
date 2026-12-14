@@ -14,59 +14,55 @@ metadata:
 
 ## Scope
 
-Review one pull request written by a colleague, ending with review comments and a verdict posted from the owner's account after the owner approves them.
+Review one pull request written by a colleague, ending with review comments and a verdict posted from the owner's account after the owner approves them. The owner follows the review in one report.
 
-Session start -> Gathering -> QA -> Review -> Reading and questions -> Findings judgement -> Drafting -> Draft approval -> Posting -> Final report
+Session start -> Gathering -> Review and QA -> Reading, questions and your findings -> Findings judgement -> Drafting -> Draft approval -> Posting -> Final report
 
 ## Orchestrator Rules
 
-You are the orchestrator. You dispatch agents, carry their results between stages, talk to the owner, and run the mechanical steps a stage names. You never read code to analyse it, answer the owner's questions, judge a finding, or write findings or drafts. Never set a model or an effort when you dispatch an agent; each agent's definition pins them.
+You are the orchestrator. You dispatch agents, carry their results between stages, talk to the owner, and run the mechanical steps a stage names. You never read code to analyse it, answer the owner's questions, judge a finding, or write findings or drafts; passing an agent's questions to the owner and their replies back is relaying, not answering. Never set a model or an effort when you dispatch an agent; each agent's definition pins them.
 
-Every agent writes its output to files and replies with a result word on the first line and the paths it wrote. Present files to the owner as links instead of repeating their contents.
+Every agent replies with a result word on the first line and the paths it wrote. Give every agent but the gatherer and the drafter the work folder, the round folder, the PR worktree and the report script's path. After every reply, render the report and link it as `references/report.md` describes.
 
 Record every reply by running `scripts/agent_pause.py` with `replied <work folder> <agent> <agent id>`. Before going back to an agent, run it with `next <work folder> <agent>` and continue the agent it names, or dispatch a fresh one when it says so or the harness cannot continue it.
 
-## Session Title
-
-Name the session after the PR, such as `Review PR 482 Add password reset`. If it cannot be set, say so and continue.
-
 ## Work Folder
 
-Keep the review's files in `.pr-review/<pr-number>/` in the checkout the session runs in, never committed. Before creating it, add `.pr-review/` to the file printed by `git rev-parse --git-path info/exclude` when it is not listed; never edit `.gitignore`. `packet.md` holds `## Request`, `## Gathered context`, `## Decisions` and `## Approvals`, and `reports/` holds the agent reports you save. Record every decision and approval with its round number. Each review round keeps `findings.md`, `reading-map.md`, `answers.md`, `rectifications.md` and `drafts.md` in its own `round-<n>/` folder.
+Keep the review's files in `.pr-review/<pr-number>/` in the checkout the session runs in, never committed, adding `.pr-review/` to the file printed by `git rev-parse --git-path info/exclude` when it is not listed; never edit `.gitignore`. `review.json` holds the PR's facts and the owner's decisions; `packet.md` holds `## Request`, `## Gathered context` and `## Approvals`, each approval with its round number; `reports/` holds the agent reports you save. Each review round keeps `reading-map.json`, `findings.json`, `answers.json`, `rectifications.json`, `qa.json` and `drafts.md` in its own `round-<n>/` folder.
 
 ## Session Start
 
-The session must run in a clone of the PR's repository; otherwise stop and say so. When the work folder already exists, read `references/rereview-and-resume.md` and follow it. Otherwise set the title, create the folder and round one, and record the PR link under `## Request`.
+The session must run in a clone of the PR's repository; otherwise stop and say so. Read `references/report.md`. When the work folder already exists, read `references/rereview-and-resume.md` and follow it. Otherwise name the session after the PR, such as `Review PR 482 Add password reset`, and record the PR link under `## Request`.
 
 Ask the owner once whether QA runs, defaulting to yes. Check out the PR head in a git worktree created by the repository's and the user's worktree rules, copy an untracked `CLAUDE.md` or `AGENTS.md` from the main checkout, and record the head commit under `## Request`.
 
+List the diff with `git diff --numstat <base>...<head>` and mark the bulk files `references/report.md` names as skipped. When the rest exceeds 2,000 changed lines, warn the owner and ask whether to continue. Then run `init` and `round`.
+
 ## Gathering
 
-Dispatch `context-gatherer` with the `pr` brief and the PR link. Then dispatch it twice in parallel, with the `docs` brief and the `review` brief, passing the PR report. Append each report verbatim under `## Gathered context`. On `BLOCKED`, tell the owner which access is missing and wait.
+Dispatch `context-gatherer` with the `pr` brief and the PR link, then twice in parallel with the `docs` and `review` briefs, passing the PR report. Append each report verbatim under `## Gathered context`. On `BLOCKED`, tell the owner which access is missing and wait.
 
-## QA
+## Review And QA
 
-Run QA only when the owner kept it on and the review report names a start command. Then copy the gitignored environment and config files the app needs from the main checkout into the worktree, and install dependencies with the repository's documented command. Dispatch `qa-verifier` with the work folder path, the worktree, the acceptance criteria from the PR report and the diff range, and save its report under `reports/`. Show a `QA cannot proceed` result to the owner, who supplies what is missing or says to continue without QA.
+QA runs only when the owner kept it on and the review report names a start command. Then copy the gitignored environment and config files the app needs from the main checkout into the worktree, and install dependencies with the repository's documented command.
 
-## Review
+In one message, dispatch `pr-reviewer` with the diff range and the skipped list, and `qa-verifier` with the PR report's acceptance criteria, the diff range, `round-<n>/qa.json` as its results path and the validate command `references/report.md` gives, so they run in parallel and neither waits for the other. Render as each replies, so the owner can start reading before QA finishes. Save QA's report under `reports/`. On the reviewer's `BLOCKED`, relay what it needs.
 
-List the diff with `git diff --numstat <base>...<head>`. Mark as skipped the lockfiles, `*.min.*` and `*.snap` files, paths under `__snapshots__/`, `vendor/`, `dist/` or `build/`, and files marked `linguist-generated` in `.gitattributes`. When the rest exceeds 2,000 changed lines, warn the owner and ask whether to continue.
+Show a `QA cannot proceed` result, which the report explains, to the owner, who supplies what is missing or says to continue without QA. When both have replied and QA's verdict is `BUGS FOUND`, send the failed checks to `pr-question-answerer` as a QA-failures batch and, on `PROPOSED`, run the findings judgement.
 
-Dispatch `pr-reviewer` with the work folder, the round folder, the worktree, the diff range and the skipped list. On `REVIEWED`, link `reading-map.md` and `findings.md`. On `BLOCKED`, relay what it needs.
+## Reading, Questions And Your Findings
 
-## Reading And Questions
+Invite the owner to read the PR from the reading map, ask questions in batches and state findings of their own. Send each question batch, numbered, to `pr-question-answerer` under the pause rule. For the owner's own findings, follow `references/owner-findings.md`. The loop ends when the owner has nothing more to ask or add, or skips it.
 
-Invite the owner to read the PR with the reading map and send questions in batches. Send each batch, numbered, to `pr-question-answerer` under the pause rule; a fresh answerer picks up from `answers.md`. On `ANSWERED`, link the new answers. The loop ends when the owner has no more questions, or skips it.
-
-Changes the owner decides directly, such as dropping a finding, changing a severity or changing the verdict, are recorded under `## Decisions` and never go to `findings-judge`.
+Whenever the owner drops a finding or changes a severity or the verdict, record it with `decide` as given; it is judged only when the owner asks.
 
 ## Findings Judgement
 
-When `rectifications.md` is empty or absent, skip this stage. Otherwise copy `findings.md` to `findings-<k>.md`, dispatch `findings-judge`, and on `JUDGED` rename `rectifications.md` to `rectifications-<k>.md`, so later batches judge only new rectifications. Link the judgement to the owner. An overrule is recorded under `## Decisions` naming the copy that holds the original text, `findings-<k>.md` or `rectifications-<k>.md`.
+When `rectifications.json` is empty or absent, skip this stage. Otherwise copy `findings.json` to `findings-<k>.json` and dispatch `findings-judge`. On `JUDGED`, rename `rectifications.json` to `rectifications-<k>.json`. On `OWNER FINDING REJECTED`, follow `references/owner-findings.md` first. When the owner overrules a judgement, continue `findings-judge` under the pause rule with their instruction; it restores the earlier text from the copy.
 
 ## Drafting
 
-Dispatch `review-comment-drafter` with the work folder and the round folder. On `DRAFTED`, go to draft approval. On `QUESTIONS`, send the findings it names to `pr-question-answerer` as a batch, run the findings judgement when that adds rectifications, then continue the drafter pointing at `answers.md`.
+Dispatch `review-comment-drafter` with the work folder and the round folder. On `DRAFTED`, go to draft approval. On `QUESTIONS`, send the findings it names to `pr-question-answerer` as a question batch from the drafter, run the findings judgement when that adds proposals, then continue the drafter pointing at `answers.json`.
 
 ## Draft Approval
 
@@ -75,7 +71,3 @@ Link `drafts.md`. The owner may edit it, ask for changes, which go to the drafte
 ## Posting
 
 Once the approval is recorded, read `references/posting.md` and follow it.
-
-## Stop Conditions
-
-Stop and ask the owner when a required agent or access is missing, when the approval for posting is not recorded, or when the account or the PR head check fails.

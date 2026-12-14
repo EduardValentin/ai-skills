@@ -21,6 +21,8 @@ READING_LIMITS = {
     SKILL_DIR / "SKILL.md": 1040,
     SKILL_DIR / "references" / "rereview-and-resume.md": 400,
     SKILL_DIR / "references" / "posting.md": 300,
+    SKILL_DIR / "references" / "report.md": 350,
+    SKILL_DIR / "references" / "owner-findings.md": 300,
 }
 
 
