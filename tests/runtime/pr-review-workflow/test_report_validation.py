@@ -1,0 +1,115 @@
+"""The report script validates every JSON kind and renders prose safely."""
+
+import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SCRIPTS = REPO_ROOT / "skills" / "workflows" / "pr-review-workflow" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from report_lib import prose, refs, schemas, validation  # noqa: E402
+
+
+def findings_with(parts=True, **changes):
+    doc = copy.deepcopy(schemas.EXAMPLES["findings"])
+    finding = doc["findings"][0]
+    finding.update(changes)
+    if not parts:
+        for key in ("problem", "introducedBy", "evidence", "fix"):
+            finding.pop(key, None)
+    return doc
+
+
+def qa_with(**changes):
+    doc = copy.deepcopy(schemas.EXAMPLES["qa"])
+    doc["checks"][0].update(changes)
+    return doc
+
+
+def write(folder, name, document):
+    path = folder / name
+    path.write_text(json.dumps(document))
+    return path
+
+
+def run(*args):
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "review_report.py"), *map(str, args)],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_every_example_is_valid():
+    for kind in schemas.KINDS:
+        assert validation.validate(kind, schemas.EXAMPLES[kind]) == [], kind
+
+
+def test_a_finding_needs_all_four_parts_unless_it_is_a_nit():
+    doc = findings_with(severity="should fix", fix=None)
+    assert validation.validate("findings", doc) == ["findings[0].fix: required unless the severity is nit"]
+    assert validation.validate("findings", findings_with(severity="nit", note="Rename it.", parts=False)) == []
+
+
+def test_a_prose_field_over_its_limit_is_named_with_both_counts():
+    doc = findings_with(problem="word " * 71)
+    assert validation.validate("findings", doc) == ["findings[0].problem: 71 words, the limit is 70"]
+
+
+def test_a_commit_hash_in_prose_is_rejected():
+    doc = findings_with(evidence="Introduced in aa97917 by the rewrite.")
+    assert validation.validate("findings", doc) == [
+        "findings[0].evidence: looks like a commit hash (aa97917); mechanical details belong in the Details section"]
+
+
+def test_a_malformed_reference_is_named():
+    doc = findings_with(evidence="See [[src/a.ts]] for the guard.")
+    assert validation.validate("findings", doc) == ["findings[0].evidence: reference src/a.ts has no line"]
+
+
+def test_markup_other_than_bold_code_and_references_is_rejected():
+    for text in ["# Heading", "- item", "[link](http://x)", "line one\nline two"]:
+        assert validation.validate("findings", findings_with(problem=text)), text
+
+
+def test_reference_urls_survive_awkward_paths():
+    ref = refs.parse_ref("src/my file#1.ts:42-57|the guard")
+    assert (ref.path, ref.line, ref.end_line, ref.label) == ("src/my file#1.ts", 42, 57, "the guard")
+    assert refs.vscode_url(Path("/work/tree"), ref) == "vscode://file/work/tree/src/my%20file%231.ts:42"
+
+
+def test_prose_is_escaped_before_it_is_marked_up():
+    html = prose.to_html("<script>x</script> **bold** `a<b` [[src/a.ts:3]]", lambda ref: "vscode://x")
+    assert html == ('&lt;script&gt;x&lt;/script&gt; <strong>bold</strong> <code>a&lt;b</code> '
+                    '<a href="vscode://x">a.ts:3</a>')
+
+
+def test_a_reference_counts_as_one_word():
+    assert prose.word_count("See [[src/a.ts:3|the long label here]] and **now**") == 4
+
+
+def test_a_missing_screenshot_is_named_when_a_base_dir_is_given(tmp_path):
+    doc = qa_with(screenshot="qa/login.png")
+    assert validation.validate("qa", doc, tmp_path) == ["checks[0].screenshot: qa/login.png does not exist"]
+    assert validation.validate("qa", doc) == []
+
+
+def test_ids_are_unique_and_match_their_source():
+    assert validation.validate("findings", findings_with(id="O1", source="agent")) == [
+        "findings[0].id: an agent finding is numbered F1, F2, ..."]
+
+
+def test_unknown_fields_are_named():
+    doc = findings_with(colour="red")
+    assert validation.validate("findings", doc) == ["findings[0].colour: unknown field"]
+
+
+def test_the_command_line_reports_and_exits(tmp_path):
+    good, bad = write(tmp_path, "g.json", schemas.EXAMPLES["qa"]), write(tmp_path, "b.json", {"verdict": "FINE"})
+    assert run("validate", "qa", good).returncode == 0 and run("validate", "qa", good).stdout.strip() == "OK"
+    assert run("validate", "qa", bad).returncode == 1
+    assert run("validate", "nope", good).returncode == 2
+    assert json.loads(run("example", "findings").stdout) == schemas.EXAMPLES["findings"]
