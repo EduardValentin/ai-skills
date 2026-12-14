@@ -8,8 +8,7 @@
     {"ref": "tests/runtime/visual-parity-verification/test_harness_fixes.py:1", "summary": "Thirty-six new tests. Read them to see the intended behaviour of each feature."}
   ],
   "appendix": [
-    {"title": "Ledger template", "text": "The template starts with `Session`, `Viewport set` and `Theme` placeholder lines. The new header check and `--set-header` exist for these lines, and one added clause in the workflow skill tells implementers to fill them."},
-    {"title": "Step timeout trade-off", "text": "A `waitFor` step now gets 5 seconds instead of the old 30 second `--timeout`, and only `--step-timeout` raises it. A wait on data slower than that marks the step dead and skips the later viewports of that row and side. The PR presents this as intended fail-fast behaviour, which matters for a project with a slow backend."},
+    {"title": "Who fills the ledger header", "text": "One added clause in the workflow skill tells implementers to fill the ledger's header lines, so the new check fails only when an implementer skips that step."},
     {"title": "Shared prototype", "text": "Rows that share a prototype root capture it once and copy it to the others, so a failed share is now logged once per row."}
   ]
 }

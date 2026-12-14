@@ -1,11 +1,11 @@
 {
   "verdict": "BUGS FOUND",
-  "summary": "A correctly set variable written bare or quoted runs without a warning. A variable named in a backticked note still prints the unset warning.",
+  "summary": "Bare and quoted notes work, but a correctly set variable named in a backticked note still prints the unset warning.",
   "checks": [
     {
-      "criterion": "A variable set as a bare or quoted note names it prints no warning",
+      "criterion": "A correctly set variable named in a bare or quoted note prints no warning",
       "result": "passed",
-      "did": "Ran the capture with the variable set as a bare note names it.",
+      "did": "Ran the capture twice, with the variable set to the value a bare and then a quoted note names.",
       "screenshot": "qa/1.png",
       "caption": "The terminal output ends with no warning line."
     },
@@ -26,7 +26,7 @@
   ],
   "environment": {
     "browser": "Chromium",
-    "node": "present",
+    "node": "22.11.0",
     "fixture": "archived exercises"
   }
 }

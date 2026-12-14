@@ -35,7 +35,8 @@ def finding(shown: Shown, review: Review, link) -> str:
     is_nit = shown.severity == "nit" and data.get("note")
     parts.append(_nit_line(shown, link) if is_nit else _full(shown, link))
     if data.get("objection"):
-        parts.append(f'<p class="objection"><span class="label">Objection</span> {marked(data["objection"], link)}</p>')
+        objection = marked(data["objection"], link)
+        parts.append(f'<p class="objection"><span class="label">The judge’s objection</span> {objection}</p>')
     classes = "finding nit" if is_nit else "finding"
     return f'<article class="{classes}" id="{esc(shown.anchor)}">{"".join(parts)}</article>'
 
@@ -59,8 +60,8 @@ def _full(shown: Shown, link) -> str:
 
 def _nit_line(shown: Shown, link) -> str:
     data = shown.finding
-    location = f" · {code_ref(data['location'], link)}" if data.get("location") else ""
-    return f'<p><span class="label">{_label(shown)}</span> {marked(data["note"], link)}{location}</p>'
+    location = f"{code_ref(data['location'], link)} — " if data.get("location") else ""
+    return f'<p><span class="label">{_label(shown)}</span> {location}{marked(data["note"], link)}</p>'
 
 
 def _related(related: dict, review: Review, link) -> str:

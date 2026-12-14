@@ -82,6 +82,8 @@ def _text(name):
     return Text(LIMITS[name])
 
 
+PROPOSAL_ACTIONS = ("withdraw", "correct", "add")
+
 RELATED = Shape({"to": Plain(), "how": _text("related.how")})
 
 FINDING = Shape(
@@ -153,6 +155,8 @@ SCHEMAS = {
             }),
             "judgement": Seq(Shape({
                 "proposal": Plain(),
+                "action": Choice(PROPOSAL_ACTIONS),
+                "target": Plain(),
                 "outcome": Choice(("accepted", "rejected")),
                 "reason": _text("judgement.reason"),
             })),
@@ -167,7 +171,7 @@ SCHEMAS = {
                 {
                     "id": Plain(),
                     "source": Choice(("agent", "owner")),
-                    "action": Choice(("withdraw", "correct", "add")),
+                    "action": Choice(PROPOSAL_ACTIONS),
                     "target": Plain(),
                     "reason": _text("proposal.reason"),
                     "evidence": _text("proposal.evidence"),
@@ -242,7 +246,13 @@ EXAMPLES = {
         ],
         "earlier": [{"id": "F7", "round": 1, "state": "standing"}],
         "verdict": {"value": "request changes", "reason": "A stale token can be sent after a long idle period."},
-        "judgement": [{"proposal": "P1", "outcome": "accepted", "reason": "The cited guard does not exist."}],
+        "judgement": [{
+            "proposal": "P1",
+            "action": "withdraw",
+            "target": "F2",
+            "outcome": "rejected",
+            "reason": "The style guide asks for descriptive names, so `tmp` is not the team convention.",
+        }],
     },
     "answers": {
         "questions": [{

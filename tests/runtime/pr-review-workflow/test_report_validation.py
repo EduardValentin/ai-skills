@@ -88,6 +88,21 @@ def test_prose_is_escaped_before_it_is_marked_up():
                     '<a href="vscode://x" title="src/a.ts:3">a.ts:3</a>')
 
 
+def test_finding_ids_link_only_where_an_anchor_exists():
+    anchors = {"F1": "F1", "O2": "round-1-O2"}.get
+    html = prose.to_html("F1, **O2** and F9 but not `F1` or OF1", lambda ref: "vscode://x", anchors)
+    assert html == ('<a href="#F1">F1</a>, <strong><a href="#round-1-O2">O2</a></strong> '
+                    'and F9 but not <code>F1</code> or OF1')
+
+
+def test_a_judgement_names_the_action_and_target_it_decided():
+    doc = copy.deepcopy(schemas.EXAMPLES["findings"])
+    del doc["judgement"][0]["target"]
+    doc["judgement"][0]["action"] = "remove"
+    assert validation.validate("findings", doc) == [
+        "judgement[0].action: must be one of: withdraw, correct, add", "judgement[0].target: required"]
+
+
 def test_a_reference_counts_as_one_word():
     assert prose.word_count("See [[src/a.ts:3|the long label here]] and **now**") == 4
 

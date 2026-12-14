@@ -1,19 +1,38 @@
 """Markup shared by every section: escaping, prose, code references and attention words."""
 
 import html
+from dataclasses import dataclass
+from pathlib import Path
 
 from .. import prose
-from ..refs import parse_ref
+from ..loading import Review
+from ..refs import Ref, parse_ref, vscode_url
 
 ATTENTION = {"blocking", "should fix", "request changes", "BUGS FOUND", "QA cannot proceed", "failed"}
+
+
+@dataclass(frozen=True)
+class Links:
+    root: Path
+    review: Review
+
+    def __call__(self, ref: Ref) -> str:
+        return vscode_url(self.root, ref)
+
+    def anchor(self, finding_id: str) -> str | None:
+        return self.review.anchor_of(finding_id)
 
 
 def esc(text) -> str:
     return html.escape(str(text), quote=True)
 
 
-def marked(text: str, link) -> str:
-    return prose.to_html(text, link)
+def marked(text: str, link: Links) -> str:
+    return prose.to_html(text, link, link.anchor)
+
+
+def with_ids_linked(text: str, link: Links) -> str:
+    return prose.plain_to_html(text, link.anchor)
 
 
 def word(value: str, kind: str = "") -> str:

@@ -1,7 +1,7 @@
 """The owner's questions with their answers, the latest round first and earlier rounds folded."""
 
 from ..loading import Review
-from .common import esc, marked
+from .common import marked, with_ids_linked
 
 
 def questions(review: Review, link) -> str | None:
@@ -29,7 +29,7 @@ def _owner_questions(answers: dict | None) -> list[dict]:
 
 def _question(question: dict, level: int, link) -> str:
     parts = [
-        f"<h{level}>{esc(question['question'])}</h{level}>",
+        f"<h{level}>{with_ids_linked(question['question'], link)}</h{level}>",
         f'<p class="answer">{marked(question["lead"], link)}</p>',
         *(f"<p>{marked(paragraph, link)}</p>" for paragraph in question["body"]),
     ]

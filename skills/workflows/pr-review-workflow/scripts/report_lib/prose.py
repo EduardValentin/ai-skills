@@ -8,6 +8,8 @@ from .refs import Ref, parse_ref
 
 CODE_OR_REF = re.compile(r"`[^`\n]+`|\[\[(.+?)\]\]")
 MARKUP = re.compile(r"`[^`\n]+`|\[\[(.+?)\]\]|\*\*(.+?)\*\*")
+FINDING_ID = re.compile(r"\b[FO][1-9]\d*\b")
+Anchors = Callable[[str], str | None]
 
 
 def ref_tokens(text: str) -> list[str]:
@@ -23,17 +25,32 @@ def word_count(text: str) -> int:
     return len(single.replace("**", " ").split())
 
 
-def to_html(text: str, link: Callable[[Ref], str]) -> str:
+def to_html(text: str, link: Callable[[Ref], str], anchors: Anchors | None = None) -> str:
     parts, position = [], 0
     for match in MARKUP.finditer(text):
-        parts.append(html.escape(text[position:match.start()], quote=False))
+        parts.append(plain_to_html(text[position:match.start()], anchors))
         position = match.end()
         if match[2] is not None:
-            parts.append(f"<strong>{to_html(match[2], link)}</strong>")
+            parts.append(f"<strong>{to_html(match[2], link, anchors)}</strong>")
         elif match[1] is not None:
             parts.append(_reference(match[1], match[0], link))
         else:
             parts.append(f"<code>{html.escape(match[0][1:-1], quote=False)}</code>")
+    parts.append(plain_to_html(text[position:], anchors))
+    return "".join(parts)
+
+
+def plain_to_html(text: str, anchors: Anchors | None = None) -> str:
+    if anchors is None:
+        return html.escape(text, quote=False)
+    parts, position = [], 0
+    for match in FINDING_ID.finditer(text):
+        anchor = anchors(match[0])
+        if anchor is None:
+            continue
+        parts.append(html.escape(text[position:match.start()], quote=False))
+        parts.append(f'<a href="#{html.escape(anchor, quote=True)}">{match[0]}</a>')
+        position = match.end()
     parts.append(html.escape(text[position:], quote=False))
     return "".join(parts)
 

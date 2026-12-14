@@ -5,7 +5,7 @@ from .common import code_ref, esc, marked, word
 
 
 def header(review: Review, link) -> str:
-    parts = ['<p class="eyebrow label">Pull request review</p>', f"<h1>{esc(review.review['pr']['title'])}</h1>"]
+    parts = [f"<h1>{esc(review.review['pr']['title'])}</h1>"]
     latest = review.latest
     if latest is not None and latest.findings is not None:
         proposed = latest.findings["verdict"]
@@ -16,10 +16,18 @@ def header(review: Review, link) -> str:
             parts.append(f'<p class="verdict">Proposed verdict: {word(proposed["value"])}</p>')
         if not decided or decided["value"] == proposed["value"]:
             parts.append(f'<p class="verdict-reason">{marked(proposed["reason"], link)}</p>')
-        counts = _counts(review)
-        if counts:
-            parts.append(f'<p class="meta">{counts}</p>')
+    meta = [item for item in (_counts(review), _drafts(review)) if item]
+    if meta:
+        parts.append(f'<p class="meta">{" · ".join(meta)}</p>')
     return f'<header class="masthead">{"".join(parts)}</header>'
+
+
+def _drafts(review: Review) -> str:
+    latest = review.latest
+    if latest is None or not (latest.folder / "drafts.md").is_file():
+        return ""
+    drafts = f"{latest.folder.relative_to(review.work).as_posix()}/drafts.md"
+    return f'<a href="{esc(drafts)}">Drafted comments</a>'
 
 
 def _counts(review: Review) -> str:

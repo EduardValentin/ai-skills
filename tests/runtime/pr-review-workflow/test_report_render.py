@@ -172,6 +172,9 @@ class Page:
     def first_line_of(self, finding_id):
         return self.finding(finding_id).elements()[0]
 
+    def check(self, number):
+        return [n for n in self.by_id("qa").walk() if n.tag == "li" and n.parent.tag == "ol"][number - 1]
+
     def has_objection(self, finding_id):
         return any("objection" in n.classes() for n in self.finding(finding_id).walk())
 
@@ -230,6 +233,7 @@ def test_the_sample_renders_every_section_in_order(tmp_path):
     assert [s["id"] for s in page.sections()] == [
         "reading-map", "findings", "your-findings", "qa", "questions", "details"]
     assert page.contents_links() == ["#" + s["id"] for s in page.sections()]
+    assert all(not item.classes() for item in page.all("nav")[0].walk() if item.tag == "li")
 
 
 def test_mechanical_facts_appear_only_in_details(tmp_path):
@@ -303,7 +307,7 @@ def test_markup_characters_in_titles_criteria_and_captions_stay_text(tmp_path):
     page = render(work)
     assert page.all("b") == []
     assert ("Title " + seed) in page.finding("F1").text()
-    assert ("Criterion " + seed) in page.text_of("qa") and ("Caption " + seed) in page.captions()[0].text()
+    assert ("Criterion " + seed) in page.text_of("qa") and ("Caption " + seed) in page.check(1).text()
     assert page.images()[0].attrs["alt"] == "Screenshot 1: Criterion " + seed
     names = {name for node in page.root.walk() for name in node.attrs}
     assert names <= {"lang", "charset", "name", "content", "class", "id", "href", "title", "open",
@@ -373,3 +377,55 @@ def test_render_writes_no_bytecode_into_the_skill(tmp_path):
     result = run("render", copy_sample(tmp_path), env=env)
     assert result.returncode == 0, result.stderr
     assert list(SKILL.rglob("__pycache__")) == []
+
+
+def test_a_check_says_what_was_observed_and_its_card_only_names_the_check(tmp_path):
+    work = copy_sample(tmp_path)
+    check = json.loads((work / "round-1" / "qa.json").read_text())["checks"][2]
+    page = render(work)
+    entry = page.check(3).text()
+    assert entry.index(check["did"]) < entry.index(check["caption"])
+    assert [c.text() for c in page.captions()] == ["Check 1", "Check 2", "Check 3"]
+
+
+def test_finding_ids_in_prose_link_only_to_findings_on_the_page(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "findings.json", lambda f: f["verdict"].update(reason="F1 matters, and F5 was dropped."))
+    page = render(work)
+    header = page.all("header")[0]
+    assert "#F1" in header.links() and not any("F5" in href for href in header.links())
+    heading = next(n for n in page.by_id("questions").walk() if n.tag == "h3" and "F2" in n.text())
+    assert heading.links() == ["#F2"]
+
+
+def test_a_judgement_entry_reads_with_its_action_and_target(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "findings.json", lambda f: f.update(judgement=[
+        {"proposal": "P7", "action": "add", "target": "O1", "outcome": "accepted", "reason": "It is real."}]))
+    details = render(work).by_id("details")
+    entry = next(n for n in details.walk() if n.tag == "li" and "It is real." in n.text())
+    assert entry.text() == "Accepted the proposal to add O1: It is real."
+    assert entry.links() == ["#O1"] and "P7" not in details.text()
+
+
+def test_a_nit_line_gives_its_location_before_its_note(tmp_path):
+    work = copy_sample(tmp_path)
+    note = json.loads((work / "round-1" / "findings.json").read_text())["findings"][3]["note"]
+    line = render(work).finding("F4").elements()[0]
+    label, location = line.elements()[:2]
+    assert "label" in label.classes() and "ref" in location.classes()
+    assert line.text().index(location.text()) < line.text().index(note.split("`")[0])
+
+
+def test_the_drafted_comments_link_sits_in_the_header(tmp_path):
+    page = render(copy_sample(tmp_path))
+    assert "round-1/drafts.md" in page.all("header")[0].links()
+    assert "round-1/drafts.md" not in page.by_id("details").links()
+
+
+def test_a_skip_link_leads_the_page_to_its_main_content(tmp_path):
+    page = render(copy_sample(tmp_path))
+    first = page.body().elements()[0]
+    assert first.tag == "a" and first.attrs["href"] == "#main"
+    assert page.by_id("main").tag == "main"
+    assert page.all("header")[0].elements()[0].tag == "h1"
