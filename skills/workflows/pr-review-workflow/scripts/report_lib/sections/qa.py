@@ -29,7 +29,7 @@ def qa(review: Review, link) -> str:
     if cards:
         body.append(
             '<div class="carousel" role="region" aria-label="QA screenshots" tabindex="0">'
-            f'<ul>{"".join(cards)}</ul></div>')
+            f'<ul>{"".join(cards)}</ul></div>{VIEWER}')
     return "".join(body)
 
 
@@ -51,7 +51,21 @@ def _card(number: int, check: dict, review: Review, latest: Round) -> str:
     if (latest.folder / screenshot).is_file():
         source = quote(f"{latest.folder.relative_to(review.work).as_posix()}/{screenshot}")
         alt = f"Screenshot {number}: {prose.plain_text(check['criterion'])}"
-        image = f'<img src="{esc(source)}" alt="{esc(alt)}" loading="lazy">'
+        shown = f"Check {number}, {check['result']}: {prose.plain_text(check['criterion'])}"
+        if check.get("caption"):
+            shown += f" — {prose.plain_text(check['caption'])}"
+        image = (
+            f'<a class="shot" href="{esc(source)}" data-caption="{esc(shown)}">'
+            f'<img src="{esc(source)}" alt="{esc(alt)}" loading="lazy"></a>')
     else:
         image = f'<p class="missing">Image not found: {esc(screenshot)}</p>'
     return f'<li id="screenshot-{number}"><figure>{image}<figcaption>Check {number}</figcaption></figure></li>'
+
+
+VIEWER = (
+    '<dialog class="viewer" aria-label="QA screenshot">'
+    '<p class="viewer-caption"></p>'
+    '<p class="viewer-controls"><button type="button" class="viewer-previous">Previous</button>'
+    '<span class="viewer-count"></span>'
+    '<button type="button" class="viewer-next">Next</button>'
+    '<button type="button" class="viewer-close">Close</button></p></dialog>')

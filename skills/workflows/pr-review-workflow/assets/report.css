@@ -291,6 +291,42 @@ ol.checks p + p { margin-top: 4px; }
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+.carousel a.shot { display: block; cursor: zoom-in; border-radius: 4px; }
+dialog.viewer {
+  width: min(96vw, 1500px);
+  max-width: none;
+  max-height: 96vh;
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+}
+dialog.viewer::backdrop { background: rgb(0 0 0 / 0.72); }
+dialog.viewer img { display: block; width: 100%; max-height: calc(96vh - 150px); object-fit: contain; }
+.viewer-caption { margin-top: 12px; font-family: var(--font-ui); font-size: var(--small-size); line-height: 1.5; }
+.viewer-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  font-family: var(--font-ui);
+  font-size: var(--small-size);
+  color: var(--text-muted);
+}
+.viewer-controls .viewer-close { margin-left: auto; }
+.viewer-controls button {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.viewer-controls button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .carousel figcaption { margin-top: 8px; font-family: var(--font-ui); font-size: var(--small-size); line-height: 1.5; }
 
 /* Questions */
@@ -362,6 +398,7 @@ dl.facts dd { margin: 0; font-family: var(--font-mono); font-size: var(--small-s
   .contents { display: none; }
   details::details-content { content-visibility: visible; display: block; }
   .carousel { overflow: visible; }
+  dialog.viewer { display: none; }
   .carousel ul { flex-wrap: wrap; }
   .carousel li { break-inside: avoid; }
 }

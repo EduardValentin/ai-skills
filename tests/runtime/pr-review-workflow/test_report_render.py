@@ -383,6 +383,19 @@ def test_titles_questions_and_criteria_render_inline_code_and_bold(tmp_path):
     assert page.images()[0].attrs["alt"] == "Screenshot 1: The --fast flag works"
 
 
+def test_each_screenshot_opens_in_the_viewer_and_still_links_to_its_file(tmp_path):
+    page = render(copy_sample(tmp_path))
+    shots = [n for n in page.by_id("qa").walk() if n.tag == "a" and n.attrs.get("class") == "shot"]
+    images = [n for shot in shots for n in shot.walk() if n.tag == "img"]
+    assert len(shots) == len(images) == 3
+    assert all(shot.attrs["href"] == image.attrs["src"] for shot, image in zip(shots, images))
+    assert all(shot.attrs["data-caption"].startswith("Check ") for shot in shots)
+    viewers = [n for n in page.by_id("qa").walk() if n.tag == "dialog"]
+    assert len(viewers) == 1
+    assert [n.text().strip() for n in viewers[0].walk() if n.tag == "button"] == ["Previous", "Next", "Close"]
+    assert "showModal" in page.script_text() and page.script_srcs() == []
+
+
 def test_text_from_the_data_is_never_markup(tmp_path):
     work = copy_sample(tmp_path)
     edit(work / "review.json", lambda r: r["pr"].update(title='<script>alert(1)</script> "quoted" & more'))
@@ -411,7 +424,7 @@ def test_markup_characters_in_titles_criteria_and_captions_stay_text(tmp_path):
     assert page.images()[0].attrs["alt"] == "Screenshot 1: Criterion " + seed
     names = {name for node in page.root.walk() for name in node.attrs}
     assert names <= {"lang", "charset", "name", "content", "class", "id", "href", "title", "open",
-                     "role", "aria-label", "tabindex", "src", "alt", "loading"}
+                     "role", "aria-label", "tabindex", "src", "alt", "loading", "type", "data-caption"}
 
 
 def test_decisions_change_what_is_shown(tmp_path):

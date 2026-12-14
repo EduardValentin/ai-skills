@@ -9,6 +9,7 @@ from . import loading, sections
 from .sections.common import Links, esc
 
 STYLESHEET = Path(__file__).resolve().parents[2] / "assets" / "report.css"
+SCRIPT = Path(__file__).resolve().parents[2] / "assets" / "report.js"
 SECTIONS = (
     ("reading-map", "Reading map", sections.reading_map),
     ("findings", "Findings", sections.findings),
@@ -33,6 +34,7 @@ def render_page(review: loading.Review) -> str:
     return PAGE.format(
         title=esc(review.review["pr"]["title"]),
         css=STYLESHEET.read_text(encoding="utf-8"),
+        script=SCRIPT.read_text(encoding="utf-8"),
         header=sections.header(review, link),
         contents=_contents(present),
         body=body,
@@ -65,6 +67,8 @@ PAGE = """<!doctype html>
 {contents}
 <main id="main">{body}</main>
 </div>
+<script>
+{script}</script>
 </body>
 </html>
 """
