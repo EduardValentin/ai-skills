@@ -219,8 +219,8 @@ EXAMPLE_FINDING = {
                 "[[src/auth/login.ts:18]].",
     "fix": "Compare the expiry before returning the cached token, and fetch a new one when it has passed:\n"
            "```ts\n"
-           "if (cache.token.expiresAt <= Date.now()) {\n"
-           "  cache.token = await fetchToken();\n"
+           "if (cache.entry.expiresAt <= Date.now()) {\n"
+           "  cache.entry = await fetchEntry();\n"
            "}\n"
            "```",
 }
