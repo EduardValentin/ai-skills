@@ -8,6 +8,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = REPO_ROOT / "skills" / "workflows" / "pr-review-workflow" / "scripts"
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPTS))
 
 from report_lib import prose, refs, schemas, validation  # noqa: E402
@@ -84,7 +85,7 @@ def test_reference_urls_survive_awkward_paths():
 def test_prose_is_escaped_before_it_is_marked_up():
     html = prose.to_html("<script>x</script> **bold** `a<b` [[src/a.ts:3]]", lambda ref: "vscode://x")
     assert html == ('&lt;script&gt;x&lt;/script&gt; <strong>bold</strong> <code>a&lt;b</code> '
-                    '<a href="vscode://x">a.ts:3</a>')
+                    '<a href="vscode://x" title="src/a.ts:3">a.ts:3</a>')
 
 
 def test_a_reference_counts_as_one_word():

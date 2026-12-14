@@ -11,8 +11,8 @@ INIT_ARGS = ("--number", "1", "--title", "A change", "--url", "https://h/pr/1",
              "--worktree", "/w/tree", "--checkout", "/w/main")
 
 
-def run(*args):
-    return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True)
+def run(*args, cwd=None):
+    return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True, cwd=cwd)
 
 
 def init(work):
@@ -56,3 +56,10 @@ def test_an_invalid_severity_or_verdict_is_refused(tmp_path):
     work = ready(tmp_path)
     assert run("decide", work, "severity", "F1", "huge").returncode == 1
     assert run("decide", work, "verdict", "ship it").returncode == 1
+
+
+def test_init_stores_relative_folders_as_absolute_paths(tmp_path):
+    assert run("init", "work", "--number", "1", "--title", "A change", "--url", "https://h/pr/1",
+               "--worktree", "tree", "--checkout", "../main", cwd=tmp_path).returncode == 0
+    review = json.loads((tmp_path / "work" / "review.json").read_text())
+    assert (review["worktree"], review["checkout"]) == (str(tmp_path / "tree"), str(tmp_path.parent / "main"))

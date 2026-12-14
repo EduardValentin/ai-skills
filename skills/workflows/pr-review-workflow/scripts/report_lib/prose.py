@@ -43,4 +43,5 @@ def _reference(token: str, raw: str, link: Callable[[Ref], str]) -> str:
         ref = parse_ref(token)
     except ValueError:
         return html.escape(raw, quote=False)
-    return f'<a href="{html.escape(link(ref), quote=True)}">{html.escape(ref.text, quote=False)}</a>'
+    href, title = html.escape(link(ref), quote=True), html.escape(ref.location, quote=True)
+    return f'<a href="{href}" title="{title}">{html.escape(ref.text, quote=False)}</a>'

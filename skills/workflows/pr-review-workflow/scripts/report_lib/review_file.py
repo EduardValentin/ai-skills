@@ -1,6 +1,7 @@
 """Create and update a work folder's review.json, validating before every write."""
 
 import json
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -21,8 +22,8 @@ def init_review(work, number, title, url, worktree, checkout):
         raise ReviewFileError(f"{_path(work)} already exists")
     review = {
         "pr": {"number": number, "title": title, "url": url},
-        "worktree": worktree,
-        "checkout": checkout,
+        "worktree": os.path.abspath(worktree),
+        "checkout": os.path.abspath(checkout),
         "rounds": [],
         "decisions": [],
     }

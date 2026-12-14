@@ -17,6 +17,11 @@ class Ref:
     label: str | None = None
 
     @property
+    def location(self) -> str:
+        lines = f"{self.line}-{self.end_line}" if self.end_line else str(self.line)
+        return f"{self.path}:{lines}"
+
+    @property
     def text(self) -> str:
         return self.label or f"{os.path.basename(self.path)}:{self.line}"
 

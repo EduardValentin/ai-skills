@@ -16,6 +16,7 @@ SAMPLE = Path(__file__).parent / "fixtures" / "sample-review"
 SAMPLE_PR_URL = "https://example.com/acme/tools/pull/9614"
 SEVERITY_DECISION_ID = "F3"
 SEVERITY_DECISION_VALUE = "should fix"
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPTS))
 
 from report_lib import render as report_render  # noqa: E402
@@ -175,10 +176,10 @@ class Page:
         return any("objection" in n.classes() for n in self.finding(finding_id).walk())
 
 
-def run(*args, env=None):
+def run(*args, env=None, cwd=None):
     return subprocess.run(
         [sys.executable, str(SCRIPTS / "review_report.py"), *map(str, args)],
-        capture_output=True, text=True, env=env,
+        capture_output=True, text=True, env=env, cwd=cwd,
     )
 
 
@@ -245,7 +246,28 @@ def test_links_open_the_worktree_and_fall_back_to_the_checkout(tmp_path):
     links = render(work).code_links()
     assert links and all(href.startswith("vscode://file" + quote(str(tmp_path / "tree"))) for href in links)
     (tmp_path / "tree").rmdir()
-    assert all(quote(str(tmp_path / "main")) in href for href in render(work).code_links())
+    links = render(work).code_links()
+    assert links and all(quote(str(tmp_path / "main")) in href for href in links)
+
+
+def test_relative_folders_resolve_against_the_work_folder_from_any_directory(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "review.json", lambda r: r.update(worktree="../tree", checkout="../main"))
+    (tmp_path / "tree").mkdir()
+    elsewhere = tmp_path / "elsewhere" / "deeper"
+    elsewhere.mkdir(parents=True)
+    for argument, cwd in ((work, elsewhere), (Path("work"), tmp_path)):
+        result = run("render", argument, cwd=cwd)
+        assert result.returncode == 0, result.stderr
+        links = Page((work / "report.html").read_text()).code_links()
+        assert links and all(href.startswith("vscode://file" + quote(str(tmp_path / "tree") + "/")) for href in links)
+
+
+def test_code_references_in_prose_carry_their_full_path(tmp_path):
+    page = render(copy_sample(tmp_path))
+    titles = [n.attrs.get("title") for n in page.all("a") if n.attrs.get("href", "").startswith("vscode:")]
+    assert "skills/ui-ux/visual-parity-verification/scripts/parity_diff/findings.py:86-96" in titles
+    assert all(titles)
 
 
 def test_a_partial_work_folder_renders_what_exists(tmp_path):
@@ -263,6 +285,29 @@ def test_text_from_the_data_is_never_markup(tmp_path):
     page = render(work)
     assert "alert(1)" not in page.script_text()
     assert '<script>alert(1)</script> "quoted" & more' in page.text_of_header()
+
+
+def test_a_pr_url_that_is_not_web_is_shown_as_text(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "review.json", lambda r: r["pr"].update(url="javascript:alert(1)"))
+    page = render(work)
+    assert not any(href.startswith("javascript:") for href in page.root.links())
+    assert "javascript:alert(1)" in page.text_of("details")
+
+
+def test_markup_characters_in_titles_criteria_and_captions_stay_text(tmp_path):
+    work = copy_sample(tmp_path)
+    seed = '<b x="1"> & "'
+    edit(work / "round-1" / "findings.json", lambda f: f["findings"][0].update(title="Title " + seed))
+    edit(work / "round-1" / "qa.json", lambda q: q["checks"][0].update(criterion="Criterion " + seed, caption="Caption " + seed))
+    page = render(work)
+    assert page.all("b") == []
+    assert ("Title " + seed) in page.finding("F1").text()
+    assert ("Criterion " + seed) in page.text_of("qa") and ("Caption " + seed) in page.captions()[0].text()
+    assert page.images()[0].attrs["alt"] == "Screenshot 1: Criterion " + seed
+    names = {name for node in page.root.walk() for name in node.attrs}
+    assert names <= {"lang", "charset", "name", "content", "class", "id", "href", "title", "open",
+                     "role", "aria-label", "tabindex", "src", "alt", "loading"}
 
 
 def test_decisions_change_what_is_shown(tmp_path):

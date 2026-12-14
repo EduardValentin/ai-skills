@@ -7,7 +7,7 @@ from .common import bullet_list, esc, marked, per_round
 def details(review: Review, link) -> str:
     data = review.review
     pr = data["pr"]
-    facts = [("Pull request", f'#{esc(pr["number"])} · <a href="{esc(pr["url"])}">{esc(pr["url"])}</a>')]
+    facts = [("Pull request", f'#{esc(pr["number"])} · {_web_link(pr["url"])}')]
     for r in data["rounds"]:
         facts.append((f"Round {r['n']} head", esc(r["head"])))
         facts.append((f"Round {r['n']} base", esc(r["base"])))
@@ -30,6 +30,12 @@ def details(review: Review, link) -> str:
         drafts = f"{latest.folder.relative_to(review.work).as_posix()}/drafts.md"
         body.append(f'<p>Drafted comments: <a class="ref" href="{esc(drafts)}">{esc(drafts)}</a></p>')
     return "".join(body)
+
+
+def _web_link(url: str) -> str:
+    if url.startswith(("http://", "https://")):
+        return f'<a href="{esc(url)}">{esc(url)}</a>'
+    return esc(url)
 
 
 def _facts(rows: list[tuple[str, str]]) -> str:

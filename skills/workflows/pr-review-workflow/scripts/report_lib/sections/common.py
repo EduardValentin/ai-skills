@@ -23,8 +23,7 @@ def word(value: str, kind: str = "") -> str:
 
 def code_ref(location: str, link) -> str:
     ref = parse_ref(location)
-    lines = f"{ref.line}-{ref.end_line}" if ref.end_line else str(ref.line)
-    return f'<a class="ref" href="{esc(link(ref))}" title="{esc(f"{ref.path}:{lines}")}">{esc(ref.text)}</a>'
+    return f'<a class="ref" href="{esc(link(ref))}" title="{esc(ref.location)}">{esc(ref.text)}</a>'
 
 
 def per_round(entries: list[tuple[int, str]]) -> list[str]:

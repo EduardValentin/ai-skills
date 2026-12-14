@@ -111,8 +111,6 @@ a:focus-visible, summary:focus-visible, .carousel:focus-visible {
     top: 40px;
     padding-top: 29px;
   }
-  .contents summary { list-style: none; pointer-events: none; }
-  .contents summary::-webkit-details-marker { display: none; }
 }
 
 /* Header */

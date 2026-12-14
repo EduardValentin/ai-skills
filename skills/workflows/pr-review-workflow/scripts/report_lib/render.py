@@ -1,5 +1,6 @@
 """Assemble the sections of a work folder into one self-contained HTML page."""
 
+import os
 from pathlib import Path
 
 from . import loading, refs, sections
@@ -19,8 +20,8 @@ NESTED_IN_CONTENTS = {"your-findings"}
 
 def render_report(work: Path) -> str:
     review = loading.load(work)
-    worktree = Path(review.review["worktree"])
-    root = worktree if worktree.is_dir() else Path(review.review["checkout"])
+    worktree = _from_work_folder(work, review.review["worktree"])
+    root = worktree if worktree.is_dir() else _from_work_folder(work, review.review["checkout"])
 
     def link(ref):
         return refs.vscode_url(root, ref)
@@ -34,6 +35,10 @@ def render_report(work: Path) -> str:
         contents=_contents(present),
         body=body,
     )
+
+
+def _from_work_folder(work: Path, folder: str) -> Path:
+    return Path(os.path.abspath(Path(work).absolute() / folder))
 
 
 def _contents(present) -> str:
