@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from report_lib import schemas, validation  # noqa: E402
+from report_lib import review_file, schemas, validation  # noqa: E402
 
 
 def fail(message):
@@ -44,6 +44,28 @@ def command_example(args):
     return 0
 
 
+def recording(action):
+    try:
+        action()
+    except review_file.ReviewFileError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+def command_init(args):
+    return recording(lambda: review_file.init_review(
+        Path(args.work), args.number, args.title, args.url, args.worktree, args.checkout))
+
+
+def command_round(args):
+    return recording(lambda: review_file.add_round(Path(args.work), args.head, args.base, args.skipped))
+
+
+def command_decide(args):
+    return recording(lambda: review_file.record_decision(Path(args.work), args.kind, args.finding, args.value))
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -55,6 +77,29 @@ def build_parser():
     example = commands.add_parser("example", help="print a valid example of one kind")
     example.add_argument("kind")
     example.set_defaults(run=command_example)
+    start = commands.add_parser("init", help="create review.json in a work folder")
+    start.add_argument("work")
+    start.add_argument("--number", type=int, required=True)
+    for name in ("title", "url", "worktree", "checkout"):
+        start.add_argument(f"--{name}", required=True)
+    start.set_defaults(run=command_init)
+    new_round = commands.add_parser("round", help="record a new review round and create its folder")
+    new_round.add_argument("work")
+    new_round.add_argument("--head", required=True)
+    new_round.add_argument("--base", required=True)
+    new_round.add_argument("--skipped", nargs="*", default=[])
+    new_round.set_defaults(run=command_round)
+    decide = commands.add_parser("decide", help="record an owner decision against the latest round")
+    decide.add_argument("work")
+    kinds = decide.add_subparsers(dest="kind", required=True)
+    for kind, takes_finding, takes_value in (("drop", True, False), ("severity", True, True), ("verdict", False, True)):
+        sub = kinds.add_parser(kind)
+        sub.set_defaults(finding=None, value=None)
+        if takes_finding:
+            sub.add_argument("finding")
+        if takes_value:
+            sub.add_argument("value")
+        sub.set_defaults(run=command_decide)
     return parser
 
 

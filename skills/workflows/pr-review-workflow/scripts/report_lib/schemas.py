@@ -131,8 +131,8 @@ SCHEMAS = {
         "decisions": Seq(Shape({
             "round": Whole(),
             "kind": Choice(("drop", "severity", "verdict")),
-            "finding": Plain(allow_empty=True),
-            "value": Plain(allow_empty=True),
+            "finding": Nullable(Plain()),
+            "value": Nullable(Plain()),
             "date": Plain(),
         })),
     }),
