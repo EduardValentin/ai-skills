@@ -32,7 +32,9 @@ def _owner_questions(answers: dict | None) -> list[dict]:
 
 
 def _question(question: dict, level: int, link) -> str:
+    label = "Question" if level == 3 else "Follow-up"
     parts = [
+        f'<p class="label">{label}</p>',
         f"<h{level}>{marked(question['question'], link)}</h{level}>",
         f'<p class="answer">{marked(question["lead"], link)}</p>',
         *(paragraphs(paragraph, link) for paragraph in question["body"]),
