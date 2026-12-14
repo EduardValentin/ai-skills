@@ -91,6 +91,12 @@ class Review:
         shown += self.earlier_findings("standing") + self.earlier_findings("resolved")
         return next((s.anchor for s in shown if s.finding["id"] == finding_id), None)
 
+    def check_anchor(self, number: int) -> str | None:
+        latest = self.latest
+        if latest is None or latest.qa is None or not 1 <= number <= len(latest.qa["checks"]):
+            return None
+        return f"check-{number}"
+
     def _shown(self, finding, round_n, anchor):
         decided = self.decision(round_n, "severity", finding["id"])
         return Shown(finding, round_n, decided["value"] if decided else finding["severity"], anchor)

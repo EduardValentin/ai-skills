@@ -16,7 +16,7 @@ Write `findings.json` and `reading-map.json` in the round folder. Before writing
 
 **`findings.json`.** One entry per finding, with its id (`F1`, `F2`, ...), severity, placement, a short title and its location. The placement is `inline` when the line is part of the diff and `main comment` otherwise; a finding about the PR as a whole has no location. The severity is `blocking`, `should fix` or `nit`.
 
-A `blocking` or `should fix` finding is explained in four parts, in this order. Write each clearly and concisely, adding only what the parts before it have not said, so the finding reads as one chain of thought.
+A `blocking` or `should fix` finding is explained in four parts, in this order. Write each clearly and concisely, adding only what the related line and the parts before it have not said, so the finding reads as one chain of thought.
 
 - `problem`: what goes wrong and why it matters, with the concrete case that breaks it (the input, the state and the outcome).
 - `introducedBy`: the change in this PR that caused or exposed it.

@@ -386,6 +386,17 @@ def test_a_check_says_what_was_observed_and_its_card_only_names_the_check(tmp_pa
     entry = page.check(3).text()
     assert entry.index(check["did"]) < entry.index(check["caption"])
     assert [c.text() for c in page.captions()] == ["Check 1", "Check 2", "Check 3"]
+    assert page.check(3).attrs["id"] == "check-3"
+    assert [a.text() for a in page.check(3).walk() if a.tag == "a"] == ["Screenshot"]
+
+
+def test_a_qa_check_named_in_prose_links_to_that_check_only_when_it_is_on_the_page(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "findings.json", lambda f: f["findings"][0].update(
+        evidence="QA check 3 saw it, and QA check 9 does not exist."))
+    page = render(work)
+    evidence = next(n for n in page.finding("F1").walk() if n.tag == "dd" and "QA check 9" in n.text())
+    assert evidence.links() == ["#check-3"]
 
 
 def test_finding_ids_in_prose_link_only_to_findings_on_the_page(tmp_path):

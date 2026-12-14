@@ -8,7 +8,7 @@ from .refs import Ref, parse_ref
 
 CODE_OR_REF = re.compile(r"`[^`\n]+`|\[\[(.+?)\]\]")
 MARKUP = re.compile(r"`[^`\n]+`|\[\[(.+?)\]\]|\*\*(.+?)\*\*")
-FINDING_ID = re.compile(r"\b[FO][1-9]\d*\b")
+IN_PAGE_NAME = re.compile(r"\b(?:[FO][1-9]\d*|QA check [1-9]\d*)\b")
 Anchors = Callable[[str], str | None]
 
 
@@ -44,7 +44,7 @@ def plain_to_html(text: str, anchors: Anchors | None = None) -> str:
     if anchors is None:
         return html.escape(text, quote=False)
     parts, position = [], 0
-    for match in FINDING_ID.finditer(text):
+    for match in IN_PAGE_NAME.finditer(text):
         anchor = anchors(match[0])
         if anchor is None:
             continue

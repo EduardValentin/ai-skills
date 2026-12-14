@@ -8,6 +8,7 @@ from .. import prose
 from ..loading import Review
 from ..refs import Ref, parse_ref, vscode_url
 
+QA_CHECK = "QA check "
 ATTENTION = {"blocking", "should fix", "request changes", "BUGS FOUND", "QA cannot proceed", "failed"}
 
 
@@ -19,8 +20,10 @@ class Links:
     def __call__(self, ref: Ref) -> str:
         return vscode_url(self.root, ref)
 
-    def anchor(self, finding_id: str) -> str | None:
-        return self.review.anchor_of(finding_id)
+    def anchor(self, name: str) -> str | None:
+        if name.startswith(QA_CHECK):
+            return self.review.check_anchor(int(name.removeprefix(QA_CHECK)))
+        return self.review.anchor_of(name)
 
 
 def esc(text) -> str:

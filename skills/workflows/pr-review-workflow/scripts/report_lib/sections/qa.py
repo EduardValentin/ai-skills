@@ -30,12 +30,12 @@ def qa(review: Review, link) -> str:
 
 def _entry(number: int, check: dict, link) -> str:
     if check.get("screenshot"):
-        pointer = f'<a href="#screenshot-{number}">Screenshot {number}</a>'
+        pointer = f'<a href="#screenshot-{number}">Screenshot</a>'
     else:
         pointer = '<span class="muted">No screenshot</span>'
     observed = f" {marked(check['caption'], link)}" if check.get("caption") else ""
     return (
-        f'<li><p>{word(check["result"], "label")}</p>'
+        f'<li id="check-{number}"><p>{word(check["result"], "label")}</p>'
         f'<p class="criterion">{esc(check["criterion"])}</p>'
         f"<p>{marked(check['did'], link)}{observed}</p>"
         f'<p class="small">{pointer}</p></li>')

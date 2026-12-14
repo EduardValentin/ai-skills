@@ -9,7 +9,7 @@
       "location": "skills/ui-ux/visual-parity-verification/scripts/parity_map.py:47-57|env_entries",
       "problem": "The env parser keeps a trailing backtick or cuts at a comma, so the capture warns even when the shell holds the value the note names. A note that wraps the assignment in a Markdown code span becomes an entry ending in a backtick, and an unquoted `A,B` list becomes `=A`. A warning that fires on correct runs teaches people to ignore the check meant to catch a wrong fixture.",
       "introducedBy": "The PR adds `env_entries` and `ENV_ASSIGNMENT_PATTERN` to copy assignments from map notes into the manifest, and `warnUnsetEnv`, which compares each entry with `process.env` for an exact match.",
-      "evidence": "The value group in [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:47]] is `[^\\s,;]*`, and [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:54]] strips only a trailing dot. QA saw the warning on a correctly set run, with a trailing backtick in the entry. The tests in [[tests/runtime/visual-parity-verification/test_harness_fixes.py:211-226]] cover only quoted and bare values.",
+      "evidence": "The value group in [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:47]] is `[^\\s,;]*`, and [[skills/ui-ux/visual-parity-verification/scripts/parity_map.py:54]] strips only a trailing dot. QA check 3 saw the warning on a correctly set run, with a trailing backtick in the entry. The tests in [[tests/runtime/visual-parity-verification/test_harness_fixes.py:211-226]] cover only quoted and bare values.",
       "fix": "Make one notation the documented contract in `map.md`, for example a backticked `NAME=value` span that may hold commas. Parse exactly that notation, strip the span delimiters before reading the value, and add tests for the backticked and comma-list forms."
     },
     {
@@ -31,7 +31,7 @@
       "placement": "inline",
       "title": "An explicit step timeout is not capped at the run timeout",
       "location": "skills/ui-ux/visual-parity-verification/scripts/capture-snapshots.mjs:230",
-      "note": "Only the default is capped, yet the usage text and capture.md say the value is always capped. Apply `Math.min` after parsing, or say that only the default is capped."
+      "note": "The usage text and capture.md promise that the run timeout bounds every step timeout, but only the default is limited. Apply `Math.min` after parsing, or document the exception."
     },
     {
       "id": "F4",
@@ -60,7 +60,7 @@
       "location": "skills/ui-ux/visual-parity-verification/references/report-format.md:72",
       "related": {"to": "F2", "how": "Same missing gate, found in the report template instead of SKILL.md."},
       "problem": "The template prints the shared unmeasurable contrast total as measured by the project's Lighthouse gate. In a project with no such gate, the report states as fact something that never happened. Fixing only SKILL.md would leave this line saying so.",
-      "introducedBy": "The PR rewrites this line of the report template alongside the SKILL.md rule that F2 is about.",
+      "introducedBy": "The PR rewrites this line, which used to report the shared total as blocked until someone measured it.",
       "evidence": "Nothing around [[skills/ui-ux/visual-parity-verification/references/report-format.md:72]] asks whether the project has a gate, and the counts in [[skills/ui-ux/visual-parity-verification/references/diff-output.md:44]] already leave shared findings out.",
       "fix": "Change the line so it names the project's contrast check, or says the shared total is blocking when the project names none."
     },

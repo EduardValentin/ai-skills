@@ -68,6 +68,10 @@ a:focus-visible, summary:focus-visible, .carousel:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
+main a:focus-visible { outline-offset: 1px; }
+ol.reading > li > a.ref:focus-visible, .finding .location a.ref:focus-visible, ol.checks p.small a:focus-visible {
+  outline-offset: 3px;
+}
 
 .skip {
   position: absolute;
@@ -86,9 +90,11 @@ a:focus-visible, summary:focus-visible, .carousel:focus-visible {
   font-size: var(--small-size);
   line-height: 1.4;
   font-weight: 600;
+  color: var(--text-muted);
+}
+.finding > p.label, .finding.nit > p:not(.objection) > .label, .qa-verdict .label, ol.checks .label {
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--text-muted);
 }
 .attention { color: var(--accent); font-weight: 700; }
 .severity, .count.attention { font-size: 1rem; }
@@ -153,8 +159,6 @@ ol.reading > li > a.ref, .finding .location a.ref, ol.checks p.small a, .meta a 
   min-height: 24px;
   line-height: 1.6;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--text-muted);
   cursor: pointer;
 }
@@ -199,8 +203,6 @@ dl.parts dt {
   font-size: var(--small-size);
   line-height: 1.4;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--text-muted);
 }
 dl.parts dd { margin: 8px 0 20px; }
@@ -268,7 +270,7 @@ article.question + article.question { margin-top: 48px; }
 .answer {
   margin-top: 12px;
   padding-left: 16px;
-  border-left: 3px solid var(--text);
+  border-left: 3px solid var(--rule-strong);
   font-weight: 700;
   line-height: 1.55;
 }
@@ -284,14 +286,11 @@ ol.follow-ups > li + li { margin-top: 32px; }
   font-size: var(--small-size);
   line-height: 1.6;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--text-muted);
   cursor: pointer;
 }
 .earlier-round[open] > summary { margin-bottom: 24px; }
 .earlier-round, .earlier-round a { color: var(--text-muted); }
-.earlier-round .answer { border-left-color: var(--rule-strong); }
 
 /* Details */
 
@@ -303,8 +302,6 @@ ol.follow-ups > li + li { margin-top: 32px; }
   font-size: var(--small-size);
   line-height: 1.4;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 #details ul { padding-left: 1.25em; }
 #details p { margin-top: 16px; }
