@@ -62,6 +62,8 @@ Every acceptance criterion must map to a concrete observation:
 - request/command/trigger, response/output, side effect, and persisted/propagated state for non-GUI behavior
 - both GUI and non-GUI observations for mixed work
 
+When the change is visible in a graphical interface, such as a web frontend, a mobile app, or a desktop app, support every tested criterion with a screenshot taken after the interaction. Highlight the tested component in the screenshot, for example with an outline, and when a defect is present, highlight the defect as well. Save the screenshots and reference each one in the report beside the criterion or bug it supports.
+
 Any observed bug changes the verdict to `BUGS FOUND`.
 
 When provided runtime facts show QA can proceed but verification has not yet been run, use `NOT RUN`, state the manual/runtime probes, and explain the evidence each probe must produce. Any failed behavior becomes `BUGS FOUND`.
