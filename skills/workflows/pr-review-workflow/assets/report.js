@@ -3,11 +3,12 @@
   const shots = [...document.querySelectorAll("ol.checks a.shot")];
   if (!viewer || !shots.length || !viewer.showModal) return;
   const part = (name) => viewer.querySelector(`.viewer-${name}`);
-  const [stage, missing, count, closer, check, criterion, observed, covered, steps, previous, next] = [
-    "stage", "missing", "count", "close", "check", "criterion", "observed", "covered", "steps", "previous", "next",
+  const [stage, missing, closer, check, criterion, observed, covered, steps, previous, next] = [
+    "stage", "missing", "close", "check", "criterion", "observed", "covered", "steps", "previous", "next",
   ].map(part);
   const fullSize = part("open").querySelector("a");
   const image = stage.insertBefore(document.createElement("img"), missing);
+  image.alt = "";
   const home = () => (shots.length > 1 ? next : closer);
   let current = 0;
   let request = 0;
@@ -49,8 +50,9 @@
     current = (index + shots.length) % shots.length;
     const shot = shots[current];
     const entry = shot.closest("li");
-    count.value = `Screenshot ${current + 1} of ${shots.length}`;
-    check.replaceChildren(`Check ${entry.id.replace("check-", "")} · `, entry.querySelector(".label").cloneNode(true));
+    const result = entry.querySelector(".label");
+    const name = `Check ${entry.id.replace("check-", "")}`;
+    check.replaceChildren(...(result ? [`${name} · `, result.cloneNode(true)] : [name]));
     copy(criterion, entry.querySelector(".criterion"));
     copy(observed, entry.querySelector(".observed"));
     copy(covered, entry.querySelector(".covered"));

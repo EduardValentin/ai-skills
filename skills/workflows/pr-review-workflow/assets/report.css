@@ -16,7 +16,7 @@
   --body-leading: 1.65;
   --title-size: 2.5rem;
   --thumb-width: 132px;
-  --veil: rgb(252 252 250 / 0.88);
+  --veil: rgb(252 252 250 / 0.96);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,7 +29,7 @@
     --rule-strong: #6e7176;
     --accent: #f29d8a;
     --focus: #8ab4ff;
-    --veil: rgb(21 22 24 / 0.88);
+    --veil: rgb(21 22 24 / 0.96);
   }
 }
 
@@ -279,36 +279,19 @@ ol.checks p + p, .criterion + .observed { margin-top: 4px; }
 ol.checks .covered { margin-top: 8px; }
 ol.checks .missing { overflow-wrap: anywhere; }
 .thumb { align-self: start; margin-top: 4px; }
-a.shot {
-  display: inline-block;
-  max-width: 100%;
-  border-radius: 4px;
-  color: var(--text);
-  text-decoration: none;
-  cursor: zoom-in;
-}
+a.shot { display: block; width: fit-content; border-radius: 4px; cursor: zoom-in; }
 a.shot img {
   display: block;
   width: var(--thumb-width);
   height: auto;
+  min-height: 72px;
   max-height: 176px;
   object-fit: cover;
   object-position: top;
   border: 1px solid var(--rule-strong);
   border-radius: 4px;
 }
-a.shot span {
-  display: block;
-  margin-top: 6px;
-  font-family: var(--font-ui);
-  font-size: var(--small-size);
-  line-height: 1.6;
-  font-weight: 400;
-  text-decoration: underline 1px var(--rule-strong);
-  text-underline-offset: 3px;
-}
 a.shot:hover img { border-color: var(--text); }
-a.shot:hover span { text-decoration: underline 2px var(--text); }
 
 dialog.viewer {
   width: calc(100vw - 32px);
@@ -354,20 +337,13 @@ dialog.viewer::backdrop { background: var(--veil); }
   padding: 24px;
   border-left: 1px solid var(--rule);
 }
-.viewer-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.viewer-count {
-  font-family: var(--font-ui);
-  font-size: var(--small-size);
-  line-height: 1.5;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
+.viewer-top { display: flex; justify-content: flex-end; }
 .viewer-evidence { margin-top: 24px; min-height: 0; overflow-y: auto; }
-.viewer-check { font-family: var(--font-ui); font-size: var(--small-size); line-height: 1.4; font-weight: 600; color: var(--text-muted); }
+.viewer-check { display: block; font-family: var(--font-ui); font-size: var(--small-size); line-height: 1.4; font-weight: 600; color: var(--text-muted); }
 .viewer-check .label { text-transform: uppercase; letter-spacing: 0.05em; }
 .viewer-check .label.attention { font-size: 1rem; }
 h2.viewer-criterion { margin: 8px 0 0; font-size: 1.1875rem; line-height: 1.4; }
-.viewer-observed { margin-top: 8px; font-size: 1.0625rem; line-height: 1.6; }
+.viewer-observed { margin-top: 4px; font-size: 1.0625rem; line-height: 1.6; }
 .viewer-observed p + p { margin-top: 4px; }
 .viewer-covered { margin-top: 12px; }
 .viewer-open { margin-top: 16px; }
@@ -401,7 +377,9 @@ dialog.viewer button:hover { border-color: var(--text); }
 dialog.viewer button:active { background: var(--code-bg); }
 dialog.viewer button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 dialog.viewer .viewer-close { position: relative; min-height: 36px; padding: 0 14px; }
-.viewer-close::after { content: ""; position: absolute; inset: -6px 0; }
+.viewer-close::after { content: ""; position: absolute; inset: -7px 0; }
+.viewer-previous::before { content: "← " / ""; }
+.viewer-next::after { content: " →" / ""; }
 
 @media (max-width: 899px) {
   dialog.viewer { width: 100vw; height: 100dvh; max-width: none; border: 0; border-radius: 0; }
@@ -410,8 +388,8 @@ dialog.viewer .viewer-close { position: relative; min-height: 36px; padding: 0 1
   .viewer-side { display: contents; }
   .viewer-top { grid-row: 1; padding: 8px 16px; border-bottom: 1px solid var(--rule); }
   .viewer-stage { grid-row: 2; padding: 12px; }
-  .viewer-evidence { grid-row: 3; max-height: 40dvh; margin-top: 0; padding: 16px; border-top: 1px solid var(--rule); }
-  .viewer-steps { grid-row: 4; margin-top: 0; padding: 8px 16px 16px; }
+  .viewer-evidence { grid-row: 3; max-height: 46dvh; margin-top: 0; padding: 16px; border-top: 1px solid var(--rule); }
+  .viewer-steps { grid-row: 4; margin-top: 0; padding: 8px 16px 16px; border-top: 1px solid var(--rule); }
 }
 
 /* Questions */

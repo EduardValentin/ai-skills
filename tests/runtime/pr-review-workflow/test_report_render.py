@@ -396,8 +396,8 @@ def test_each_screenshot_is_a_thumbnail_inside_its_check_that_links_to_the_file(
         assert shot in list(entry.walk()) and shot.parent.tag == "figure"
         image = next(n for n in shot.walk() if n.tag == "img")
         assert shot.attrs["href"] == image.attrs["src"] == quote(f"round-1/{check['screenshot']}")
-        assert image.attrs["alt"] == f"Check {number}: {check['caption']}"
-        assert shot.text() == "Screenshot"
+        assert image.attrs["alt"] == f"Screenshot of check {number}"
+        assert shot.text() == ""
     assert page.all("figcaption") == [] and "carousel" not in page.text_of("qa")
     assert not any(n.attrs.get("id", "").startswith("screenshot-") for n in page.root.walk())
 
@@ -410,7 +410,7 @@ def test_a_thumbnail_carries_the_size_of_its_png(tmp_path):
     assert sizes == [("1280", "800"), (None, None), ("1280", "800"), ("430", "1400"), ("1800", "420")]
 
 
-def test_the_viewer_is_a_named_dialog_with_a_count_evidence_and_steps(tmp_path):
+def test_the_viewer_is_a_dialog_named_by_its_criterion_that_announces_the_check(tmp_path):
     page = render(copy_sample(tmp_path))
     viewers = [n for n in page.root.walk() if n.tag == "dialog"]
     assert len(viewers) == 1
@@ -418,8 +418,10 @@ def test_the_viewer_is_a_named_dialog_with_a_count_evidence_and_steps(tmp_path):
     assert "open" not in viewer.attrs
     heading = page.by_id(viewer.attrs["aria-labelledby"])
     assert heading.tag == "h2" and viewer in list(heading.ancestors())
-    assert len([n for n in viewer.walk() if n.tag == "output"]) == 1
-    assert [n.text() for n in viewer.walk() if n.tag == "button"] == ["Close", "← Previous", "Next →"]
+    outputs = [n for n in viewer.walk() if n.tag == "output"]
+    assert len(outputs) == 1 and "viewer-check" in outputs[0].classes()
+    assert not any("viewer-count" in n.classes() for n in viewer.walk())
+    assert [n.text() for n in viewer.walk() if n.tag == "button"] == ["Close", "Previous", "Next"]
     assert all(n.attrs.get("type") == "button" for n in viewer.walk() if n.tag == "button")
     assert [n.text() for n in viewer.walk() if n.tag == "a"] == ["Open image"]
     assert "ol.checks a.shot" in page.script_text() and "showModal" in page.script_text()
@@ -430,16 +432,16 @@ def test_a_qa_run_without_screenshots_has_no_viewer(tmp_path):
     edit(work / "round-1" / "qa.json", lambda q: [c.update(screenshot=None) for c in q["checks"]])
     page = render(work)
     assert page.viewer() is None and page.thumbnails() == []
-    assert page.text_of("qa").count("No screenshot") == 5
+    assert "No screenshot" not in page.text_of("qa")
 
 
-def test_a_check_names_the_findings_that_cover_it(tmp_path):
+def test_a_check_names_the_findings_that_cite_it(tmp_path):
     work = copy_sample(tmp_path)
     page = render(work)
     covered = [n for n in page.check(3).walk() if "covered" in n.classes()]
     assert len(covered) == 1
     title = json.loads((work / "round-1" / "findings.json").read_text())["findings"][0]["title"]
-    assert covered[0].text() == f"Covered by finding F1, {title}."
+    assert covered[0].text() == f"Cited in finding F1: {title}"
     assert covered[0].links() == ["#F1"]
     assert [n.text() for n in covered[0].walk() if n.tag == "a"] == ["finding F1"]
     assert not any("covered" in n.classes() for number in (1, 2, 4, 5) for n in page.check(number).walk())
@@ -458,7 +460,7 @@ def test_a_check_covered_by_several_findings_names_each_and_ignores_dropped_ones
     page = render(work)
     covered = next(n for n in page.check(3).walk() if "covered" in n.classes())
     assert covered.links() == ["#F1", "#O1"]
-    assert covered.text().startswith("Covered by finding F1, ") and ", and finding O1, " in covered.text()
+    assert covered.text().startswith("Cited in finding F1: ") and "; finding O1: " in covered.text()
     assert not any("covered" in n.classes() for n in page.check(2).walk())
     review = report_render.loading.load(work)
     assert [s.finding["id"] for s in review.covering_findings(3)] == ["F1", "O1"]
@@ -490,7 +492,7 @@ def test_markup_characters_in_titles_criteria_and_captions_stay_text(tmp_path):
     assert page.all("b") == []
     assert ("Title " + seed) in page.finding("F1").text()
     assert ("Criterion " + seed) in page.text_of("qa") and ("Caption " + seed) in page.check(1).text()
-    assert page.images()[0].attrs["alt"] == "Check 1: Caption " + seed
+    assert page.images()[0].attrs["alt"] == "Screenshot of check 1"
     names = {name for node in page.root.walk() for name in node.attrs}
     assert names <= {"lang", "charset", "name", "content", "class", "id", "href", "title", "open",
                      "role", "aria-label", "aria-labelledby", "tabindex", "src", "alt", "loading",
@@ -514,6 +516,14 @@ def test_owner_and_agent_findings_share_one_markup(tmp_path):
     assert page.has_objection("O2")
 
 
+def test_only_a_check_that_did_not_pass_shows_its_result(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "qa.json", lambda q: q["checks"][1].update(result="not run"))
+    page = render(work)
+    labels = [[n.text() for n in page.check(number).walk() if "label" in n.classes()] for number in range(1, 6)]
+    assert labels == [[], ["not run"], ["failed"], [], []]
+
+
 def test_a_missing_screenshot_keeps_its_caption_and_names_the_file(tmp_path):
     work = copy_sample(tmp_path)
     caption = json.loads((work / "round-1" / "qa.json").read_text())["checks"][1]["caption"]
@@ -525,13 +535,13 @@ def test_a_missing_screenshot_keeps_its_caption_and_names_the_file(tmp_path):
     assert caption in entry.text() and "Screenshot not found: 2.png" in entry.text()
 
 
-def test_a_check_without_a_screenshot_takes_the_full_width_and_says_so(tmp_path):
+def test_a_check_without_a_screenshot_takes_the_full_width_and_adds_no_line(tmp_path):
     work = copy_sample(tmp_path)
     edit(work / "round-1" / "qa.json", lambda q: q["checks"][0].update(screenshot=None))
     page = render(work)
     entry = page.check(1)
     assert not any(n.tag in ("img", "figure") for n in entry.walk())
-    assert entry.text().endswith("No screenshot")
+    assert "No screenshot" not in entry.text() and "screenshot" not in entry.text().lower()
     assert len(page.thumbnails()) == 4 and page.viewer() is not None
 
 
@@ -565,7 +575,7 @@ def test_a_check_says_what_was_observed_before_what_covers_it(tmp_path):
     check = json.loads((work / "round-1" / "qa.json").read_text())["checks"][2]
     page = render(work)
     entry = page.check(3).text()
-    assert entry.index(check["did"].split("\n")[0]) < entry.index(check["caption"]) < entry.index("Covered by")
+    assert entry.index(check["did"].split("\n")[0]) < entry.index(check["caption"]) < entry.index("Cited in")
     assert page.check(3).attrs["id"] == "check-3"
     assert page.check(3).links() == ["#F1", quote(f"round-1/{check['screenshot']}")]
 

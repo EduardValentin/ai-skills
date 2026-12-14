@@ -7,7 +7,6 @@ from pathlib import Path
 from urllib.parse import quote
 
 from ..loading import Review, Round, Shown
-from .. import prose
 from .common import esc, marked, paragraphs, quiet_line, word
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -36,8 +35,9 @@ def qa(review: Review, link) -> str:
 def _entry(number: int, check: dict, screenshot: tuple[str, str], review: Review, link) -> str:
     thumbnail, note = screenshot
     observed = f" {marked(check['caption'], link)}" if check.get("caption") else ""
+    result = "" if check["result"] == "passed" else f'<p>{word(check["result"], "label")}</p>'
     text = (
-        f'<div class="check-text"><p>{word(check["result"], "label")}</p>'
+        f'<div class="check-text">{result}'
         f'<p class="criterion">{marked(check["criterion"], link)}</p>'
         f'<div class="observed">{paragraphs(check["did"], link, trail=observed)}</div>'
         f"{_covered(review.covering_findings(number), link)}{note}</div>")
@@ -48,17 +48,16 @@ def _entry(number: int, check: dict, screenshot: tuple[str, str], review: Review
 def _screenshot(number: int, check: dict, review: Review, latest: Round) -> tuple[str, str]:
     screenshot = check.get("screenshot")
     if not screenshot:
-        return "", '<p class="small muted">No screenshot</p>'
+        return "", ""
     path = latest.folder / screenshot
     if not path.is_file():
         return "", f'<p class="small muted missing">Screenshot not found: {esc(Path(screenshot).name)}</p>'
     source = esc(quote(f"{latest.folder.relative_to(review.work).as_posix()}/{screenshot}"))
-    alt = f"Check {number}: {prose.plain_text(check.get('caption') or check['criterion'])}"
     size = _png_size(path)
     dimensions = f' width="{size[0]}" height="{size[1]}"' if size else ""
     thumbnail = (
         f'<figure class="thumb"><a class="shot" href="{source}">'
-        f'<img src="{source}" alt="{esc(alt)}"{dimensions} loading="lazy"><span>Screenshot</span></a></figure>')
+        f'<img src="{source}" alt="Screenshot of check {number}"{dimensions} loading="lazy"></a></figure>')
     return thumbnail, ""
 
 
@@ -77,24 +76,22 @@ def _covered(covering: list[Shown], link) -> str:
     if not covering:
         return ""
     names = [
-        f'<a href="#{esc(s.anchor)}">finding {esc(s.finding["id"])}</a>, {marked(s.finding["title"], link)}'
+        f'<a href="#{esc(s.anchor)}">finding {esc(s.finding["id"])}</a>: {marked(s.finding["title"], link)}'
         for s in covering]
-    listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + ", and " + names[-1]
-    return f'<p class="covered">Covered by {listed}.</p>'
+    return f'<p class="covered">Cited in {"; ".join(names)}</p>'
 
 
 VIEWER = (
     '<dialog class="viewer" aria-labelledby="viewer-criterion">'
     '<div class="viewer-stage"><p class="viewer-missing" hidden></p></div>'
     '<div class="viewer-side">'
-    '<div class="viewer-top"><output class="viewer-count"></output>'
-    '<button type="button" class="viewer-close">Close</button></div>'
+    '<div class="viewer-top"><button type="button" class="viewer-close">Close</button></div>'
     '<div class="viewer-evidence">'
-    '<p class="viewer-check"></p>'
+    '<output class="viewer-check"></output>'
     '<h2 class="viewer-criterion" id="viewer-criterion"></h2>'
     '<div class="viewer-observed"></div>'
     '<p class="viewer-covered covered" hidden></p>'
     '<p class="viewer-open"><a target="_blank">Open image</a></p></div>'
-    '<div class="viewer-steps"><button type="button" class="viewer-previous">← Previous</button>'
-    '<button type="button" class="viewer-next">Next →</button></div>'
+    '<div class="viewer-steps"><button type="button" class="viewer-previous">Previous</button>'
+    '<button type="button" class="viewer-next">Next</button></div>'
     "</div></dialog>")
