@@ -44,8 +44,8 @@ Do not load this workflow for work that touches no user-visible surface.
   prototype in the same session and recorded in the ledger's design-changes
   table. A session ends with both sides in sync, never with a recorded
   divergence.
-- Parity is proven, not asserted. The parity step below is mandatory for
-  every prototype-backed application and runs before the PR.
+- Parity is proven, not asserted. The parity step below is mandatory and
+  runs before the PR.
   Screenshots, unit tests, type checks and code inspection do not substitute.
 - Parity has three committed files, `.parity/parity-map.md`,
   `.parity/parity-pairings.json` and `.parity/parity-states.json`, an
@@ -259,7 +259,7 @@ decision, or the user's when there is no calling workflow.
    an implementer fixes it in the prototype first, mirrors it in production
    and records a design-change row, and it is re-verified. Only the user may
    waive it; a waiver is recorded in the ledger's design-changes table and
-   named in the PR, and it is the sole case where a FINDINGS report may
+   named in the readiness report, and it is the sole case where a FINDINGS report may
    proceed.
 6. The caller dispatches `parity-verifier` once more, for the affected rows
    only, under the same conditions and with the prior report, so it returns a
@@ -270,10 +270,11 @@ decision, or the user's when there is no calling workflow.
    caller for a decision, or to the user when there is no calling workflow,
    and raise no PR. The decision may authorize one further fix-and-recheck
    cycle or record a waiver in the ledger's design-changes table; record
-   either decision in the parity report.
+   the decision with the caller's rulings, or in the parity report without a
+   calling workflow.
 7. Hand the ledger path and the final parity report, with its harness-fault
    list, to PR readiness as the parity evidence. PR readiness accepts
-   `EXPECTED` rows with their reasons and names them in the PR; the changed
+   `EXPECTED` rows with their reasons and names them in its report; the changed
    committed parity files are part of the PR.
 
 If `parity-verifier` is unavailable, run `visual-parity-verification` from a
@@ -282,8 +283,7 @@ evaluate scripts in both apps, stop with a parity blocker naming the missing
 capability. Never claim parity from a blocked or partial ledger. Rows listed
 under Harness faults are reported as unverified, never as parity.
 
-For parity this workflow dispatches one verifier, `parity-verifier`. Other
-verification belongs to the implementation stage.
+For parity this workflow dispatches one verifier, `parity-verifier`.
 
 ## Red Flags
 

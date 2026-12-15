@@ -184,7 +184,8 @@ conditions, at only the viewports whose evidence cell was not `MATCH`; a
 shared primitive, token, global style or theme change reruns every row at
 every viewport. Pairings persist. Return a delta of resolved, remaining and
 new findings; a fix description is not proof. Rerun a harness-fault row only
-when the caller says the fault has been repaired.
+when the caller says the fault has been repaired, and list every unrepaired
+fault from the prior report again under Harness faults.
 
 ## Report
 

@@ -19,7 +19,7 @@ Answer each question in one of three ways:
 - `REVISE PLAN`, with the exact change for the reviser to make.
 - `FOR THE OWNER`, with the question and the options.
 
-A question is always `FOR THE OWNER` when the answer would be hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that plan approval did not authorize. A question whose right answer would change the spec is also `FOR THE OWNER`.
+A question is always `FOR THE OWNER` when the answer would be hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that the owner has not authorized. A question whose right answer would change the spec is also `FOR THE OWNER`.
 
 Rule for the smallest correct fix that serves a clean, maintainable and scalable architecture that is easy to change.
 

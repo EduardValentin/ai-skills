@@ -83,7 +83,7 @@ defined in `references/rules/vocabulary.md`.
     `references/commands/model.md` describes under Previewing an edit: an exception (`add-exception`, `'*'` as the
     `to` end for a unit, port, or component), a rule status (`set-rule` `advisory` or `off`, the only way to accept a
     cycle), or a threshold, after which a judged finding whose condition names that knob needs the reviewer to judge it again.
-13. Return the printed result with its verdict, its `Classification disputes` with the classifier's commands, the clarification
+13. Return the printed result with its verdict, the `Classification disputes` of every pass with the classifier's commands, the clarification
     requests, the open questions, and the revision count; show `Inherited findings` and `Wider observations` to the user as
     non-blocking, and show blocking findings as `references/commands/findings.md` describes. The verdict line is what the caller returns: `OK` passes a gate; `SHOULD_CHANGE` and `INCOMPLETE` block it.
 
