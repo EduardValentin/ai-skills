@@ -1,6 +1,6 @@
 # After Implementation
 
-The stages from verification to the final report: read this file when plan execution says to use `superpowers:finishing-a-development-branch`. Session Rules, Work Folder, Change Recovery and Stop Conditions in `SKILL.md` still apply.
+The stages from verification to the final report: read this file when plan execution says to use `superpowers:finishing-a-development-branch`, or when Resume Rules send you here. The rest of `SKILL.md` still applies, including Execute's rules for rulings and the adviser.
 
 ## Verification
 

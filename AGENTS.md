@@ -211,3 +211,7 @@ rules should apply to markdown files only:
 2. Prefer clear, concise and readable prose. Avoid terse language at any cost.
    The skill instructions must read naturally to a human.
 
+3. Split a skill into reference files only when reading that part at the moment it
+   applies has real value (for example, a stage reached long after the skill was
+   first read). Never split a skill to meet a word count.
+

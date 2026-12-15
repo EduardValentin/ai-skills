@@ -6,7 +6,7 @@ from support import REPO_ROOT
 
 SKILL_DIR = REPO_ROOT / "skills" / "workflows" / "development-workflow"
 SKILL_MD = SKILL_DIR / "SKILL.md"
-STAGE_REFERENCES = ["references/spec-and-plan.md", "references/after-implementation.md"]
+STAGE_REFERENCES = ["references/after-implementation.md"]
 PROTOTYPE = REPO_ROOT / "skills" / "workflows" / "prototype-backed-workflow" / "SKILL.md"
 AGENTS_DIR = REPO_ROOT / "agents"
 MANIFEST = tomllib.loads((AGENTS_DIR / "manifest.toml").read_text())
@@ -21,8 +21,7 @@ PINNED = {
     "decision-adviser": ("top", "high", "high"),
 }
 READING_LIMITS = {
-    SKILL_MD: 1780,
-    SKILL_DIR / "references" / "spec-and-plan.md": 710,
+    SKILL_MD: 2390,
     SKILL_DIR / "references" / "after-implementation.md": 660,
     PROTOTYPE: 2510,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
@@ -97,6 +96,10 @@ def test_the_skill_points_at_each_stage_reference():
     for reference in STAGE_REFERENCES:
         assert (SKILL_DIR / reference).is_file(), reference
         assert f"`{reference}`" in skill, reference
+
+
+def test_the_spec_and_plan_stages_stay_in_the_skill():
+    assert not (SKILL_DIR / "references" / "spec-and-plan.md").exists()
 
 
 def test_the_pause_script_is_replaced_by_the_hook():
