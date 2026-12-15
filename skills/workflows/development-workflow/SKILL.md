@@ -47,9 +47,11 @@ For the work folder, the spec and the plan, always give absolute paths in the ch
 
 ## Session Start
 
-First check that the superpowers plugin's skills are available, and stop and say so when they are not. Name the chat session by the ticket id and title, or a short title of the request, once known, and say so if it cannot be set. Create the work folder in the checkout the session started in, and record the request under `## Request`.
+First check that the superpowers plugin's skills are available; if not, stop and say so. Name the chat session by the ticket id and title, or a short request title, once known, and say so if that fails. Create the work folder in the session's starting checkout and record the request under `## Request`.
 
-This is feature work that needs isolation from the current workspace, so before gathering, fetch the remote and set up an isolated workspace with `superpowers:using-git-worktrees` on the default branch or the branch the user names; starting this workflow is the user's consent to it, so do not ask. Record the base ref and commit and the worktree path under `## Base`.
+Before gathering, fetch the remote and set up an isolated workspace with `superpowers:using-git-worktrees` on the default branch or the branch the user names; starting this workflow is the user's consent; do not ask. Record the base ref, commit and worktree path under `## Base`.
+
+When the owner's first message says the finished branch should become a pull request, or be kept as it is, record `Integration: pull request` or `Integration: keep the branch` under `## Base`; otherwise, including a wish to merge, record `Integration: not stated`. Do not ask.
 
 ## Gathering
 
@@ -80,16 +82,16 @@ Picking a mockup is not approval; the visual spec is approved with the plan.
 
 ## Plan And Plan Review
 
-Continue the writer in `plan` mode with the spec's path. On `QUESTIONS`, relay each question with its evidence, options and the writer's recommendation, then continue the writer. Handle `GATHER` as in the Spec stage. On `PLAN WRITTEN`, record its path and its `Recommended execution` line under `## Artifacts`, then dispatch `plan-reviewer` with the work folder path and the paths of the spec and the plan.
+Continue the writer in `plan` mode with the spec's path and the instruction that each task ends by running the checks the repository's instructions name. On `QUESTIONS`, relay each question with its evidence, options and the writer's recommendation, then continue the writer. Handle `GATHER` as in the Spec stage. On `PLAN WRITTEN`, record its path and its `Recommended execution` line under `## Artifacts`, then dispatch `plan-reviewer` with the work folder path and the spec and plan paths.
 
-When architecture plan review is selected, also invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the plan's path and the upcoming changes the spec or the plan states. Ask its questions together with the plan reviewer's questions of the same round, and send the findings it gives the plan's author in a `revise plan`. Give its agents the project's decision log when the `code` hand-back names one. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review; ask the user whether to run `inspect-architecture-workflow` with `baseline` now and then the plan review, or to continue without it. Continuing without it removes architecture plan review from the selection, so later revisions do not return to it; record `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently or create the model on your own initiative.
+When architecture plan review is selected, invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the plan's path and the upcoming changes the spec or plan states. Ask its questions with the plan reviewer's of the same round, and send its findings in a `revise plan`. Give its agents the project's decision log when the `code` hand-back names one. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review; ask whether to run `inspect-architecture-workflow` with `baseline` and then the plan review, or to continue without it. Continuing without it drops architecture plan review from later revisions; record `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently or create the model unprompted.
 
 Act on the plan reviewer's first line:
 
 - `CLEAN`: the review passes.
-- `CHANGES REQUIRED`: a `spec gap` finding goes through change recovery, with the round's other findings in the plan revision that follows. Otherwise ask the user every finding marked as needing the user, send the review report's path and the answers in one `revise plan`, and dispatch `plan-reviewer` again with that path and the headings the revision changed. After two such revisions, relay every finding still open, record the answers, and send one last `revise plan`.
+- `CHANGES REQUIRED`: a `spec gap` finding goes through change recovery, with the round's other findings in the next plan revision. Otherwise ask the user every finding marked as needing the user, send the report's path and the answers in one `revise plan`, and dispatch `plan-reviewer` again with that path and the headings the revision changed. After two such revisions, relay every finding still open, record the answers, and send one last `revise plan`.
 
-Present the plan for approval with the plan reviewer's last result, the architecture verdict when that review ran, and the recorded `Recommended execution` line. Approval accepts that approach unless the user names the other, and is the instruction to execute, with no separate stop; record the approach with it under `## Approvals`.
+Present the plan for approval with the plan reviewer's last result, the architecture verdict when it ran, and the recorded `Recommended execution` line. Approval accepts that approach unless the user names the other, and is the instruction to execute, with no separate stop; record the approach under `## Approvals`.
 
 ## Execute
 
