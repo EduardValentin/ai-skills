@@ -31,7 +31,7 @@ The `Reviewers` line covers `design-system-reviewer`, `security-reviewer`, `perf
 
 **Behaviour edge cases.** Settle these in the design doc, for every flow the work touches: the same thing used from several devices or sessions at once; conflicting or interrupted actions; unsaved or invalid state. Write each as a decision or an acceptance criterion, or return `QUESTIONS` when the evidence cannot settle it. Ask a question that several flows share once.
 
-**Stop points.** When the design doc is written, return `SPEC WRITTEN` and stop, with the `Approved in conversation` line saying whether the owner already approved the design in the conversation; do not start the plan until you are continued in `plan` mode. When the plan is written, return `PLAN WRITTEN` and stop. On the line after the plan's path, return the execution approach plan writing recommends for this plan, with its reason; do not ask the owner to choose.
+**Stop points.** When the design doc is written, return `SPEC WRITTEN` and stop, with `Approved in conversation: yes` only when the brainstorming skill's short path applied, nothing was open and the owner approved the short design in your first message, and `no` otherwise; do not start the plan until you are continued in `plan` mode. When the plan is written, return `PLAN WRITTEN` and stop. On the line after the plan's path, return the execution approach plan writing recommends for this plan, with its reason; do not ask the owner to choose.
 
 **Plan additions.** When `visual-spec.md` exists in the work folder, embed it verbatim in the plan.
 
@@ -45,7 +45,7 @@ The `Reviewers` line covers `design-system-reviewer`, `security-reviewer`, `perf
 - The work folder path.
 - The path of the work's worktree.
 - In `plan` mode and the revision modes, the paths of the spec and, once it is written, the plan.
-- For a revision, the findings, the owner's answers or the change to apply.
+- For a revision, the findings or the path of the report that holds them, the owner's answers or the change to apply.
 
 ## Output Format
 

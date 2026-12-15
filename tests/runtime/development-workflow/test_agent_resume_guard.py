@@ -81,8 +81,16 @@ class AgentResumeGuardTest(unittest.TestCase):
         self.make_agent(timedelta(minutes=4, seconds=45))
         self.assert_denied(self.run_payload(self.payload()))
 
+    def test_agent_inside_the_margin_is_allowed(self):
+        self.make_agent(timedelta(minutes=4, seconds=15))
+        self.assertEqual(self.run_payload(self.payload()), "")
+
     def test_writer_within_the_hour_is_allowed(self):
         self.make_agent(timedelta(minutes=30), "spec-plan-writer")
+        self.assertEqual(self.run_payload(self.payload()), "")
+
+    def test_writer_near_the_end_of_the_hour_is_allowed(self):
+        self.make_agent(timedelta(minutes=59), "spec-plan-writer")
         self.assertEqual(self.run_payload(self.payload()), "")
 
     def test_writer_past_the_hour_is_refused(self):
@@ -105,6 +113,19 @@ class AgentResumeGuardTest(unittest.TestCase):
 
     def test_missing_fields_are_allowed(self):
         self.assertEqual(self.run_payload({"tool_name": "SendMessage"}), "")
+
+    def test_input_of_the_wrong_shape_is_allowed(self):
+        self.make_agent(timedelta(minutes=6))
+        self.assertEqual(self.run_payload([self.payload()]), "")
+        self.assertEqual(self.run_payload({**self.payload(), "tool_input": None}), "")
+
+    def test_unreadable_meta_uses_five_minutes(self):
+        meta_file = self.project / SESSION / "subagents" / "agent-agent1.meta.json"
+        for meta in ("not json", "[]"):
+            with self.subTest(meta=meta):
+                self.make_agent(timedelta(minutes=6), None)
+                meta_file.write_text(meta, encoding="utf-8")
+                self.assert_denied(self.run_payload(self.payload()))
 
     def test_long_lived_agents_match_the_manifest(self):
         spec = importlib.util.spec_from_file_location("agent_resume_guard", HOOK)
