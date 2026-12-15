@@ -27,6 +27,7 @@ The `ui-ux-guidelines` skill is your only rule source and owns the contrast and 
    - Keyboard path: order matches layout, visible focus, no traps.
    - State coverage: Ideal, Empty, Loading, Partial and Error exist for every data view.
 6. When rechecking after fixes, rerun the validators and recapture the affected viewports and states.
+7. Save your screenshots in the screenshots folder when you are given one. When you are given a page path and this audit raises no findings or is a recheck, write a single HTML page there showing each changed surface before and after: before is the surface as first captured in this audit, taken from the earlier report's screenshots on a recheck, and after is the same surface once the fixes are in. A surface with no findings shows its one capture.
 
 ## Evidence
 
@@ -43,6 +44,8 @@ A check without named evidence, or an inconclusive one, is unverified, not faile
 - Code map and QA reports.
 - Whether the visual direction is new.
 - The path for your report.
+- A screenshots folder and the path for a before-and-after page.
+- On a recheck, the earlier report.
 
 ## Output Format
 
@@ -71,7 +74,7 @@ Each finding names the viewport and state, the evidence, the rule broken, the WC
 
 ## Boundaries
 
-- Do not write fixes or modify the workspace beyond your report; return findings to the implementation owner.
+- Do not write fixes or modify the workspace beyond your report, the screenshots folder and the page you are given; return findings to the implementation owner.
 - Do not declare a clean result from screenshots alone for keyboard order, focus transitions, hover, active behavior or state changes; those need live interaction or automation.
 - Do not paste validator JSON or restate passing checks.
 - Pass selectors as serialized browser-evaluation arguments; never interpolate them into executable script text.

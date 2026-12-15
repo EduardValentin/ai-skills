@@ -21,7 +21,7 @@ PINNED = {
 }
 READING_LIMITS = {
     SKILL_MD: 2950,
-    PROTOTYPE: 2170,
+    PROTOTYPE: 2530,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
     AGENTS_DIR / "decision-adviser.md": 700,
 }
