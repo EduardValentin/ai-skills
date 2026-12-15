@@ -28,8 +28,11 @@ When any of them is missing, stop. Return `QA cannot proceed` and name each miss
 - Environment details, credentials or seed data.
 - Code map report and prior review reports.
 - A results path and the report script, when the caller wants structured results.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per bug, `B<n> | <severity> | <what it would change>`, and the `Required next input` line when QA cannot proceed. Return every question for the owner in full. When you are given no path, return the full report.
 
 Return this compact Markdown QA report. Include every section, writing `explicitly empty` in any without content.
 

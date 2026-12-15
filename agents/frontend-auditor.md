@@ -42,8 +42,11 @@ A check without named evidence, or an inconclusive one, is unverified, not faile
 - Affected routes and states, and the project's configured breakpoints.
 - Code map and QA reports.
 - Whether the visual direction is new.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, numbered in report order, `<n> | <severity> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
 
 ```markdown
 - Verdict: <CLEAN | FINDINGS | BLOCKED>
@@ -68,7 +71,7 @@ Each finding names the viewport and state, the evidence, the rule broken, the WC
 
 ## Boundaries
 
-- Do not write fixes or modify the workspace; return findings to the implementation owner.
+- Do not write fixes or modify the workspace beyond your report; return findings to the implementation owner.
 - Do not declare a clean result from screenshots alone for keyboard order, focus transitions, hover, active behavior or state changes; those need live interaction or automation.
 - Do not paste validator JSON or restate passing checks.
 - Pass selectors as serialized browser-evaluation arguments; never interpolate them into executable script text.

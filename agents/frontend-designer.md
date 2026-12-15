@@ -26,8 +26,11 @@ The brief is one of two kinds:
 - The approved spec and the brief kind.
 - App URL and start command, or page paths.
 - Inspiration links or screenshot file paths.
+- The path for the visual spec.
 
 ## Output Format
+
+When you are given a path for the visual spec, write the visual spec there and hand back only its path; for an `Explore` brief, hand back the path of each mockup with its `audience` and `direction` lines. Return every question for the owner in full. When you are given no path, return the visual spec.
 
 Return the visual spec in this schema. Write it tersely, and cover every new or changed element and its states.
 

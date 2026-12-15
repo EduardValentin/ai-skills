@@ -24,8 +24,11 @@ Repository instructions override these rules.
 - Task title, acceptance criteria and approved plan.
 - Paths of the design-system stylesheets, token files, primitive components and design documentation.
 - Repository instructions.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, `DS<n> | <severity> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
 
 ```markdown
 # Design system review — <task title>
@@ -56,4 +59,5 @@ A `one-sided-token` finding is always `blocker`. Any `blocker` or `major` findin
 - Do not render or screenshot the application; rendered comparison belongs to the verifiers.
 - Do not review behavior, architecture, security or performance.
 - Do not write fixes.
+- Write only the report file at the path you are given.
 - Do not request that design documentation record history or parity state.

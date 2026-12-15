@@ -34,8 +34,11 @@ Write `EXPECTED` only for a row the caller marked as an accepted difference, wit
 - The theme, when the project has more than one.
 - Diff or changed-file list, to expand rechecks when shared styles changed.
 - A prior parity report, when this is a recheck.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the ledger path and the count of rows per verdict, unchanged; the path of the report; then one line per row not at `MATCH` or `EXPECTED`, `<map id> | <verdict> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
 
 Return the skill's parity verification report, beginning with the ledger path and the count of rows written per verdict.
 

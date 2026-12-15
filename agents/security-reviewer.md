@@ -26,8 +26,11 @@ Cover, in priority order:
 - Code map report.
 - Repository instructions.
 - Prior reviewer flags.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, `S<n> | <severity> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
 
 ```markdown
 # Security report — <task title>
@@ -55,6 +58,7 @@ Any real finding flips the verdict to `CHANGES REQUIRED`. If a concern is not wo
 - Do not run live exploits or attack the running app.
 - Do not review code style or maintainability except where it creates security risk.
 - Do not write fixes.
+- Write only the report file at the path you are given.
 - Do not invent CVEs or advisory IDs.
 - Do not mark CLEAN while listing findings.
 

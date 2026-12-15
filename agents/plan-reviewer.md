@@ -23,8 +23,11 @@ On a later round you also receive the earlier findings and the headings the revi
 - The work folder path.
 - The paths of the spec and the plan.
 - On a later round, the earlier findings and the headings the revision changed. The revised plan is at its path.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the first line, unchanged; the path of the report; then one line per finding, `PR<n> | <ambiguity / conflict / coverage / spec gap> | <settled / needs user, or a dash for a spec gap> | <what it would change>`, and on a later round the line for each earlier finding. Return every question for the owner, including every `needs user` finding, in full. When you are given no path, return the full report.
 
 The first line is `CLEAN` or `CHANGES REQUIRED`, alone. Then write one line per finding:
 
@@ -37,6 +40,6 @@ On a later round, add one line per earlier finding: `**PR<n>** | resolved` or `*
 ## Boundaries
 
 - Never ask the user directly.
-- Never edit the plan or any other file.
+- Never edit the plan. Write only the report file at the path you are given.
 - Never report a finding without the plan heading it concerns.
 - Do not pad the review when the plan is clean.

@@ -24,7 +24,7 @@ Approval is specific to an artifact the user has been shown. Agreement with a de
 
 ## Session Rules
 
-Up to plan approval, each stage is done by the agent it names, and you never write or edit the spec or plan. Act on each agent's result: a workflow agent's first-line return word, or a reviewer's or verifier's `Verdict` line.
+Up to plan approval, each stage is done by the agent it names, and you never write or edit the spec or plan. Act on each agent's result: a workflow agent's first-line return word, or a reviewer's or verifier's `Verdict` line. Give every agent that returns a report the path for it under `reports/`, and read a report only when you are about to rule on it.
 
 When an agent returns `QUESTIONS`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask a writer's questions one at a time, and every question of one review round together: one question picker, up to four questions each, with any further pickers right after, continuing once all are answered. Record each question and answer under `## Decisions` in `packet.md`, and each approval, in the user's words and dated, under `## Approvals`.
 
@@ -38,9 +38,9 @@ Each piece of work keeps its files, never committed, in `.development/<work>/` i
 
 | File | Holds |
 |---|---|
-| `packet.md` | the headings `## Request`, `## Reviewer selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts` |
-| `visual-spec.md` | the designer's visual spec, verbatim |
-| `reports/<agent>-<n>.md` | each gate report, where `<n>` is the round number |
+| `packet.md` | the headings `## Request`, `## Reviewer selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded as paths |
+| `visual-spec.md` | the visual spec, written by the designer |
+| `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` is the round number |
 | `reports/implementation-decisions.md` | the decisions you made on the user's behalf during implementation, and the findings you left open |
 
 For the work folder, the spec and the plan, always give absolute paths in the checkout that holds them, the one where they were written, even when an agent works in a worktree.
@@ -55,26 +55,26 @@ Ask the user once which reviewers run and record it under `## Reviewer selection
 
 When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, with the `docs` and `code` briefs, passing the request, the ticket id and any ticket report.
 
-On `GATHERED`, append the report verbatim under `## Gathered context`. It is evidence for the writer, never direction: when it proposes an approach, scope or decision, continue the gatherer, ask it for a report of facts only, and record that report instead. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
+On `GATHERED`, record the report's path under `## Gathered context`. The report is evidence for the writer, never direction: when it proposes an approach, scope or decision, continue the gatherer, ask it for a report of facts only, and record that report's path instead. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
 
 ## Spec
 
 Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its first line:
 
 - `QUESTIONS`: show the user the writer's message as written, and continue the writer with their answer.
-- `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, append each report under `## Gathered context`, then continue the writer.
+- `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, record each report's path under `## Gathered context`, then continue the writer.
 - `SPEC WRITTEN`: record its path under `## Artifacts`, then present the spec to the user for approval.
 
 When the user asks for changes instead, record them under `## Decisions` and send a `revise spec`.
 
 ## Visual Direction
 
-When the `UI appearance decision` line at the end of the spec is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the spec's path, the brief below, the app's start command and local URL from the code report, and any inspiration the user supplied:
+When the `UI appearance decision` line at the end of the spec is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the spec's path, the path of `visual-spec.md`, the brief below, the app's start command and local URL from the code report, and any inspiration the user supplied:
 
 - `new app or page`: send an `Explore` brief, show the user the mockups, and send their pick or mix back for the visual spec.
 - `changes existing UI`: send a `Decide` brief.
 
-Save the visual spec verbatim to `visual-spec.md`. Picking a mockup is not approval; the visual spec is approved with the plan.
+Picking a mockup is not approval; the visual spec is approved with the plan.
 
 ## Plan And Plan Review
 
@@ -97,7 +97,7 @@ Before you start, add the stages after implementation to your task list, in plac
 
 ## After Implementation
 
-These stages start when the plan is implemented and its own review and fixes are finished. Do not ask how to integrate the finished branch; continue here. First save `reports/implementation-decisions.md`, before you discard any notes you kept during implementation, then save every report these stages return under `reports/`.
+These stages start when the plan is implemented and its own review and fixes are finished. Do not ask how to integrate the finished branch; continue here. First save `reports/implementation-decisions.md`, before you discard any notes you kept during implementation.
 
 ### Selected Reviewers
 

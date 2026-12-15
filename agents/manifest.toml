@@ -59,12 +59,11 @@ groups = ["development-workflow"]
 
 [agent.codex]
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
-permissionMode = "plan"
-tools = ["Read", "Glob", "Grep", "Bash"]
+tools = ["Read", "Glob", "Grep", "Bash", "Write"]
 color = "yellow"
 
 [[agent]]
@@ -77,12 +76,11 @@ preload_skills = ["semantic-design-tokens", "reusable-ui-components"]
 
 [agent.codex]
 model_reasoning_effort = "medium"
-sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "medium"
-permissionMode = "plan"
-tools = ["Read", "Glob", "Grep", "Bash"]
+tools = ["Read", "Glob", "Grep", "Bash", "Write"]
 color = "magenta"
 
 [[agent]]
@@ -94,12 +92,11 @@ groups = ["development-workflow"]
 
 [agent.codex]
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
-permissionMode = "plan"
-tools = ["Read", "Glob", "Grep", "Bash"]
+tools = ["Read", "Glob", "Grep", "Bash", "Write"]
 color = "red"
 
 [[agent]]
@@ -174,11 +171,11 @@ groups = ["development-workflow", "pr-review-workflow"]
 
 [agent.codex]
 model_reasoning_effort = "medium"
-sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "medium"
-disallowedTools = ["Edit", "Write", "NotebookEdit"]
+disallowedTools = ["Edit", "NotebookEdit"]
 
 [[agent]]
 id = "spec-plan-writer"
@@ -219,12 +216,11 @@ groups = ["development-workflow"]
 
 [agent.codex]
 model_reasoning_effort = "high"
-sandbox_mode = "read-only"
+sandbox_mode = "workspace-write"
 
 [agent.claude]
 effort = "high"
-permissionMode = "plan"
-tools = ["Read", "Glob", "Grep", "Bash"]
+tools = ["Read", "Glob", "Grep", "Bash", "Write"]
 
 [[agent]]
 id = "decision-adviser"

@@ -25,8 +25,11 @@ Repository instructions override these rules.
 - Task title, acceptance criteria and approved plan.
 - Code map report, schema and query definitions.
 - Repository instructions.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, `PF<n> | <severity> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
 
 ```markdown
 # Performance review — <task title>
@@ -56,6 +59,7 @@ Any `blocker` or `major` finding flips the verdict to `CHANGES REQUIRED`. Write 
 - Do not recommend optimizations the profile does not justify.
 - Do not run load tests or the application.
 - Do not write fixes.
+- Write only the report file at the path you are given.
 
 ## Escalation
 

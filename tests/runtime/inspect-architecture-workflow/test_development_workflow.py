@@ -25,6 +25,10 @@ READING_LIMITS = {
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
     AGENTS_DIR / "decision-adviser.md": 700,
 }
+WORKFLOW_AGENTS_THAT_REPORT = [
+    "performance-reviewer", "design-system-reviewer", "security-reviewer", "plan-reviewer", "context-gatherer", "qa-verifier", "frontend-auditor",
+    "parity-verifier", "frontend-designer", "pr-readiness-checker", "decision-adviser",
+]
 REMOVED_SKILLS = ["requirements-gathering", "implementation-planning", "implementation-workflow"]
 REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer"]
 REMOVED_PROMPTS = ["implementation-coordinator.md", "slice-sizer.md", "implementer.md", "findings-triager.md", "acceptance-criteria-reviewer.md", "code-cleanliness-reviewer.md"]
@@ -67,6 +71,16 @@ def test_the_adviser_is_never_continued_on_a_long_cache():
 
 def test_the_adviser_belongs_to_the_workflow():
     assert manifest_agent("decision-adviser")["groups"] == ["development-workflow"]
+
+
+def test_every_reporting_agent_can_write_its_report():
+    for agent_id in WORKFLOW_AGENTS_THAT_REPORT:
+        agent = manifest_agent(agent_id)
+        assert agent["codex"]["sandbox_mode"] == "workspace-write", agent_id
+        claude = agent["claude"]
+        assert claude.get("permissionMode") != "plan", agent_id
+        assert "Write" not in claude.get("disallowedTools", []), agent_id
+        assert "tools" not in claude or "Write" in claude["tools"], agent_id
 
 
 def test_reading_limits():

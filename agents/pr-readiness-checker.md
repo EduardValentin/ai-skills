@@ -27,8 +27,11 @@ In `merge` mode, which is used only after the user has explicitly approved the m
 - The work branch.
 - The ticket id, when one exists.
 - The mode: `check` or `merge`.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the first line, unchanged; the pull request link; the path of the report; then one line per finding, `RD<n> | <ci / comment / evidence / scope> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
 
 The first line is `PR READY`, `PR NOT READY` or `PR BLOCKED`, alone. Then:
 
