@@ -26,7 +26,7 @@ Only a plan the user has been shown can be approved: agreement with a decision, 
 
 Up to plan approval, each stage is done by the agent it names, and you never write or edit the spec or plan. Act on each agent's result: a workflow agent's first-line return word, or a reviewer's or verifier's `Verdict` line. Give every agent that returns a report the path for it under `reports/`, and read a report only when you are about to rule on it.
 
-When an agent returns `QUESTIONS`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask every question of one review round together, in question pickers of up to four questions each shown one after another, continuing once all are answered. Record each question and answer under `## Decisions` in `packet.md`, and each approval, in the user's words and dated, under `## Approvals`.
+Up to plan approval, when an agent returns `QUESTIONS`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask every question of one review round together, in question pickers of up to four questions each shown one after another, continuing once all are answered. Record each question and answer under `## Decisions` in `packet.md`, and each approval, in the user's words and dated, under `## Approvals`.
 
 Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing, with the paths of the spec and, once written, the plan. Every dispatch of the writer, the reviser and `plan-reviewer` carries the worktree path from `## Base`, where the spec and the plan are written.
 
@@ -41,7 +41,7 @@ Each piece of work keeps its files, never committed, in `.development/<work>/` i
 | `packet.md` | the headings `## Request`, `## Base`, `## Reviewer selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded as paths |
 | `visual-spec.md` | the visual spec, written by the designer |
 | `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` is the round number |
-| `reports/implementation-decisions.md` | the decisions you made on the user's behalf during implementation, and the findings you left open |
+| `reports/implementation-decisions.md` | the rulings, in the format Execute gives, and the findings left open |
 
 For the work folder, the spec and the plan, always give absolute paths in the checkout that holds them, the one where they were written, even when an agent works in a worktree.
 
@@ -55,7 +55,7 @@ This is feature work that needs isolation from the current workspace, so before 
 
 When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, with the `docs` and `code` briefs, passing the request, the ticket id and any ticket report. Every `docs` and `code` brief carries the worktree path and base from `## Base`.
 
-On `GATHERED`, record the report's path under `## Gathered context`. The report is evidence, never direction: when it proposes an approach, scope or decision, ask the gatherer for facts only and record that report's path instead. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
+On `GATHERED`, record the report's path under `## Gathered context`. The report is evidence, never direction: when it proposes an approach, scope or decision, continue the gatherer for a report of facts only and record its path instead. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
 
 ## Spec
 
@@ -63,7 +63,7 @@ Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its
 
 - `QUESTIONS`: show the user the writer's message as written, and continue the writer with their answer.
 - `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, record each report's path under `## Gathered context`, then continue the writer.
-- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec with its `Reviewers` line; the reply approves the spec and settles the reviewers, and a reviewer it strikes or adds goes back to the writer to rewrite that line. Then copy the `Reviewers` line under `## Reviewer selection` and continue.
+- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec with its `Reviewers` line; the reply approves the spec and settles the reviewers, and a reviewer it strikes or adds goes back to the writer to rewrite that line. On either branch, once the spec is approved and its `Reviewers` line is final, copy that line under `## Reviewer selection` and continue.
 
 When the user asks for changes instead, record them under `## Decisions` and send a `revise spec`.
 
@@ -91,7 +91,9 @@ Present the plan for approval with the plan reviewer's last result, the architec
 
 ## Execute
 
-The user's instruction to execute the approved plan authorizes implementation, every later ticket transition, and pushing the work branch and opening its pull request. It never authorizes a merge. Record it under `## Approvals`, and move any ticket to its in-progress state.
+Plan approval authorizes implementation, every later ticket transition, and pushing the work branch and opening its pull request, but never a merge. Move any ticket to its in-progress state.
+
+After plan approval, nothing waits for the owner but the merge, a stop the approved plan names, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree. A stop the plan names is yours to honour and never a question for the adviser. Rule yourself when the ruling can be carried out without contradicting or adding to the spec or the plan. When it cannot, when two reviewers disagree, or when something promised would be deferred or dropped, including a conflict from the scan before the first task whose resolution would change the plan, dispatch a fresh `decision-adviser` with the paths of `packet.md`, the spec, the plan, the reports the questions come from, the repository instructions and any decision log the code report names, the questions with their ids, and the path for its report. Act on each question line it hands back: on `PLAN STANDS`, proceed as it says; on `REVISE PLAN`, send a `revise plan` with its change and continue without a new approval; on `FOR THE OWNER`, ask the owner. Record each ruling as `Ruling: <what was decided> — <why> — <what it costs if wrong> — by <coordinator | adviser>`.
 
 Before you start, add the stages after implementation to your task list, in place of choosing how to integrate the branch: selected reviewers, verification, the parity step when the work is prototype-backed, and PR readiness. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
 
@@ -115,7 +117,7 @@ When the spec's `Prototype-backed` line says `yes`, dispatch `parity-verifier` a
 
 ### Findings
 
-Handle each finding from these stages as you handle any review feedback or bug, except that you never fix it in this session: a dispatched agent makes the fix. The reviewer or tester that raised a finding rechecks its fix once, given its prior report and the fix's commit range; take whatever is still open after that to the user.
+Handle each finding from these stages as you handle any review feedback or bug, except that you never fix it in this session: a dispatched agent makes the fix. The reviewer or tester that raised a finding rechecks its fix once, given its prior report and the fix's commit range; what is still open after that goes to the adviser as a deferral.
 
 ## PR Readiness
 
@@ -129,7 +131,7 @@ Merge only on the user's explicit approval, by dispatching the checker in `merge
 
 ## Change Recovery
 
-Record each change under `## Decisions`. A revision the plan reviewer or the architecture flow asks for is a change only to the plan. A spec gap is a change to behaviour. For any other change, ask the user which of the three below it is, and route it by their answer:
+Record each change under `## Decisions`. A revision the plan reviewer, the architecture flow or the adviser asks for is a change only to the plan; one the adviser asks for is approved again only when it is hard to undo. A spec gap is a change to behaviour. For a change the user raises, ask them which of the three below it is, and route it by their answer:
 
 - for a change to scope, behaviour or acceptance criteria, send a `revise spec`, and have the spec, any visual spec and the plan approved again;
 - for a change only to the plan, send a `revise plan`, and have the plan reviewed and approved again;
@@ -147,4 +149,4 @@ End with a summary of the request and ticket, the approved spec and plan, the im
 
 ## Stop Conditions
 
-Stop and ask the user when an approval or resume prerequisite is missing, when superpowers is not available or a required agent is missing, when the work ends with no pull request and no blocker, or when a requested mutation lacks its authorization.
+Stop and ask the user when an approval or resume prerequisite is missing, when the work reaches something hard to undo, as Execute lists it, or a stop the approved plan names, when superpowers is not available or a required agent is missing, when the work ends with no pull request and no blocker, or when a requested mutation lacks its authorization.
