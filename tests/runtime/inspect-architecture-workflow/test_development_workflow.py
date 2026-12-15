@@ -17,11 +17,13 @@ PINNED = {
     "architecture-reviewer": ("high", "high", "high"),
     "frontend-designer": ("top", "low", "low"),
     "pr-readiness-checker": ("mid", "medium", "medium"),
+    "decision-adviser": ("top", "high", "high"),
 }
 READING_LIMITS = {
     SKILL_MD: 2340,
     PROTOTYPE: 2170,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
+    AGENTS_DIR / "decision-adviser.md": 700,
 }
 REMOVED_SKILLS = ["requirements-gathering", "implementation-planning", "implementation-workflow"]
 REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer"]
@@ -57,6 +59,14 @@ def test_preloaded_skills():
 
 def test_the_reviser_shares_the_writer_prompt():
     assert manifest_agent("spec-plan-reviser")["source"] == "spec-plan-writer.md"
+
+
+def test_the_adviser_is_never_continued_on_a_long_cache():
+    assert "experimental" not in manifest_agent("decision-adviser")["claude"]
+
+
+def test_the_adviser_belongs_to_the_workflow():
+    assert manifest_agent("decision-adviser")["groups"] == ["development-workflow"]
 
 
 def test_reading_limits():

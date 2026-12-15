@@ -227,6 +227,21 @@ permissionMode = "plan"
 tools = ["Read", "Glob", "Grep", "Bash"]
 
 [[agent]]
+id = "decision-adviser"
+tier = "top"
+source = "decision-adviser.md"
+description = "Judge of rulings that would change an approved spec or plan, of reviewer disagreements and of proposals to defer or drop promised work, who rules for the smallest correct fix."
+groups = ["development-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "high"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "high"
+tools = ["Read", "Glob", "Grep", "Bash", "Write"]
+
+[[agent]]
 id = "pr-readiness-checker"
 tier = "mid"
 source = "pr-readiness-checker.md"
