@@ -100,10 +100,10 @@ candidates, ask for the absolute app path and rerun.
 ## Auditing The Prototype
 
 `frontend-auditor` audits the changed prototype surfaces. Production is not
-audited again: the parity step is its visual check.
+audited again.
 
 The plan carries the audit as a task headed `Coordinator checkpoint: prototype
-audit`, between the prototype tasks and the production tasks, or as the last
+audit`, between the prototype and production tasks, or as the last
 task when the work changes only the prototype. Work that changes no prototype
 surface has no checkpoint. The task lists:
 
@@ -114,21 +114,22 @@ surface has no checkpoint. The task lists:
 - the report path `<work folder>/reports/prototype-audit-<n>.md`;
 - the screenshots folder `<work folder>/prototype-audit/`;
 - the page path `<work folder>/prototype-review.html`;
-- `Stop for the owner: <yes | no>`.
+- `Stop for the owner: <yes | no>`;
+- `When the audit is finished, give the owner the page's path; do not open
+  the screenshots or the page.`
 
-Findings are fixed in the prototype and rechecked once. The auditor saves its
-screenshots in the task's folder. The checkpoint's last auditor writes one
+Findings are fixed in the prototype and rechecked once. Each auditor saves
+its screenshots in the task's folder, prefixed with its report number, and
+never overwrites an earlier audit's. The checkpoint's last auditor writes one
 before-and-after page to the task's page path: the first auditor when it
 raises no findings, otherwise the recheck auditor, which is given the first
 audit's report and screenshots folder. Before is each changed surface as first
-captured in this audit, after is the same surface once the fixes are in, and a
-surface with no findings shows its one capture. The owner is given that page;
-the coordinating session does not load the images.
+captured at this checkpoint, after is the same surface once the fixes are in,
+and a surface with no findings shows its one capture.
 
 `Stop for the owner` is `yes` only at a checkpoint between prototype and
-production tasks whose visual spec's basis is new. It is `no` when the work
-changes existing UI, and always `no` for the last-task checkpoint of
-prototype-only work, whose page reaches the owner in the final report.
+production tasks whose visual spec's basis is new, and `no` otherwise;
+prototype-only work's page reaches the owner in the final report.
 
 ## Implementation Rules
 
@@ -210,8 +211,8 @@ reports the `Ignore` entries it proposes for the implementer to add.
 
 ## Parity Step
 
-Runs after implementation and its code review, in the same round as the rest
-of verification, and before any PR is raised. It does not run for work that
+Runs alongside the rest of verification, after implementation and its code
+review, and before any PR is raised. It does not run for work that
 changed no production surface. The caller dispatches `parity-verifier` with the
 parity paths, the theme, the diff and any running app URLs; steps 1 to 3 and
 the ledger reading in step 4 are the verifier's.
@@ -252,7 +253,7 @@ decision, or the user's when there is no calling workflow.
    A states-file entry the verifier proposes for a state it had to reach by
    hand, and a row it could not reach because its recipe is missing, are
    fixed like any finding, by adding the entries to
-   `.parity/parity-states.json` or the map row, and rechecked. Deferring such
+   `.parity/parity-states.json` or the map row. Deferring such
    a row defers something the work promised.
 5. A confirmed accessibility failure the prototype shares is a design defect:
    an implementer fixes it in the prototype first, mirrors it in production
@@ -281,9 +282,8 @@ evaluate scripts in both apps, stop with a parity blocker naming the missing
 capability. Never claim parity from a blocked or partial ledger. Rows listed
 under Harness faults are reported as unverified, never as parity.
 
-For parity this workflow dispatches one verifier, `parity-verifier`; the
-prototype's audit has its own section. Other verification belongs to the
-implementation stage.
+For parity this workflow dispatches one verifier, `parity-verifier`. Other
+verification belongs to the implementation stage.
 
 ## Red Flags
 

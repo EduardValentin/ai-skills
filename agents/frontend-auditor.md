@@ -27,7 +27,7 @@ The `ui-ux-guidelines` skill is your only rule source and owns the contrast and 
    - Keyboard path: order matches layout, visible focus, no traps.
    - State coverage: Ideal, Empty, Loading, Partial and Error exist for every data view.
 6. When rechecking after fixes, rerun the validators and recapture the affected viewports and states.
-7. Save your screenshots in the screenshots folder when you are given one. When you are given a page path and this audit raises no findings or is a recheck, write a single HTML page there showing each changed surface before and after: before is the surface as first captured in this audit, taken from the earlier report's screenshots on a recheck, and after is the same surface once the fixes are in. A surface with no findings shows its one capture.
+7. Save your screenshots in the screenshots folder when you are given one, prefixing each file with your report's number. Never overwrite an earlier audit's screenshots. When you are given a page path and this audit raises no findings or is a recheck, write a single HTML page there showing each changed surface before and after: before is the surface as first captured at this checkpoint, taken from the earlier report's screenshots on a recheck, and after is the same surface once the fixes are in. A surface with no findings shows its one capture.
 
 ## Evidence
 
