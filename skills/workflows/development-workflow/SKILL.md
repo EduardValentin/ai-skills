@@ -14,7 +14,7 @@ metadata:
 
 ## Scope
 
-Coordinate one piece of development work, with or without a ticket, from intake to a pull request that is ready to merge. Do not use this workflow for a batch of related work items.
+Coordinate one piece of development work, with or without a ticket, from intake to a finished branch, usually a pull request that is ready to merge. Do not use this workflow for a batch of related work items.
 
 The lifecycle:
 
@@ -95,7 +95,7 @@ Present the plan for approval with the plan reviewer's last result, the architec
 
 ## Execute
 
-Plan approval authorizes implementation, every later ticket transition, and pushing the work branch and opening its pull request, but never a merge. Move any ticket to its in-progress state.
+Plan approval authorizes implementation and every later ticket transition. It never authorizes a merge. How the branch is integrated follows the recorded `Integration:` preference or the owner's answer to the finishing menu. Move any ticket to its in-progress state.
 
 After plan approval, no ruling waits for the owner but the merge, a stop the approved plan names, an adviser's `FOR THE OWNER` question, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that plan approval did not authorize. Rule yourself when the ruling can be carried out without contradicting or adding to the spec or the plan. When it cannot, when two reviewers disagree, or when something promised would be deferred or dropped, including a conflict from the scan before the first task whose resolution would change the plan, dispatch a fresh `decision-adviser` with the paths of `packet.md`, the spec, the plan, the reports the questions come from, the repository instructions and any decision log the `code` hand-back names, and the questions with their ids. Act on each question line it returns: on `PLAN STANDS`, proceed as it says; on `REVISE PLAN`, route its change through Change Recovery; on `FOR THE OWNER`, ask the owner. Record each ruling as `Ruling: <what was decided> — <why> — <what it costs if wrong> — by <coordinator | adviser>`.
 
@@ -125,12 +125,16 @@ Passing automated checks never satisfies this stage. Get any missing input, incl
 
 Have the round's findings fixed the way the plan's execution approach fixes its final review's findings, in one pass with the complete list. Then each verifier that raised findings, or verified something the fix changed, is dispatched once more as a fresh agent with its earlier report and the fix's commit range. There is no second fix pass: what is still open goes to the adviser as a deferral.
 
+## Finishing The Branch
+
+When the Findings stage is done, use `superpowers:finishing-a-development-branch` as written. When `Integration:` reads `pull request` or `keep the branch`, give that as the answer to its menu; when it reads `not stated`, put the menu to the owner. Never choose the merge option on the owner's behalf.
+
 ## PR Readiness
 
-Dispatch `pr-readiness-checker` in `check` mode with the work folder path, the paths of the spec and the plan, the work branch and the ticket id. Once its reply names an open pull request, move the ticket to its review state. Act on its first line:
+When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work folder, spec and plan paths, the work branch and the ticket id. Otherwise skip this stage and say so in the final report. Act on the checker's first line:
 
 - `PR READY`: report the readiness result to the user.
-- `PR NOT READY`: handle its findings as in Findings above, then dispatch the checker again.
+- `PR NOT READY`: have its findings fixed the way the plan's execution approach fixes review findings, then dispatch the checker again. Never defer a failing check or an unresolved review thread.
 - `PR BLOCKED`: tell the user which surface is inaccessible and which evidence is still needed.
 
 Merge only on the user's explicit approval, by dispatching the checker in `merge` mode. Its `PR READY` means the merge is done and the checks on the merge commit passed: then move the ticket to its done state. `PR NOT READY` is handled as above. Never dismiss a comment or review thread without the user's explicit approval.
@@ -155,4 +159,4 @@ End with a summary of the request and ticket, the approved spec and plan, the im
 
 ## Stop Conditions
 
-Stop and ask the user when an approval or resume prerequisite is missing, when the work reaches anything hard to undo that Execute lists, or a stop the approved plan names, when superpowers is not available or a required agent is missing, when the work ends with no pull request and no blocker, or when a requested mutation lacks its authorization.
+Stop and ask the user when an approval or resume prerequisite is missing, when the work reaches anything hard to undo that Execute lists, or a stop the approved plan names, when superpowers is not available or a required agent is missing, when the work ends with no pull request, no blocker and no owner's choice to keep or merge the branch, or when a requested mutation lacks its authorization.

@@ -241,7 +241,7 @@ tools = ["Read", "Glob", "Grep", "Bash", "Write"]
 id = "pr-readiness-checker"
 tier = "mid"
 source = "pr-readiness-checker.md"
-description = "Readiness checker that opens the pull request for finished work, waits for its checks, reads review threads and required evidence from the provider, and reports ready, not ready with findings, or blocked."
+description = "Readiness checker that reports, from live provider state, whether an open pull request is ready: it waits for checks, reads review threads and the required evidence, and reports ready, not ready with findings, or blocked."
 groups = ["development-workflow"]
 preload_skills = ["raising-a-pull-request"]
 
