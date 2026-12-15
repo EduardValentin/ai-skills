@@ -49,7 +49,7 @@ For the work folder, the spec and the plan, always give absolute paths in the ch
 
 First check that the superpowers plugin's skills are available, and stop and say so when they are not. Name the chat session by the ticket id and title, or a short title of the request, as soon as you know them, and say so if it cannot be set. Create the work folder, and record the request under `## Request`.
 
-Ask the user once which reviewers run and record it under `## Reviewer selection`. Offer these: `code-cleanliness-reviewer`, `acceptance-criteria-reviewer`, `design-system-reviewer`, `security-reviewer`, `performance-reviewer`, and architecture plan review. None is selected by default. Gathering can start while you wait for the answer.
+Ask the user once which reviewers run and record it under `## Reviewer selection`. Offer these: `design-system-reviewer`, `security-reviewer`, `performance-reviewer`, and architecture plan review. None is selected by default. Gathering can start while you wait for the answer.
 
 ## Gathering
 

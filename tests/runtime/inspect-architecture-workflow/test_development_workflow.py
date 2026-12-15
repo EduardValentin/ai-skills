@@ -24,8 +24,8 @@ READING_LIMITS = {
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
 }
 REMOVED_SKILLS = ["requirements-gathering", "implementation-planning", "implementation-workflow"]
-REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager"]
-REMOVED_PROMPTS = ["implementation-coordinator.md", "slice-sizer.md", "implementer.md", "findings-triager.md"]
+REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer"]
+REMOVED_PROMPTS = ["implementation-coordinator.md", "slice-sizer.md", "implementer.md", "findings-triager.md", "acceptance-criteria-reviewer.md", "code-cleanliness-reviewer.md"]
 
 
 def manifest_agent(agent_id: str) -> dict:
@@ -77,3 +77,12 @@ def test_removed_skills_and_agents_are_gone():
         assert not (AGENTS_DIR / name).exists(), name
     assert not (SKILL_DIR / "references" / "implementation.md").exists()
     assert not {agent["id"] for agent in MANIFEST["agent"]} & set(REMOVED_AGENTS)
+
+
+def test_no_prompt_or_skill_names_a_removed_agent():
+    removed = ["acceptance-criteria-reviewer", "code-cleanliness-reviewer"]
+    sources = [*AGENTS_DIR.glob("*.md"), AGENTS_DIR / "manifest.toml", *(REPO_ROOT / "skills").rglob("SKILL.md")]
+    for path in sources:
+        text = path.read_text()
+        for name in removed:
+            assert name not in text, f"{path.name} names {name}"
