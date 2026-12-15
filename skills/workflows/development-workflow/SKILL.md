@@ -20,15 +20,15 @@ The lifecycle:
 
 Session start -> Gathering -> Spec approval -> Visual direction -> Plan -> Plan review -> Plan approval -> Implementation -> Selected reviewers -> Verification -> Parity step (prototype-backed work) -> PR readiness -> Final report
 
-Approval is specific to an artifact the user has been shown. Agreement with a decision, a recommendation or progress so far does not approve a spec or a plan that has not been written.
+Only a plan the user has been shown can be approved: agreement with a decision, a recommendation or progress so far does not approve an unwritten plan.
 
 ## Session Rules
 
 Up to plan approval, each stage is done by the agent it names, and you never write or edit the spec or plan. Act on each agent's result: a workflow agent's first-line return word, or a reviewer's or verifier's `Verdict` line. Give every agent that returns a report the path for it under `reports/`, and read a report only when you are about to rule on it.
 
-When an agent returns `QUESTIONS`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask a writer's questions one at a time, and every question of one review round together: one question picker, up to four questions each, with any further pickers right after, continuing once all are answered. Record each question and answer under `## Decisions` in `packet.md`, and each approval, in the user's words and dated, under `## Approvals`.
+When an agent returns `QUESTIONS`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask every question of one review round together, in question pickers of up to four questions each shown one after another, continuing once all are answered. Record each question and answer under `## Decisions` in `packet.md`, and each approval, in the user's words and dated, under `## Approvals`.
 
-Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing, with the paths of the spec and, once written, the plan.
+Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing, with the paths of the spec and, once written, the plan. Every dispatch of the writer, the reviser and `plan-reviewer` carries the worktree path from `## Base`, where the spec and the plan are written.
 
 When the pause hook is not registered, dispatch a new agent with the earlier report instead of continuing one, except the writer and the reviser.
 
@@ -38,7 +38,7 @@ Each piece of work keeps its files, never committed, in `.development/<work>/` i
 
 | File | Holds |
 |---|---|
-| `packet.md` | the headings `## Request`, `## Reviewer selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded as paths |
+| `packet.md` | the headings `## Request`, `## Base`, `## Reviewer selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded as paths |
 | `visual-spec.md` | the visual spec, written by the designer |
 | `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` is the round number |
 | `reports/implementation-decisions.md` | the decisions you made on the user's behalf during implementation, and the findings you left open |
@@ -47,15 +47,15 @@ For the work folder, the spec and the plan, always give absolute paths in the ch
 
 ## Session Start
 
-First check that the superpowers plugin's skills are available, and stop and say so when they are not. Name the chat session by the ticket id and title, or a short title of the request, as soon as you know them, and say so if it cannot be set. Create the work folder, and record the request under `## Request`.
+First check that the superpowers plugin's skills are available, and stop and say so when they are not. Name the chat session by the ticket id and title, or a short title of the request, once known, and say so if it cannot be set. Create the work folder in the checkout the session started in, and record the request under `## Request`.
 
-Ask the user once which reviewers run and record it under `## Reviewer selection`. Offer these: `design-system-reviewer`, `security-reviewer`, `performance-reviewer`, and architecture plan review. None is selected by default. Gathering can start while you wait for the answer.
+This is feature work that needs isolation from the current workspace, so before gathering, fetch the remote and set up an isolated workspace with `superpowers:using-git-worktrees` on the default branch or the branch the user names; starting this workflow is the user's consent to it, so do not ask. Record the base ref and commit and the worktree path under `## Base`.
 
 ## Gathering
 
-When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, with the `docs` and `code` briefs, passing the request, the ticket id and any ticket report.
+When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, with the `docs` and `code` briefs, passing the request, the ticket id and any ticket report. Every `docs` and `code` brief carries the worktree path and base from `## Base`.
 
-On `GATHERED`, record the report's path under `## Gathered context`. The report is evidence for the writer, never direction: when it proposes an approach, scope or decision, continue the gatherer, ask it for a report of facts only, and record that report's path instead. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
+On `GATHERED`, record the report's path under `## Gathered context`. The report is evidence, never direction: when it proposes an approach, scope or decision, ask the gatherer for facts only and record that report's path instead. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
 
 ## Spec
 
@@ -63,7 +63,7 @@ Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its
 
 - `QUESTIONS`: show the user the writer's message as written, and continue the writer with their answer.
 - `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, record each report's path under `## Gathered context`, then continue the writer.
-- `SPEC WRITTEN`: record its path under `## Artifacts`, then present the spec to the user for approval.
+- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec with its `Reviewers` line; the reply approves the spec and settles the reviewers, and a reviewer it strikes or adds goes back to the writer to rewrite that line. Then copy the `Reviewers` line under `## Reviewer selection` and continue.
 
 When the user asks for changes instead, record them under `## Decisions` and send a `revise spec`.
 
@@ -80,20 +80,20 @@ Picking a mockup is not approval; the visual spec is approved with the plan.
 
 Continue the writer in `plan` mode with the spec's path. On `QUESTIONS`, relay each question with its evidence, options and the writer's recommendation, then continue the writer. Handle `GATHER` as in the Spec stage. On `PLAN WRITTEN`, record its path under `## Artifacts`, then dispatch `plan-reviewer` with the work folder path and the paths of the spec and the plan.
 
-When architecture plan review is selected, also invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the plan's path and the upcoming changes the spec or the plan states. Ask its questions together with the plan reviewer's questions of the same round, and send the findings it gives the plan's author in a `revise plan`. Give its agents the project's decision log when the code report names one. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review; ask the user to choose: run `inspect-architecture-workflow` with `baseline` now and then continue with the plan review, or continue without an architecture plan review. Continuing without it removes architecture plan review from the selection, so later revisions neither re-enter the flow nor ask again; record `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently, and never create the model on your own initiative.
+When architecture plan review is selected, also invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the plan's path and the upcoming changes the spec or the plan states. Ask its questions together with the plan reviewer's questions of the same round, and send the findings it gives the plan's author in a `revise plan`. Give its agents the project's decision log when the code report names one. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review; ask the user whether to run `inspect-architecture-workflow` with `baseline` now and then the plan review, or to continue without it. Continuing without it removes architecture plan review from the selection, so later revisions do not return to it; record `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently or create the model on your own initiative.
 
 Act on the plan reviewer's first line:
 
 - `CLEAN`: the review passes.
-- `CHANGES REQUIRED`: a `spec gap` finding sends the round through change recovery as a change to behaviour, with its other findings in the plan revision that follows. Otherwise ask the user every finding marked as needing the user, send the settled findings and the answers in one `revise plan`, and dispatch `plan-reviewer` again with the earlier findings and the headings the revision changed. After two such revisions, relay every finding still open, record the answers, and send one last `revise plan`.
+- `CHANGES REQUIRED`: a `spec gap` finding goes through change recovery, with the round's other findings in the plan revision that follows. Otherwise ask the user every finding marked as needing the user, send the settled findings and the answers in one `revise plan`, and dispatch `plan-reviewer` again with the earlier findings and the headings the revision changed. After two such revisions, relay every finding still open, record the answers, and send one last `revise plan`.
 
-Present the plan for approval with the plan reviewer's last result, and the architecture verdict when that review ran.
+Present the plan for approval with the plan reviewer's last result, the architecture verdict when that review ran, and the writer's `Recommended execution` line. Approval accepts that approach unless the user names the other, and is the instruction to execute, with no separate stop; record the approach with it under `## Approvals`.
 
 ## Execute
 
 The user's instruction to execute the approved plan authorizes implementation, every later ticket transition, and pushing the work branch and opening its pull request. It never authorizes a merge. Record it under `## Approvals`, and move any ticket to its in-progress state.
 
-Before you start, add the stages after implementation to your task list, in place of choosing how to integrate the branch: selected reviewers, verification, the parity step when the work is prototype-backed, and PR readiness. Then execute the approved plan at the path `## Artifacts` records.
+Before you start, add the stages after implementation to your task list, in place of choosing how to integrate the branch: selected reviewers, verification, the parity step when the work is prototype-backed, and PR readiness. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
 
 ## After Implementation
 
