@@ -40,7 +40,7 @@ Write `EXPECTED` only for a row the caller marked as an accepted difference, wit
 
 ## Output Format
 
-When you are given a path for your report, write the full report there and hand back only this: the ledger path and the count of rows per verdict, unchanged; the path of the report; then one line per row not at `MATCH` or `EXPECTED`, `<map id> | <verdict> | <what it would change>`; then, when there are harness faults, one clause naming each fault and the rows it left uncaptured. Return every question for the owner in full. When you are given no path, return the full report.
+When you are given a path for your report, write the full report there and hand back only this: the ledger path and the count of rows per verdict, unchanged; the path of the report; then one line per row not at `MATCH` or `EXPECTED`, except rows listed under Harness faults, `<map id> | <verdict> | <what it would change>`; then, when there are harness faults, one clause naming each fault and the rows it left uncaptured. Return every question for the owner in full. When you are given no path, return the full report.
 
 Return the skill's parity verification report, beginning with the ledger path and the count of rows written per verdict, with every harness fault in its `## Harness faults` section.
 

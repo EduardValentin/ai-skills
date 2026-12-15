@@ -98,7 +98,8 @@ Paths resolve from the skill root.
    The capture waits for each root after the state's steps;
    states carry no readiness steps. A capture error line makes its row
    `BLOCKED` (`write_ledger.py --row <id> --blocked "<side> <root> <route>:
-   <error>"`); `no roots found for component` everywhere means a
+   <error>"`), and the harness-fault test below decides whether the error is
+   also a harness fault; `no roots found for component` everywhere means a
    production build.
 2. Hand-driven states. When no named state reaches a state, drive both
    sides by hand, inject the snapshot script by file path, evaluate
@@ -176,12 +177,14 @@ Harness faults section tells the caller why.
 
 ## Rechecks
 
-After fixes, rerun every prior `DRIFT`, `MISSING` and `BLOCKED` row and
-every row whose implementation files changed, under the original
+After fixes, rerun every prior `DRIFT`, `MISSING` and `BLOCKED` row, except
+a `BLOCKED` row whose reason is a harness fault, and every row whose
+implementation files changed, under the original
 conditions, at only the viewports whose evidence cell was not `MATCH`; a
 shared primitive, token, global style or theme change reruns every row at
 every viewport. Pairings persist. Return a delta of resolved, remaining and
-new findings; a fix description is not proof.
+new findings; a fix description is not proof. Rerun a harness-fault row only
+when the caller says the fault has been repaired.
 
 ## Report
 

@@ -37,7 +37,8 @@ those cells carry no viewport part.
 
 The recheck rule reads this cell: rerun every viewport whose part does not
 read `<WxH>: MATCH`; a `BLOCKED` row written with `--blocked` has no parts
-and reruns every viewport.
+and reruns every viewport. A row whose `--blocked` reason is a harness fault
+is rerun only when the caller says the fault has been repaired.
 
 ## Report template
 
