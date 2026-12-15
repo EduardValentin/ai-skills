@@ -6,6 +6,7 @@ from support import REPO_ROOT
 
 SKILL_DIR = REPO_ROOT / "skills" / "workflows" / "development-workflow"
 SKILL_MD = SKILL_DIR / "SKILL.md"
+STAGE_REFERENCES = ["references/spec-and-plan.md", "references/after-implementation.md"]
 PROTOTYPE = REPO_ROOT / "skills" / "workflows" / "prototype-backed-workflow" / "SKILL.md"
 AGENTS_DIR = REPO_ROOT / "agents"
 MANIFEST = tomllib.loads((AGENTS_DIR / "manifest.toml").read_text())
@@ -20,7 +21,9 @@ PINNED = {
     "decision-adviser": ("top", "high", "high"),
 }
 READING_LIMITS = {
-    SKILL_MD: 2970,
+    SKILL_MD: 1780,
+    SKILL_DIR / "references" / "spec-and-plan.md": 710,
+    SKILL_DIR / "references" / "after-implementation.md": 660,
     PROTOTYPE: 2510,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
     AGENTS_DIR / "decision-adviser.md": 700,
@@ -87,6 +90,13 @@ def test_reading_limits():
     for path, limit in READING_LIMITS.items():
         words = len(path.read_text().split())
         assert words <= limit, f"{path.name}: {words} words"
+
+
+def test_the_skill_points_at_each_stage_reference():
+    skill = SKILL_MD.read_text()
+    for reference in STAGE_REFERENCES:
+        assert (SKILL_DIR / reference).is_file(), reference
+        assert f"`{reference}`" in skill, reference
 
 
 def test_the_pause_script_is_replaced_by_the_hook():
