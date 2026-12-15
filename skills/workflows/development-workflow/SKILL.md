@@ -84,7 +84,7 @@ Picking a mockup is not approval; the visual spec is approved with the plan.
 
 Continue the writer in `plan` mode with the spec's path and the instruction that each task ends by running the checks the repository's instructions name. On `QUESTIONS`, relay each question with its evidence, options and the writer's recommendation, then continue the writer. Handle `GATHER` as in the Spec stage. On `PLAN WRITTEN`, record its path and its `Recommended execution` line under `## Artifacts`, then dispatch `plan-reviewer` with the work folder path and the spec and plan paths.
 
-When architecture plan review is selected, invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the plan's path and the upcoming changes the spec or plan states. Ask its questions with the plan reviewer's of the same round, and send its findings in a `revise plan`. Give its agents the project's decision log when the `code` hand-back names one. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review; ask whether to run `inspect-architecture-workflow` with `baseline` and then the plan review, or to continue without it. Continuing without it drops architecture plan review from later revisions; record `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently or create the model unprompted.
+When architecture plan review is selected, invoke `inspect-architecture-workflow` with `plan-review` and follow its flow with the plan's path and the upcoming changes the spec or plan states. Ask its questions with the plan reviewer's of the same round. The findings the flow gives the plan's author join the plan reviewer's in one `revise plan`, counting toward the same two revisions. Its `Classification disputes` go to the final report as architecture model disputes and never hold the plan. Give its agents the project's decision log when the `code` hand-back names one. Only the user may accept an architecture finding, through the model edit the flow names. When the project has no architecture model, the flow stops before any review; ask whether to run `inspect-architecture-workflow` with `baseline` and then the plan review, or to continue without it. Continuing without it removes architecture plan review from the selection, so later revisions neither re-enter the flow nor ask again; record `architecture review: not run, no baseline` under `## Decisions`. Never pass that gate silently or create the model unprompted.
 
 Act on the plan reviewer's first line:
 
@@ -103,7 +103,7 @@ Before you start, add the verification round, finishing the branch and PR readin
 
 Dispatch every selected reviewer in parallel with the plan's whole-branch review, with its diff, the spec and plan paths and the repository instructions; their findings join that review's list, fixed with it under the same rules; with none selected, nothing is added. The spec holds the acceptance criteria and the expected-demand profile.
 
-Once that review is clean, before the plan's workspace is deleted, save every ruling and every deferred or parked finding from the plan's progress ledger to `reports/implementation-decisions.md`, and append to it every later ruling, yours and the adviser's.
+Once that review is clean, before the plan's workspace is deleted, save every ruling and every deferred or parked finding from the plan's progress ledger to `reports/implementation-decisions.md`, and append every later ruling to it.
 
 When plan execution then says to use `superpowers:finishing-a-development-branch`, do not use it yet: continue with After Implementation, and finish only from the Finishing The Branch stage.
 
@@ -127,7 +127,7 @@ Have the round's findings fixed the way the plan's execution approach fixes its 
 
 ## Finishing The Branch
 
-When the Findings stage is done, use `superpowers:finishing-a-development-branch` as written. When `Integration:` reads `pull request` or `keep the branch`, answer its menu with it; when it reads `not stated`, put the menu to the owner. Never choose the merge option on the owner's behalf.
+When the Findings stage is done, use `superpowers:finishing-a-development-branch` as written. When `Integration:` reads `pull request` or `keep the branch`, answer the menu with that; when it reads `not stated`, put the menu to the owner. Never choose the merge option on the owner's behalf.
 
 ## PR Readiness
 
@@ -141,7 +141,7 @@ Merge only on the user's explicit approval, by dispatching the checker in `merge
 
 ## Change Recovery
 
-Record each change under `## Decisions`. A revision the plan reviewer, the architecture flow or the adviser asks for is a change only to the plan; one the adviser asks for is reviewed again, approved again only when it is hard to undo, and written as a ruling into the plan's progress ledger while plan execution runs, or appended to `reports/implementation-decisions.md` afterwards. A spec gap is a change to behaviour. For a change the user raises, ask them which of the three below it is, and route it by their answer:
+Record each change under `## Decisions`. A revision the plan reviewer, the architecture flow or the adviser asks for is a change only to the plan; one the adviser asks for is reviewed again, approved again only when it is hard to undo, and recorded as a ruling, in the plan's progress ledger while plan execution runs. A spec gap is a change to behaviour. For a change the user raises, ask them which of the three below it is, and route it by their answer:
 
 - for a change to scope, behaviour or acceptance criteria, send a `revise spec`, and have the spec, any visual spec and the plan approved again;
 - for a change only to the plan, send a `revise plan`, and have the plan reviewed and approved again;
@@ -157,7 +157,7 @@ When `reports/implementation-decisions.md` exists, implementation is finished: n
 
 ## Final Report
 
-End with a summary of the request and ticket, the approved spec and plan, the implementation status, the pull request link or its blocker, the readiness result, the ticket state, the assumptions the spec lists, the rulings made on the owner's behalf and the open findings in `reports/implementation-decisions.md`, faults in verification tooling that any stage reported with what went unverified because of them, architecture model disputes, the paths of any pages a stage wrote for the owner to look at, the open findings and follow-ups in the readiness checker's last report, and, when no pull request was opened, how the branch was left. Do not copy the rulings into the pull request description.
+End with a summary of the request and ticket, the approved spec and plan, the implementation status, the pull request link or its blocker, the readiness result, the ticket state, the assumptions the spec lists, the rulings and open findings in `reports/implementation-decisions.md`, tooling faults any stage reported and what they left unverified, architecture model disputes, the paths of pages written for the owner to look at, the open findings and follow-ups in the readiness checker's last report, and, when no pull request was opened, how the branch was left. Do not copy the rulings into the pull request description.
 
 ## Stop Conditions
 
