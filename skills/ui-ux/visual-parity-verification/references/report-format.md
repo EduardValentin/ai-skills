@@ -86,6 +86,9 @@ Return the ledger path with the updated rows, then this report:
 ## Proposed ignore entries
 - <map id: proto: or real: entry and why the one-sided subtree is legitimate, or None>
 
+## Harness faults
+- <None, or the fault, the command or step that failed with its output, and the ledger rows left uncaptured because of it>
+
 ## Blockers
 - <None, or blocked row and minimum next input>
 
@@ -93,4 +96,5 @@ Return the ledger path with the updated rows, then this report:
 - <None, or resolved, remaining and new rows>
 ```
 
-Write explicit `None` in every empty section.
+Write explicit `None` in every empty section. A row blocked by a harness
+fault appears under `## Harness faults` and not under `## Blockers`.

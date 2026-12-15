@@ -103,7 +103,10 @@ Paths resolve from the skill root.
 2. Hand-driven states. When no named state reaches a state, drive both
    sides by hand, inject the snapshot script by file path, evaluate
    `paritySnapshot(root, { encoding: "gzip-base64" })` and save the
-   returned string verbatim as the snapshot file.
+   returned string verbatim as the snapshot file. Report the states-file
+   entry you propose as a finding for the implementer to add. Only when you
+   cannot reach the state by hand either is the row `BLOCKED` for a missing
+   recipe, with a reason naming the state and the file that needs the entry.
 3. Diff. Per row and viewport, run `scripts/diff_snapshots.py
    --print-review --pairings .parity/parity-pairings.json --row <map id>`
    with the row's manifest `ignore` entries as `--ignore-prototype` and
@@ -126,13 +129,22 @@ Paths resolve from the skill root.
    row (`Id`, roots, routes) in the report. Report rows repeating a shared
    primitive's interaction state.
 
+A harness fault is a failure of the capture tooling, the browser tooling or
+the app's setup that no edit to this work's parity entries would fix: a
+command not found, a setup command that fails or leaves data behind, a
+capture that times out on page load. On the first one, do not retry and do
+not work around it. Record it under the report's Harness faults, write every
+row it prevents as `BLOCKED` with the fault as the reason, and continue with
+every row that can still be captured.
+
 ## Row Verdicts
 
 The diff decides each viewport; the ledger writer records the worst, in
 this order:
 
-- `BLOCKED`: conditions differ, roots are incompatible, or a required input
-  is unavailable.
+- `BLOCKED`: conditions differ, roots are incompatible, a required input
+  is unavailable, a harness fault prevents the capture, or the state has a
+  missing recipe and cannot be reached by hand.
 - `DRIFT`: a computed property or relative geometry differs beyond
   tolerance.
 - `MISSING`: an aligned node exists on one side only.
@@ -159,6 +171,9 @@ Apply in this order:
    every required accessibility check complete and passing, and no visible
    in-scope surface missing from the map.
 
+A report whose only open rows are harness-fault rows is `BLOCKED`, and its
+Harness faults section tells the caller why.
+
 ## Rechecks
 
 After fixes, rerun every prior `DRIFT`, `MISSING` and `BLOCKED` row and
@@ -171,7 +186,8 @@ new findings; a fix description is not proof.
 ## Report
 
 Return the ledger path with the updated rows, then the report template in
-`references/report-format.md`, which also defines evidence status labels.
+`references/report-format.md`, which also defines evidence status labels
+and the Harness faults section.
 
 ## Forbidden Behaviors
 
