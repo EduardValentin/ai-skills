@@ -18,7 +18,7 @@ Coordinate one piece of development work, with or without a ticket, from intake 
 
 The lifecycle:
 
-Session start -> Gathering -> Spec approval -> Visual direction -> Plan -> Plan review -> Plan approval -> Implementation -> Selected reviewers -> Verification -> Parity step (prototype-backed work) -> PR readiness -> Final report
+Session start -> Gathering -> Spec approval -> Visual direction -> Plan -> Plan review -> Plan approval -> Implementation and its whole-branch review with the selected reviewers -> Verification and the parity step -> Finishing the branch -> PR readiness -> Final report
 
 Only a plan the user has been shown can be approved: agreement with a decision, a recommendation or progress so far does not approve an unwritten plan.
 
@@ -43,7 +43,7 @@ Each piece of work keeps its files, never committed, in `.development/<work>/` i
 | `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` is the round number |
 | `reports/implementation-decisions.md` | the rulings, in the format Execute gives, and the findings left open |
 
-For the work folder, the spec and the plan, always give absolute paths in the checkout that holds them, the one where they were written, even when an agent works in a worktree.
+For the work folder, the spec and the plan, always give absolute paths in the checkout that holds them, even when an agent works in a worktree.
 
 ## Session Start
 
@@ -97,31 +97,33 @@ Present the plan for approval with the plan reviewer's last result, the architec
 
 Plan approval authorizes implementation, every later ticket transition, and pushing the work branch and opening its pull request, but never a merge. Move any ticket to its in-progress state.
 
-After plan approval, no ruling waits for the owner but the merge, a stop the approved plan names, an adviser's `FOR THE OWNER` question, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that plan approval did not authorize. Rule yourself when the ruling can be carried out without contradicting or adding to the spec or the plan. When it cannot, when two reviewers disagree, or when something promised would be deferred or dropped, including a conflict from the scan before the first task whose resolution would change the plan, dispatch a fresh `decision-adviser` with the paths of `packet.md`, the spec, the plan, the reports the questions come from, the repository instructions and any decision log the `code` hand-back names, and the questions with their ids. Act on each question line it returns: on `PLAN STANDS`, proceed as it says; on `REVISE PLAN`, route its change through Change Recovery; on `FOR THE OWNER`, ask the owner. Record each ruling as `Ruling: <what was decided> — <why> — <what it costs if wrong> — by <coordinator | adviser>`.
+After plan approval, no ruling waits for the owner but the merge, a stop the approved plan names, an adviser's `FOR THE OWNER` question, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own: an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that plan approval did not authorize. Rule yourself when the ruling can be carried out without contradicting or adding to the spec or the plan. When it cannot, when two reviewers disagree, or when something promised would be deferred or dropped, including a conflict from the scan before the first task whose resolution would change the plan, dispatch a fresh `decision-adviser` with the paths of `packet.md`, the spec, the plan, the questions' source reports, the repository instructions and any decision log the `code` hand-back names, and the questions with their ids. Act on each question line it returns: on `PLAN STANDS`, proceed as it says; on `REVISE PLAN`, route its change through Change Recovery; on `FOR THE OWNER`, ask the owner. Record each ruling as `Ruling: <what was decided> — <why> — <what it costs if wrong> — by <coordinator | adviser>`.
 
-Before you start, add the stages after implementation to your task list, in place of choosing how to integrate the branch: selected reviewers, verification, the parity step when the work is prototype-backed, and PR readiness. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
+Before you start, add the verification round, finishing the branch and PR readiness to your task list, in that order. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
+
+Dispatch every selected reviewer in parallel with the plan's whole-branch review, with its diff, the spec and plan paths and the repository instructions; their findings join that review's list, fixed with it under the same rules. The spec holds the acceptance criteria and the expected-demand profile.
+
+Once that review is clean, before the plan's workspace is deleted, save the records in `reports/implementation-decisions.md`.
+
+When plan execution then says to use `superpowers:finishing-a-development-branch`, do not yet: continue with After Implementation, and finish only from the Finishing The Branch stage.
+
+Run a plan task headed `Coordinator checkpoint: <name>` yourself: dispatch the agent it names with the inputs and report path it lists, have its findings fixed as the plan's execution approach fixes review findings, then rechecked once by a fresh agent of that kind with the earlier report and the files it names; stop for the owner only when the task says to.
 
 ## After Implementation
 
-These stages start when the plan is implemented and its own review and fixes are finished. Do not ask how to integrate the finished branch; continue here. First save `reports/implementation-decisions.md`, before you discard any notes you kept during implementation.
-
-### Selected Reviewers
-
-Dispatch every selected reviewer agent, if any, in parallel with the whole diff of the work branch against its base, the paths of the spec and the plan, and the repository instructions. The spec holds the acceptance criteria and the expected-demand profile.
+These stages start when the whole-branch review's fixes are finished.
 
 ### Verification
 
-Once the selected reviewers' findings are settled, or at once when none is selected, dispatch `qa-verifier` with the paths of the spec and the plan, the diff of the work branch, the path of the checkout that holds the work branch, and the app's start command, which runs in that checkout, and local URL: always all of them, and never narrow its job, such as to test where it can. When the work changes a rendered surface, dispatch `frontend-auditor` alongside it with the same inputs, the routes and states the work changes, and, when the visual spec's `basis` is `new`, the note that the visual direction is new. The two share one running app: tell each to use the app at that URL when it is already serving, so that neither starts a second copy on the same port.
+Dispatch `qa-verifier` with the spec and plan paths, the work branch's diff, the path of the checkout holding it, the app's start command, run in that checkout, and its local URL: always all of them, never narrowing its job. When the work changes a rendered surface and the spec's `Prototype-backed` line says `no`, add `frontend-auditor` with the same inputs, the changed routes and states, and, when the visual spec's `basis` is `new`, a note that the visual direction is new. When the plan records inputs for the parity step, add `parity-verifier` with them. Add the URLs of the running apps when they already run.
 
-Passing automated checks never satisfies this stage. `CLEAN` passes; `BUGS FOUND` and `FINDINGS` go to Findings below. Get any missing input, including one a `QA cannot proceed` or `BLOCKED` reply names, from `context-gatherer` with the `code` brief, or from the user when the gatherer cannot find it or only the user holds it; then dispatch the verifier again.
+All run on the same commit, side by side when the repository's instructions give each verifier its own app and data, otherwise one after another. When they share one app, tell each to use it at its URL when it is already serving, never starting a second copy on the same port. No fix starts until all have reported.
 
-### Parity Step
-
-When the spec's `Prototype-backed` line says `yes`, dispatch `parity-verifier` after verification passes, with the inputs the plan records for it: the committed parity files, this session's parity folder, the routes, states and breakpoints, and the theme when there is more than one. Add the URLs of the running apps when they already run. Every row of its report not at `MATCH` or `EXPECTED`, `BLOCKED` included, is a finding.
+Passing automated checks never satisfies this stage. Get any missing input, including one a `QA cannot proceed` or `BLOCKED` reply names, from `context-gatherer` with the `code` brief, or from the user when only they hold it or the gatherer cannot find it, then dispatch the verifier again. A report calling its open items tooling faults is not missing an input: do not dispatch that verifier again; carry the faults to the final report. `BUGS FOUND`, `FINDINGS` and every parity row not at `MATCH` or `EXPECTED`, except tooling faults, are findings.
 
 ### Findings
 
-Handle each finding from these stages as you handle any review feedback or bug, except that you never fix it in this session: a dispatched agent makes the fix. The reviewer or tester that raised a finding rechecks its fix once, given its prior report and the fix's commit range; what is still open after that goes to the adviser as a deferral.
+Have the round's findings fixed the way the plan's execution approach fixes its final review's findings, in one pass with the complete list. Then each verifier that raised findings, or verified something the fix changed, is dispatched once more as a fresh agent with its earlier report and the fix's commit range. There is no second fix pass: what is still open goes to the adviser as a deferral.
 
 ## PR Readiness
 

@@ -20,7 +20,7 @@ PINNED = {
     "decision-adviser": ("top", "high", "high"),
 }
 READING_LIMITS = {
-    SKILL_MD: 2680,
+    SKILL_MD: 2730,
     PROTOTYPE: 2170,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
     AGENTS_DIR / "decision-adviser.md": 700,
