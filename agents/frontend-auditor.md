@@ -46,7 +46,7 @@ A check without named evidence, or an inconclusive one, is unverified, not faile
 
 ## Output Format
 
-When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, numbered in report order, `<n> | <severity> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, numbering the findings in report order, `<n> | <severity> | <what it would change>`; and, for `BLOCKED`, the coverage still required and the residual risk. Return every question for the owner in full. When you are given no path, return the full report.
 
 ```markdown
 - Verdict: <CLEAN | FINDINGS | BLOCKED>

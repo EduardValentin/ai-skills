@@ -30,7 +30,7 @@ Cover, in priority order:
 
 ## Output Format
 
-When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, `S<n> | <severity> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, `S<n> | <severity> | <what it would change>`. Return every question for the owner in full, and return an escalation below in full in your reply, not only in the report file. When you are given no path, return the full report.
 
 ```markdown
 # Security report — <task title>
