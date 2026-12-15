@@ -1,6 +1,5 @@
 """The PR review workflow's agents are pinned and grouped, its prompts stay within their reading limits."""
 
-import filecmp
 import tomllib
 from pathlib import Path
 
@@ -56,7 +55,3 @@ def test_reading_limits():
         words = len(path.read_text().split())
         assert words <= limit, f"{path.name}: {words} words"
 
-
-def test_pause_script_is_the_sibling_copy():
-    sibling = REPO_ROOT / "skills" / "workflows" / "development-workflow" / "scripts" / "agent_pause.py"
-    assert filecmp.cmp(SKILL_DIR / "scripts" / "agent_pause.py", sibling, shallow=False)

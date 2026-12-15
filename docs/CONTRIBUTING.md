@@ -99,7 +99,8 @@ While iterating, `scripts/ai-skills validate conformance` runs only the pinned
 only repository policy. Neither replaces the `validate ci-all` gate.
 
 Unit and bundled-script tests run from descriptor-copied temporary repository
-snapshots. Every runtime suite receives a fresh snapshot, while all suites
+snapshots that hold the `agents`, `config`, `hooks`, `schemas`, `scripts`,
+`skills` and `tests` folders. Every runtime suite receives a fresh snapshot, while all suites
 still share one aggregate deadline. Runtime suites likewise execute their exact
 validated `test*.py` file lists. Supported contained symlinks inside
 installable skills are materialized as ordinary snapshot entries; directory

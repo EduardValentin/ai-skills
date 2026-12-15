@@ -2,7 +2,7 @@
 name: development-workflow
 description: Use when coordinating one piece of development work from intake, or resuming it at a stage its work folder evidences.
 compatibility: >-
-  Requires the superpowers plugin, which the writer follows for the design and the plan and the session for executing the plan. Without it, stop at session start and say so. Also needs repository, PR, CI and tracker access, Python 3 and this repository's workflow agents. Without `spec-plan-writer` or `plan-reviewer`, stop at that stage; a generic subagent given its role replaces another missing agent. Architecture plan review needs `inspect-architecture-workflow` and is otherwise not offered.
+  Requires the superpowers plugin, which the writer follows for design and plan, the session for execution; without it, stop at session start. Needs repository, PR, CI and tracker access, Python 3 and the workflow agents. Without `spec-plan-writer` or `plan-reviewer`, stop at that stage; a generic subagent given its role replaces any other. Architecture plan review needs `inspect-architecture-workflow`, else not offered. Without `hooks/agent_resume_guard.py`, agents are replaced, not continued.
 metadata:
   ai-skills-category: procedural
   ai-skills-invocation: manual
@@ -30,7 +30,7 @@ When an agent returns `QUESTIONS`, or a finding marked as needing the user, take
 
 Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing, with the paths of the spec and, once written, the plan.
 
-Record every agent reply by running `scripts/agent_pause.py` with `replied <work folder> <agent> <agent id>`. Before you go back to an agent, run it with `next <work folder> <agent>`, and continue the agent it names or dispatch a new one, as you also do when the harness cannot continue it. A new agent gets its stage's inputs and its earlier findings. The script is in this skill's folder. Run it only for the agents this skill names.
+When the pause hook is not registered, dispatch a new agent with the earlier report instead of continuing one, except the writer and the reviser.
 
 ## Work Folder
 

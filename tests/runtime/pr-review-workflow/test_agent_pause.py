@@ -15,7 +15,7 @@ SCRIPT = (
     REPO_ROOT
     / "skills"
     / "workflows"
-    / "development-workflow"
+    / "pr-review-workflow"
     / "scripts"
     / "agent_pause.py"
 )

@@ -39,3 +39,15 @@ Example input (message text shortened):
   "tool_use_id": "toolu_01UN3gbFgr1N2HsKWbKbrTuD"
 }
 ```
+
+`agent-<id>.meta.json` carries `agentType`, which the resume guard reads.
+
+## Resume guard
+
+`agent_resume_guard.py` is a PreToolUse hook for `SendMessage`. It refuses to continue a subagent whose transcript has been idle past its prompt cache lifetime, five minutes (the writer and the reviser, one hour), and tells the caller to dispatch a new agent of the same type with the earlier report; it allows the call whenever it cannot find the target's transcript.
+
+It is Claude Code only and registered by hand in `settings.json` until hooks are synced:
+
+```json
+{"hooks": {"PreToolUse": [{"matcher": "SendMessage", "hooks": [{"type": "command", "command": "python3 <absolute path>/hooks/agent_resume_guard.py", "timeout": 10}]}]}}
+```

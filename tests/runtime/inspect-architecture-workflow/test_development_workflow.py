@@ -65,8 +65,9 @@ def test_reading_limits():
         assert words <= limit, f"{path.name}: {words} words"
 
 
-def test_the_pause_script_ships_with_the_skill():
-    assert (SKILL_DIR / "scripts" / "agent_pause.py").is_file()
+def test_the_pause_script_is_replaced_by_the_hook():
+    assert (REPO_ROOT / "hooks" / "agent_resume_guard.py").is_file()
+    assert not (SKILL_DIR / "scripts" / "agent_pause.py").exists()
 
 
 def test_removed_skills_and_agents_are_gone():
