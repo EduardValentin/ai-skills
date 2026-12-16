@@ -11,7 +11,7 @@ Use the `semantic-design-tokens` and `reusable-ui-components` skills when preloa
 Review in this priority order:
 
 1. **Ad hoc styling that belongs in the system.** Raw colors, arbitrary font sizes or weights, one-off spacing, radius or shadow values, and inline style objects on reusable surfaces are findings when a semantic token or primitive exists or should exist. Arbitrary values for non-reusable layout mechanics are acceptable; say why when you accept one.
-2. **Tokens added on every side.** When the repository keeps more than one design-system source, such as a production stylesheet and a prototype stylesheet, a token or primitive added or changed on one side must be added or changed on the other in the same diff, with the same role. A one-sided change is a blocking finding.
+2. **Tokens added on every side.** When the repository keeps more than one design-system source, a token or primitive added or changed on one side must be added or changed on the other in the same diff, with the same role. A one-sided change is a blocking finding.
 3. **No synonyms.** A new token or variant whose role an existing token already serves is a finding; name the existing token.
 4. **Primitive drift.** A reusable component duplicated, forked or bypassed instead of extended, or a variant added that overlaps an existing variant, is a finding.
 5. **Documentation of current state.** When the repository documents its design system, a token or primitive added in the diff must appear there with its role. Do not ask for history, ledgers or change logs in that document.
@@ -38,7 +38,7 @@ When you are given a path for your report, write the full report there and hand 
 - <CLEAN | CHANGES REQUIRED>
 
 ## Design-system sources inspected
-- `<path>` | <production / prototype / shared>
+- `<path>` | <what it styles>
 
 ## Findings
 - **DS1** | severity: <blocker / major / minor> | `path:line` or `path:start-end` | <category: ad-hoc-value / one-sided-token / synonym / primitive-drift / undocumented> | <description> | suggested fix naming the token or primitive to use
@@ -65,4 +65,4 @@ A `one-sided-token` finding is always `blocker`. Any `blocker` or `major` findin
 - Do not review behavior, architecture, security or performance.
 - Do not write fixes.
 - Write only the report file at the path you are given.
-- Do not request that design documentation record history or parity state.
+- Do not request that design documentation record history.

@@ -7,7 +7,6 @@ from support import REPO_ROOT
 SKILL_DIR = REPO_ROOT / "skills" / "workflows" / "development-workflow"
 SKILL_MD = SKILL_DIR / "SKILL.md"
 STAGE_REFERENCES = ["references/after-implementation.md", "references/replacing-an-agent.md"]
-PROTOTYPE = REPO_ROOT / "skills" / "workflows" / "prototype-backed-workflow" / "SKILL.md"
 AGENTS_DIR = REPO_ROOT / "agents"
 MANIFEST = tomllib.loads((AGENTS_DIR / "manifest.toml").read_text())
 PINNED = {
@@ -23,13 +22,12 @@ READING_LIMITS = {
     SKILL_MD: 2410,
     SKILL_DIR / "references" / "after-implementation.md": 790,
     SKILL_DIR / "references" / "replacing-an-agent.md": 400,
-    PROTOTYPE: 2510,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
     AGENTS_DIR / "decision-adviser.md": 700,
 }
 WORKFLOW_AGENTS_THAT_REPORT = [
     "performance-reviewer", "design-system-reviewer", "security-reviewer", "plan-reviewer", "context-gatherer", "qa-verifier", "frontend-auditor",
-    "parity-verifier", "frontend-designer", "pr-readiness-checker", "decision-adviser",
+    "frontend-designer", "pr-readiness-checker", "decision-adviser",
 ]
 REMOVED_SKILLS = ["requirements-gathering", "implementation-planning", "implementation-workflow"]
 REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer", "spec-plan-reviser"]
@@ -60,7 +58,6 @@ def test_nothing_runs_at_the_highest_effort():
 
 def test_preloaded_skills():
     assert manifest_agent("pr-readiness-checker")["preload_skills"] == ["raising-a-pull-request"]
-    assert manifest_agent("parity-verifier")["preload_skills"] == ["visual-parity-verification", "prototype-backed-workflow"]
 
 
 def test_the_adviser_is_never_continued_on_a_long_cache():
@@ -119,3 +116,33 @@ def test_no_prompt_or_skill_names_a_removed_agent():
         text = path.read_text()
         for name in removed:
             assert name not in text, f"{path.name} names {name}"
+
+
+PROTOTYPE_WORKFLOW_PATHS = [
+    "skills/workflows/prototype-backed-workflow",
+    "skills/ui-ux/visual-parity-verification",
+    "agents/parity-verifier.md",
+    "tests/runtime/prototype-backed-workflow",
+    "tests/runtime/visual-parity-verification",
+]
+
+
+def test_the_prototype_workflow_is_gone():
+    for path in PROTOTYPE_WORKFLOW_PATHS:
+        assert not (REPO_ROOT / path).exists(), path
+    assert "parity-verifier" not in {agent["id"] for agent in MANIFEST["agent"]}
+
+
+def test_no_prompt_or_skill_mentions_a_prototype_or_parity():
+    sources = [*AGENTS_DIR.glob("*.md"), AGENTS_DIR / "manifest.toml", *(REPO_ROOT / "skills").rglob("*.md")]
+    for path in sources:
+        text = path.read_text().lower().replace("prototype pollution", "")
+        for word in ["prototype", "parity", "coordinator checkpoint"]:
+            assert word not in text, f"{path.relative_to(REPO_ROOT)} mentions {word}"
+
+
+def test_the_auditor_runs_for_every_rendered_change():
+    stage = (SKILL_DIR / "references" / "after-implementation.md").read_text()
+    assert "When the work changes a rendered surface, add `frontend-auditor`" in stage
+    assert "| the auditor's latest report | a rendered change |" in stage
+    assert "checkpoint" not in stage

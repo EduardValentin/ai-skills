@@ -29,7 +29,7 @@ Draft or refine tickets only. Do not plan an undefined feature, edit its source-
 
 - Prefer vertical slices that deliver user-observable value across relevant UI, API, data, permissions, integrations, notifications, analytics, or external systems.
 - Keep technical identifiers in concise technical notes rather than titles or business descriptions.
-- Reference prototype routes and states instead of copying layout, placeholder, helper, or button text unless wording is an approved requirement.
+- Reference routes and states instead of copying layout, placeholder, helper, or button text unless wording is an approved requirement.
 - For non-implementation work or implementation with additional deliverables, add `## Outcomes` and name each required artifact or result. Omit that section for implementation-only work.
 - Express every known relationship as its type plus a target key or outcome title, for example `Blocked by: MAIL-12 - Configure email delivery`. Use `Parent`, `Blocked by`, `Blocks`, `Related`, or `Follow-up` as appropriate.
 - Keep parent epics at capability level. State that child tickets use the tracker's native parent-child relationship. Do not invent candidate child stories when their scope is unapproved; preserve approved child outlines without adding implementation detail.
