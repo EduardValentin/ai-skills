@@ -36,7 +36,7 @@ The first line is `PR READY`, `PR NOT READY` or `PR BLOCKED`, alone. Then:
 ```markdown
 - Pull request or blocker:
 - Target and linked ticket, as found:
-- Evidence: <per piece: met, or what is missing or unmet; name the harness-fault rows and deferrals it relies on>
+- Evidence: <per piece: met, or what is missing or unmet; name the harness-fault rows, deferrals and waivers it relies on>
 - CI status:
 - Mergeability and approval policy:
 - Comments and review threads:

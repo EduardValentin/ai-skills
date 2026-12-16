@@ -20,15 +20,15 @@ When the Findings stage is done, use `superpowers:finishing-a-development-branch
 
 ## PR Readiness
 
-When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work branch, the ticket id and the evidence this work requires, each piece with its path and its condition. Otherwise skip this stage. A deferral below is one recorded in `reports/implementation-decisions.md`, whose path the checker also gets.
+When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work branch, the ticket id and the evidence this work requires, each piece with its path and its condition. Otherwise skip this stage. A deferral is one recorded in `reports/implementation-decisions.md`, whose path the checker also gets.
 
 | Evidence | When | Condition |
 |---|---|---|
 | each selected review's report, except architecture plan review | always | present |
-| the latest QA report | always | `CLEAN`, or every open bug is a deferral |
-| the auditor's latest report | a rendered change without a prototype | every open finding is a deferral |
-| the parity report and ledger | a changed production surface with a prototype | every row is `MATCH`, `EXPECTED`, under `## Harness faults` or a deferral |
-| the checkpoint audit's last report | the plan had that checkpoint | present |
+| the latest QA report | always | `CLEAN`, or `BUGS FOUND` with every open bug a deferral |
+| the auditor's latest report | a rendered change without a prototype | `CLEAN`, or `FINDINGS` with every open finding a deferral |
+| the parity report and ledger | a changed production surface with a prototype | every row is `MATCH`, `EXPECTED`, under `## Harness faults`, a deferral, or waived in the ledger's design-changes table |
+| the checkpoint audit's last report | the plan had one | present |
 
 Act on the checker's first line:
 
