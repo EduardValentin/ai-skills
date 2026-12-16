@@ -15,10 +15,9 @@ TASK_CHARS = 4000
 SAID_CHARS = 600
 TARGET_CHARS = 200
 LAST_ENTRIES = 6
-LAST_BLOCK_CHARS = 2000
-LAST_BLOCKS = 6
-FILE_LIMIT = 200
-CUT_NOTE = "\n[digest cut at its size limit]\n"
+LAST_BLOCK_CHARS = 1500
+LAST_BLOCKS = 3
+FILE_LIMIT = 100
 EDIT_TARGETS = {"Write": "file_path", "Edit": "file_path", "NotebookEdit": "notebook_path"}
 TARGET_KEYS = ("file_path", "notebook_path", "command", "pattern", "url", "description")
 
@@ -142,10 +141,7 @@ def build_digest(lines: Iterable[str]) -> str:
             break
         kept.append(line)
     omitted = len(step_lines) - len(kept)
-    digest = render(entries, [f"- ({omitted} earlier steps omitted)", *reversed(kept)])
-    if len(digest) > MAX_CHARS:
-        digest = digest[: MAX_CHARS - len(CUT_NOTE)] + CUT_NOTE
-    return digest
+    return render(entries, [f"- ({omitted} earlier steps omitted)", *reversed(kept)])
 
 
 def main() -> int:

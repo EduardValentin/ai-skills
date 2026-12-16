@@ -113,9 +113,10 @@ class AgentTranscriptDigestTest(unittest.TestCase):
     def test_many_files_and_large_last_entries_stay_under_the_cap(self):
         edits = [assistant(call("Write", file_path=f"/repo/{'d' * 150}/{number}.py")) for number in range(2000)]
         large = assistant(*[text("x" * 5000) for _ in range(40)])
-        digest = self.digest([user("Write them"), *edits, large, large, large])
+        digest = self.digest([user("T" * 9000), *edits, *[large] * 6, assistant(text("the final state"))])
         self.assertLessEqual(len(digest), max_chars())
         self.assertIn("more)", self.section(digest, "Files written or edited"))
+        self.assertIn("the final state", self.section(digest, "Last entries"))
 
     def test_agent_id_is_found_under_the_config_dir(self):
         config = self.root / "config"

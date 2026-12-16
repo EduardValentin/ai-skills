@@ -56,7 +56,7 @@ Any real finding flips the verdict to `CHANGES REQUIRED`. If a concern is not wo
 
 **Handoff.** When you report findings, ask a question or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: what you read, the areas you checked and found clean, and the assumptions you relied on. Never put it in your reply.
 
-**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed; do not review anything else again. Write something you notice outside that as one line above `## Handoff`, never as a finding or in your reply.
+**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed; do not review anything else again. Write something you notice outside that as one line above `## Handoff`, or at the end of the report when there is none, never as a finding or in your reply.
 
 ## Forbidden Behaviors
 

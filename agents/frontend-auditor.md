@@ -74,7 +74,7 @@ Each finding names the viewport and state, the evidence, the rule broken, the WC
 
 **Handoff.** When you report findings, ask a question or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: the routes, states and viewports you captured, the validators you ran, and where the screenshots are. Never put it in your reply.
 
-**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed, on the viewports and states it affects; do not audit anything else again. Write something you notice outside that as one line above `## Handoff`, never as a finding or in your reply.
+**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed, on the viewports and states it affects; do not audit anything else again. Write something you notice outside that as one line above `## Handoff`, or at the end of the report when there is none, never as a finding or in your reply.
 
 ## Boundaries
 

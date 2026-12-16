@@ -147,6 +147,19 @@ class AgentResumeGuardTest(unittest.TestCase):
         self.make_agent(timedelta(minutes=6), prefix=partial)
         self.assert_denied(self.run_payload(self.payload()))
 
+    def test_a_tail_that_starts_inside_a_line_drops_that_line(self):
+        module = load_hook()
+        handed_back = json.dumps(assistant(tool_use("SubagentHandback"))) + "\n"
+        result = json.dumps(user([TOOL_RESULT])) + "\n"
+        padding = module.TAIL_BYTES - len(handed_back) - len(result)
+        folder = self.project / SESSION / "subagents"
+        folder.mkdir(parents=True, exist_ok=True)
+        transcript = folder / "agent-agent1.jsonl"
+        transcript.write_text("x" * 10 + handed_back + " " * padding + result, encoding="utf-8")
+        modified = (NOW - timedelta(minutes=6)).timestamp()
+        os.utime(transcript, (modified, modified))
+        self.assertEqual(self.run_payload(self.payload()), "")
+
     def test_reason_says_what_a_replacement_is_given(self):
         self.make_agent(timedelta(minutes=6))
         reason = self.assert_denied(self.run_payload(self.payload()))
