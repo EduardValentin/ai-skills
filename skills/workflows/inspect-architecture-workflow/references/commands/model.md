@@ -66,6 +66,14 @@ Rule statuses, thresholds, and accepted findings:
 
 A flag given to a subcommand it does not apply to is a usage error.
 
+## Previewing an edit
+
+Before a model edit that accepts a review's finding, copy the record path to
+`.architecture/work/preview/` and apply the edit there with `--record .architecture/work/preview`.
+Run the review's `arch check` again with the same flag, writing `.architecture/work/check-preview.json`,
+and show the user every finding in it that `check.json` does not have, matching findings by rule and
+target. Apply the edit to the real model only after the user confirms.
+
 ## Exit codes
 
 | Code | Meaning |

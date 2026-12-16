@@ -99,7 +99,8 @@ While iterating, `scripts/ai-skills validate conformance` runs only the pinned
 only repository policy. Neither replaces the `validate ci-all` gate.
 
 Unit and bundled-script tests run from descriptor-copied temporary repository
-snapshots. Every runtime suite receives a fresh snapshot, while all suites
+snapshots that hold the `agents`, `config`, `hooks`, `schemas`, `scripts`,
+`skills` and `tests` folders. Every runtime suite receives a fresh snapshot, while all suites
 still share one aggregate deadline. Runtime suites likewise execute their exact
 validated `test*.py` file lists. Supported contained symlinks inside
 installable skills are materialized as ordinary snapshot entries; directory
@@ -182,8 +183,7 @@ python3 scripts/sync_native_agents.py check
 Every agent sets `tier` in the manifest. The `[tiers]` table maps each tier to
 one model per harness, and it is the only place a model is named. Several
 manifest entries may share one source file to offer the same prompt on
-different tiers or at different effort levels, as `spec-plan-writer` and
-`spec-plan-reviser` do. Agent prompts and skills never name a model.
+different tiers or at different effort levels. Agent prompts and skills never name a model.
 
 A manifest entry may set `experimental = { cacheTtl = "1h" }` under
 `[agent.claude]` (`"5m"` is the other accepted value) to keep the agent's prompt

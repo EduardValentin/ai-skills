@@ -33,6 +33,7 @@ MAXIMUM_TEST_TREE_DEPTH = 64
 _TEST_SNAPSHOT_DIRECTORIES = (
     "agents",
     "config",
+    "hooks",
     "schemas",
     "scripts",
     "skills",

@@ -12,6 +12,7 @@ The repository has three products that share one source tree:
 skills/                         canonical installable skills
 archive/                        retired skills, never installed or validated
 agents/                         canonical native-agent prompts and manifest
+hooks/                          Claude Code hooks, registered by hand
 scripts/ai_skills.py            repository CLI entry point
 scripts/ai_skills_lib/          validation and evaluation implementation
 schemas/ai-skills/              authored and generated JSON contracts

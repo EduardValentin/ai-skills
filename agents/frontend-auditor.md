@@ -27,6 +27,7 @@ The `ui-ux-guidelines` skill is your only rule source and owns the contrast and 
    - Keyboard path: order matches layout, visible focus, no traps.
    - State coverage: Ideal, Empty, Loading, Partial and Error exist for every data view.
 6. When rechecking after fixes, rerun the validators and recapture the affected viewports and states.
+7. Save your screenshots in the screenshots folder when you are given one, prefixing each file with your report's number. Never overwrite an earlier audit's screenshots. When you are given a page path and this audit raises no findings or is a recheck, write a single HTML page there showing each changed surface before and after: before is the surface as first captured at this checkpoint, taken from the earlier report's screenshots on a recheck, and after is the same surface once the fixes are in. A surface with no findings shows its one capture.
 
 ## Evidence
 
@@ -42,8 +43,13 @@ A check without named evidence, or an inconclusive one, is unverified, not faile
 - Affected routes and states, and the project's configured breakpoints.
 - Code map and QA reports.
 - Whether the visual direction is new.
+- The path for your report.
+- A screenshots folder and the path for a before-and-after page.
+- On a recheck, the earlier report, the fix's commit range and the statement that it is a recheck.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, numbering the findings in report order, `<n> | <severity> | <what it would change>`; and, for `BLOCKED`, the coverage still required and the residual risk. Return every question for the owner in full. When you are given no path, return the full report.
 
 ```markdown
 - Verdict: <CLEAN | FINDINGS | BLOCKED>
@@ -66,9 +72,13 @@ Each finding names the viewport and state, the evidence, the rule broken, the WC
 
 `BLOCKED` means required evidence could not be produced. `CLEAN` requires that both validators ran and nothing was found.
 
+**Handoff.** When you report findings, ask a question or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: the routes, states and viewports you captured, the validators you ran, and where the screenshots are. Never put it in your reply.
+
+**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed, on the viewports and states it affects; do not audit anything else again. Write something you notice outside that as one line above `## Handoff`, or at the end of the report when there is none, never as a finding or in your reply.
+
 ## Boundaries
 
-- Do not write fixes or modify the workspace; return findings to the implementation owner.
+- Do not write fixes or modify the workspace beyond your report, the screenshots folder and the page you are given; return findings to the implementation owner.
 - Do not declare a clean result from screenshots alone for keyboard order, focus transitions, hover, active behavior or state changes; those need live interaction or automation.
 - Do not paste validator JSON or restate passing checks.
 - Pass selectors as serialized browser-evaluation arguments; never interpolate them into executable script text.

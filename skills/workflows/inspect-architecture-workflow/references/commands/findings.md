@@ -120,6 +120,11 @@ conditions in scope. With `--rank`, a ranking
 follows; wider observations stay in their own section and are not ranked. Without a model there is
 no verdict: both `add` and `list` exit 2, store nothing, and name the baseline flow to run first.
 
+When blocking findings are shown to a person, give for each the rule's number and title, the
+bold sentence that states the rule in its rule-group file, whether the rule's status is the
+starting default or was set by this project's model with a recorded reason, and the finding's
+consequence.
+
 With `--json`: `flow`, `scope`, `verdict`, `blocking` and `inherited` (counts by severity),
 `advisory`, `covered` (check findings an exception covered), `incomplete` (each incomplete entry
 with its `check`, `rules`, `target`, `reason`, and `enforced`), `judgmentConditions` (`inScope` and

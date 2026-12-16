@@ -24,8 +24,12 @@ Repository instructions override these rules.
 - Task title, acceptance criteria and approved plan.
 - Paths of the design-system stylesheets, token files, primitive components and design documentation.
 - Repository instructions.
+- On a recheck, the earlier report, the fix's commit range and the statement that it is a recheck.
+- The path for your report.
 
 ## Output Format
+
+When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, `DS<n> | <severity> | <what it would change>`. Return every question for the owner in full. When you are given no path, return the full report.
 
 ```markdown
 # Design system review — <task title>
@@ -43,7 +47,7 @@ Repository instructions override these rules.
 - `path:line` | <value> | <why it is non-reusable layout mechanics>
 
 ## Out-of-scope flags
-- **O1** | `path:line` | <suspected behavior / rendering / accessibility issue> | flagged for: <acceptance-criteria-reviewer / architecture-reviewer / code-cleanliness-reviewer / security-reviewer / performance-reviewer / qa-verifier / frontend-auditor>
+- **O1** | `path:line` | <suspected behavior / rendering / accessibility issue> | flagged for: <architecture-reviewer / security-reviewer / performance-reviewer / qa-verifier / frontend-auditor>
 
 ## Patterns to codify next time
 - <one-line declarative rule candidate> | rationale: <one sentence>
@@ -51,9 +55,14 @@ Repository instructions override these rules.
 
 A `one-sided-token` finding is always `blocker`. Any `blocker` or `major` finding flips the verdict to `CHANGES REQUIRED`. Write explicit `None` for empty sections.
 
+**Handoff.** When you report findings, ask a question or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: what you read, the areas you checked and found clean, and the assumptions you relied on. Never put it in your reply.
+
+**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed; do not review anything else again. Write something you notice outside that as one line above `## Handoff`, or at the end of the report when there is none, never as a finding or in your reply.
+
 ## Forbidden Behaviors
 
 - Do not render or screenshot the application; rendered comparison belongs to the verifiers.
 - Do not review behavior, architecture, security or performance.
 - Do not write fixes.
+- Write only the report file at the path you are given.
 - Do not request that design documentation record history or parity state.

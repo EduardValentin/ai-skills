@@ -17,12 +17,12 @@ metadata:
 A React reference prototype models user flows, designs, domain objects,
 business rules and the design system in a single-page app with mocked
 external dependencies. It is the source of truth for how production looks and
-behaves. This workflow has three readers: the plan writer, who carries the
-prototype-first order, the map and ledger upkeep and the parity step into the
-plan; a unit's implementer, who follows the Implementation Rules and keeps the
-map and ledger current; and `parity-verifier`, which runs the parity step
-before a PR is raised. A session working on the prototype directly plays all
-three.
+behaves. This workflow has four readers: whoever plans the stories; the plan
+writer, who carries the prototype-first order, the audit, the map and ledger
+upkeep and the parity step into the plan; a unit's implementer, who follows
+the Implementation Rules and keeps the map and ledger current; and
+`parity-verifier`, which runs the parity step. A session working on the
+prototype directly plays every role.
 
 ## When To Use
 
@@ -44,13 +44,19 @@ Do not load this workflow for work that touches no user-visible surface.
   prototype in the same session and recorded in the ledger's design-changes
   table. A session ends with both sides in sync, never with a recorded
   divergence.
-- Parity is proven, not asserted. The parity step below is mandatory for
-  every prototype-backed application and is the last gate before the PR.
+- Parity is proven, not asserted. The parity step below is mandatory and
+  runs before the PR.
   Screenshots, unit tests, type checks and code inspection do not substitute.
 - Parity has three committed files, `.parity/parity-map.md`,
   `.parity/parity-pairings.json` and `.parity/parity-states.json`, an
   optional committed `.parity/parity-setup`, and per-session records under the gitignored `.parity/sessions/` that are never
   committed or copied into design documentation.
+
+## Planning Stories
+
+When a feature split into stories needs prototype changes, the first story
+prototypes the whole flow; the production stories follow against a prototype
+that is no longer changing.
 
 ## Preparation
 
@@ -63,14 +69,12 @@ scripts/prepare-prototype-work.sh --project-root <abs-project-path> --app-root <
 ```
 
 Omit `--app-root` only for discovery. If discovery finds zero or multiple
-candidates, ask for the absolute app path and rerun. The helper only locates
-and validates the app.
+candidates, ask for the absolute app path and rerun.
 
 2. Use the selected app as the working directory when installing its
    dependencies or starting its development script.
 
-3. Confirm the prototype development script serves an unminified React build.
-   The parity root finder reads React's development-only fiber references;
+3. Confirm the prototype development script serves an unminified React build;
    a production build blocks every parity row.
 
 4. Inspect two or three pages or flow states in the browser and capture
@@ -93,6 +97,40 @@ and validates the app.
 - Represent asynchronous behavior with loading, success, empty and error
   states.
 
+## Auditing The Prototype
+
+`frontend-auditor` audits the changed prototype surfaces. Production is not
+audited again.
+
+The plan carries the audit as a task headed `Coordinator checkpoint: prototype
+audit`, between the prototype and production tasks, or as the last
+task when the work changes only the prototype. Work that changes no prototype
+surface has no checkpoint. The task lists:
+
+- the agent, `frontend-auditor`;
+- the prototype's start command and URL;
+- the routes and states changed;
+- `Visual direction new: <yes | no>`;
+- the report path `<work folder>/reports/prototype-audit-<n>.md`;
+- the screenshots folder `<work folder>/prototype-audit/`;
+- the page path `<work folder>/prototype-review.html`;
+- `Stop for the owner: <yes | no>`;
+- `When the audit is finished, give the owner the page's path; do not open
+  the screenshots or the page.`
+
+Findings are fixed in the prototype and rechecked once. Each auditor saves
+its screenshots in the task's folder, prefixed with its report number, and
+never overwrites an earlier audit's. The checkpoint's last auditor writes one
+before-and-after page to the task's page path: the first auditor when it
+raises no findings, otherwise the recheck auditor, which is given the first
+audit's report and screenshots folder. Before is each changed surface as first
+captured at this checkpoint, after is the same surface once the fixes are in,
+and a surface with no findings shows its one capture.
+
+`Stop for the owner` is `yes` only at a checkpoint between prototype and
+production tasks whose visual spec's basis is new, and `no` otherwise;
+prototype-only work's page reaches the owner in the final report.
+
 ## Implementation Rules
 
 When building or changing a surface from the prototype, write its parity
@@ -103,10 +141,7 @@ hooks and states with it:
   `Real app root` with `Confidence` `confirmed`.
 - Give matching `data-parity="<name>"` to elements on both apps that have
   no role with an accessible name and no stable unique text: value cells,
-  counters, icons, repeated items, wrappers that carry style. The diff
-  anchors siblings by hook first, then by role and name, then by text;
-  everything else is scored or paired by position and lands in the review
-  lines and the manual pairings.
+  counters, icons, repeated items, wrappers that carry style.
 - Names are unique within a root and identical across apps. Never hook one
   side only; a one-sided hook anchors nothing and comes back as a hook
   suggestion.
@@ -118,9 +153,7 @@ hooks and states with it:
 
 ## Parity Artifacts
 
-Everything parity writes lives under `.parity/` at the project root. Every
-entry but the sessions folder is committed with the code and shared by every
-session; the sessions folder is disposable and never committed:
+Everything parity writes lives under `.parity/` at the project root:
 
 - `.parity/parity-map.md`, created from `assets/parity-map.md`: one row per
   root pair the project has ever verified. A root pair is a prototype React
@@ -144,8 +177,7 @@ session; the sessions folder is disposable and never committed:
   `ledger.md`, created from `assets/ledger.md`, and the `snapshots/` and
   `diffs/` the verifier writes.
 
-The project's `.gitignore` carries one line for the sessions folder; add it
-as part of the session when it is missing:
+Add this line to the project's `.gitignore` when it is missing:
 
 ```gitignore
 .parity/sessions/
@@ -172,24 +204,24 @@ when a row needs data or a session it does not provide; fill the ledger's
 `Session`, `Viewport set` and `Theme` lines; add a ledger row
 when an element is added or modified and a design-change row when a design
 decision is made; commit these files with the code once
-`parity_map.py check --ledger <ledger>` passes. Do not wait
-for the parity step to reconstruct any of it. The verifier writes only
+`parity_map.py check --ledger <ledger>` passes. The verifier writes only
 `.parity/parity-pairings.json` and the ledger;
 it never edits `.parity/parity-map.md` or `.parity/parity-states.json` and
 reports the `Ignore` entries it proposes for the implementer to add.
 
 ## Parity Step
 
-Runs once implementation, review and verification of the work are complete,
-and before any PR is raised. The caller dispatches `parity-verifier` with the
+Runs alongside the rest of verification, after implementation and its code
+review, and before any PR is raised. It does not run for work that
+changed no production surface. The caller dispatches `parity-verifier` with the
 parity paths, the theme, the diff and any running app URLs; steps 1 to 3 and
 the ledger reading in step 4 are the verifier's.
 
 Budget: one round. A round is the first full dispatch of `parity-verifier`
 that compares rows (step 3), the fixes for its findings (steps 4 and 5), and
 one recheck of the affected rows (step 6); a dispatch that compared nothing
-does not count. The step never loops beyond that
-without the user's explicit decision.
+does not count. The step never loops beyond that without the caller's
+decision, or the user's when there is no calling workflow.
 
 1. Check that the map and ledger are current: every new root pair has a map
    row and every touched row's `States`, `Viewports` and `Ignore` are right;
@@ -212,37 +244,42 @@ without the user's explicit decision.
    return the report. The gap check also flags rows that repeat a shared
    primitive's interaction state.
 4. Read the ledger and report every row that is not `MATCH` or `EXPECTED` as
-   a finding, with the `Hook suggestions`. An implementer fixes the
-   production side, or the prototype side when the design change was made
-   there and production is the source of the row's basis, and adds the
-   suggested `data-parity` hooks to both apps before the recheck. A fix to a
-   shared primitive, token or global style widens the recheck to every row.
+   a finding, with the `Hook suggestions`, except rows the report lists under
+   `## Harness faults`. An implementer fixes the side that is not the
+   source of the row's basis and adds the suggested `data-parity` hooks to
+   both apps before the recheck.
+   A states-file entry the verifier proposes for a state it had to reach by
+   hand, and a row it could not reach because its recipe is missing, are
+   fixed like any finding, by adding the entries to
+   `.parity/parity-states.json` or the map row. Deferring such
+   a row defers something the work promised.
 5. A confirmed accessibility failure the prototype shares is a design defect:
    an implementer fixes it in the prototype first, mirrors it in production
    and records a design-change row, and it is re-verified. Only the user may
-   waive it; a waiver is recorded in the ledger's design-changes table and
-   named in the PR, and it is the sole case where a FINDINGS report may
+   waive it; a waiver is recorded in the ledger's design-changes table, and it is the sole case where a FINDINGS report may
    proceed.
 6. The caller dispatches `parity-verifier` once more, for the affected rows
    only, under the same conditions and with the prior report, so it returns a
-   delta of resolved, remaining and new findings. A row that is not `MATCH`
-   or `EXPECTED` after this recheck is a parity blocker: stop, report the
-   ledger path and the remaining rows to the user, and raise no PR. The user
-   may authorize one further fix-and-recheck cycle or record a waiver in the
-   ledger's design-changes table; record either decision in the parity
-   report.
-7. Hand the ledger path and the final parity report to PR readiness as the
-   parity evidence. PR readiness accepts `EXPECTED` rows with their reasons
-   and names them in the PR; the changed committed parity files are part of
-   the PR.
+   delta of resolved, remaining and new findings. Rows listed under Harness
+   faults go back to the caller as tooling faults, not as a parity blocker.
+   Any other row that is not `MATCH` or `EXPECTED` after this recheck is a
+   parity blocker: stop, return the ledger path and the remaining rows to the
+   caller for a decision, or to the user when there is no calling workflow,
+   and raise no PR. The decision may authorize one further fix-and-recheck
+   cycle or record a waiver in the ledger's design-changes table; record
+   the decision with the caller's rulings, or in the parity report without a
+   calling workflow.
+7. Hand the ledger path and the final parity report, with its harness-fault
+   list, to PR readiness as the parity evidence. The changed committed parity
+   files are part of the PR.
 
 If `parity-verifier` is unavailable, run `visual-parity-verification` from a
 fresh context that did not implement the change. If no browser tooling can
 evaluate scripts in both apps, stop with a parity blocker naming the missing
-capability. Never claim parity from a blocked or partial ledger.
+capability. Never claim parity from a blocked or partial ledger. Rows listed
+under Harness faults are reported as unverified, never as parity.
 
-This workflow dispatches exactly one verifier, `parity-verifier`. Other
-verification belongs to the implementation stage.
+For parity this workflow dispatches one verifier, `parity-verifier`.
 
 ## Red Flags
 
@@ -250,19 +287,19 @@ verification belongs to the implementation stage.
   have.
 - Ending a session with a design-change row whose two updated columns differ.
 - Raising or preparing a PR while any ledger row is `PENDING`, `DRIFT`,
-  `MISSING` or `BLOCKED`.
+  `MISSING` or `BLOCKED`, except rows listed as harness faults and rows
+  whose deferral was accepted and recorded.
 - Treating screenshots or a passing test suite as parity evidence.
 - Adding parity hooks to one app only.
 - Writing into, reusing, or reading verdicts from another session's parity
   folder.
 - Committing anything under `.parity/sessions/`, or copying its state into
-  design documentation; only the files under Parity Artifacts are
-  committed.
+  design documentation.
 - Writing readiness steps (`waitFor` on the root, fixed sleeps) into a state.
 - Editing `.parity/parity-map.md` from the verifier role.
 - Rebuilding the ledger from memory at the end instead of maintaining it
   during the work.
-- Landing any fix after the parity step without re-running it; a later fix
-  invalidates the ledger.
+- Landing any fix after the parity step without rechecking the rows whose
+  files the fix changed.
 - Dispatching a second full parity round, or a second recheck, without the
-  user's explicit decision.
+  caller's decision, or the user's when there is no calling workflow.

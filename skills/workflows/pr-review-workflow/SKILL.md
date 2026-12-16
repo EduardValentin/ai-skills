@@ -38,13 +38,13 @@ List the diff with `git diff --numstat <base>...<head>` and mark the bulk files 
 
 ## Gathering
 
-Dispatch `context-gatherer` with the `pr` brief and the PR link, then twice in parallel with the `docs` and `review` briefs, passing the PR report. Append each report verbatim under `## Gathered context`. On `BLOCKED`, tell the owner which access is missing and wait.
+Dispatch `context-gatherer` with the `pr` brief and the PR link, then twice in parallel with the `docs` and `code` briefs, passing the PR report and, for `code`, the worktree path and the base. Append each report verbatim under `## Gathered context`. On `BLOCKED`, tell the owner which access is missing and wait.
 
 ## Review And QA
 
-QA runs only when the owner kept it on, the review report names a start command and `qa-verifier` is available; otherwise run `qa off`. Then copy the gitignored environment and config files the app needs from the main checkout into the worktree, and install dependencies with the repository's documented command.
+QA runs only when the owner kept it on, the code report names a start command and `qa-verifier` is available; otherwise run `qa off`. Then copy the gitignored environment and config files the app needs from the main checkout into the worktree, and install dependencies with the repository's documented command.
 
-In one message, dispatch `pr-reviewer` with the diff range and the skipped list, and `qa-verifier` with the start command and local URL from the review report, the PR description and its acceptance criteria in place of an approved plan, the diff range, `round-<n>/qa.json` as its results path and the validate command `references/report.md` gives, so they run in parallel. Save QA's report under `reports/`. On the reviewer's `BLOCKED`, relay what it needs.
+In one message, dispatch `pr-reviewer` with the diff range and the skipped list, and `qa-verifier` with the start command and local URL from the code report, the PR description and its acceptance criteria in place of an approved plan, the diff range, `round-<n>/qa.json` as its results path and the validate command `references/report.md` gives, so they run in parallel. Save QA's report under `reports/`. On the reviewer's `BLOCKED`, relay what it needs.
 
 Show a `QA cannot proceed` result to the owner, who supplies what is missing or says to continue without QA, recorded with `qa off`. When both have replied and QA's verdict is `BUGS FOUND`, send the failed checks to `pr-question-answerer` as a QA-failures batch.
 
