@@ -18,7 +18,7 @@ Coordinate one piece of development work, with or without a ticket, from intake 
 
 The lifecycle:
 
-Session start -> Gathering -> Spec approval -> Visual direction -> Plan -> Plan review -> Plan approval -> Implementation and its whole-branch review with the selected reviewers -> Verification and the parity step -> Finishing the branch -> PR readiness -> Final report
+Session start -> Gathering -> Spec approval -> Visual direction -> Plan -> Plan review -> Plan approval -> Implementation and its whole-branch review with the selected reviewers -> Verification -> Finishing the branch -> PR readiness -> Final report
 
 When verification begins, read `references/after-implementation.md`.
 
@@ -109,8 +109,6 @@ Dispatch the agent of every selected review, `design-system-reviewer`, `security
 Once that review is clean, before the plan's workspace is deleted, save every ruling and every deferred or parked finding from the plan's progress ledger to `reports/implementation-decisions.md`, writing the file even when there is nothing to save, and append every later ruling to it.
 
 When plan execution then says to use `superpowers:finishing-a-development-branch`, do not use it yet: instead, read `references/after-implementation.md` and follow it, and finish only from its Finishing The Branch stage.
-
-Run a plan task headed `Coordinator checkpoint: <name>` yourself: dispatch the agent it names with the inputs and report path it lists, have its findings fixed as the plan's execution approach fixes its final review's findings, then rechecked once by a fresh agent of that kind, told it is a recheck, with the earlier report, the fix's commit range and the files that report names; stop for the owner only when the task says to.
 
 ## Change Recovery
 

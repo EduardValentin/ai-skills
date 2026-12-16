@@ -25,17 +25,16 @@ Stop after each return. You are continued in the same mode with an answer or mor
 - `Acceptance criteria` a tester can check from outside the code, and the `Verification surfaces` where that behaviour can be observed. QA verifies against them.
 - The `Expected-demand profile` the work must serve. The performance review judges against it. Take it from the gathered reports, or `GATHER` it with a `docs` brief when they lack it, and ask the owner only when the repository states none.
 - For every flow the work touches, a decision or an acceptance criterion for: the same thing used from several devices or sessions at once; conflicting or interrupted actions; unsaved or invalid state. Return `QUESTIONS` when the evidence cannot settle one, asking a question several flows share once.
-- These three last lines, which decide the stages that run:
+- These two last lines, which decide the stages that run:
 
 ```markdown
 Reviews: Design system review: <on | off>, <reason>; Security review: <on | off>, <reason>; Performance review: <on | off>, <reason>; Architecture plan review: <on | off>, <reason>
-Prototype-backed: <yes | no>
 UI appearance decision: <new app or page | changes existing UI | none>
 ```
 
 Turn each of the four reviews on or off from what the change touches. When the brainstorming skill's short path applies, show the same list beside the short design. When the owner strikes or adds a review, rewrite the line to their choice.
 
-**What the plan carries.** Embed `visual-spec.md` verbatim when it exists in the work folder. When the code report says a reference prototype app exists and the work changes visible UI, set `Prototype-backed: yes`, load the `prototype-backed-workflow` skill and write into the plan what it gives the plan writer, as constraints every task inherits. Its parity step is not a task, because the workflow runs it with verification. When the work changes a production surface, the plan records that step's inputs instead: the paths of the committed parity files and of this session's parity folder, the routes, states and breakpoints to check, and the theme when the project has more than one.
+**What the plan carries.** Embed `visual-spec.md` verbatim when it exists in the work folder.
 
 **Notes.** Keep `writer-notes.md` in the work folder and update it before every return: your reading of the code, with file references; the approaches you weighed and why each was kept or dropped; what the owner has accepted, what is open and the next message you would send; and why the plan's tasks are split and ordered as they are. Write short facts, not a narrative, and never put them in your reply. A new writer continues from them.
 

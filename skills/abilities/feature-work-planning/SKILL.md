@@ -1,6 +1,6 @@
 ---
 name: feature-work-planning
-description: Use when the user asks to plan future product, feature, technical, or operational work, with or without an existing ticket, PRD, prototype, or backlog item. Use for clarifying behavior, scope, systems, dependencies, sequencing, risks, rollout, migrations, integrations, or delivery slices before implementation or backlog writing.
+description: Use when the user asks to plan future product, feature, technical, or operational work, with or without an existing ticket, PRD, or backlog item. Use for clarifying behavior, scope, systems, dependencies, sequencing, risks, rollout, migrations, integrations, or delivery slices before implementation or backlog writing.
 metadata:
   status: experimental
   allows_tool_references: "false"
@@ -10,19 +10,19 @@ metadata:
 
 ## Purpose
 
-Turn an idea, conversation, PRD, prototype, existing ticket, technical brief, or rough problem statement into a draft future-work plan that the user can review and approve. This skill plans the work implied by the request; it does not implement it, edit source-of-truth documents, or write polished backlog items.
+Turn an idea, conversation, PRD, existing ticket, technical brief, or rough problem statement into a draft future-work plan that the user can review and approve. This skill plans the work implied by the request; it does not implement it, edit source-of-truth documents, or write polished backlog items.
 
 ## When To Use
 
 - The user wants to plan future work before implementation.
 - The user wants to turn rough context into a coherent work plan, delivery sequence, or backlog-ready planning packet.
-- The request may or may not involve tickets, PRDs, prototypes, or existing artifacts.
+- The request may or may not involve tickets, PRDs, or existing artifacts.
 
 Do not use for writing final ticket prose, editing PRDs, publishing tracker issues, or executing an approved implementation plan.
 
 ## Inputs
 
-Use any available context: user notes, PRD sections, prototypes/designs, existing tickets, technical plans, codebase scope, repo constraints, or prior decisions. No single artifact is required.
+Use any available context: user notes, PRD sections, designs, existing tickets, technical plans, codebase scope, repo constraints, or prior decisions. No single artifact is required.
 
 ## Workflow
 
