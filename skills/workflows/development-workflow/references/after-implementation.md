@@ -12,7 +12,7 @@ Passing automated checks never satisfies this stage. Get any missing input, incl
 
 ## Findings
 
-Have the round's findings fixed the way the plan's execution approach fixes its final review's findings. Then each verifier that raised findings, or verified something the fix changed, is dispatched once more as a fresh agent with its earlier report and the fix's commit range. What is still open after the recheck goes to the adviser as a deferral.
+Have the round's findings fixed the way the plan's execution approach fixes its final review's findings. Then each verifier that raised findings, or verified something the fix changed, is dispatched once more as a fresh agent for a recheck, with its earlier report and the fix's commit range. What is still open after the recheck goes to the adviser as a deferral.
 
 ## Finishing The Branch
 

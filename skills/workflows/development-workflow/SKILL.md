@@ -32,7 +32,7 @@ Up to plan approval, when an agent returns `QUESTIONS`, or a finding marked as n
 
 Send `revise spec` and `revise plan` to the writer by continuing it, with the paths of the spec and, once written, the plan. Every dispatch of the writer and `plan-reviewer` carries the worktree path from `## Base`, where the spec and the plan are written.
 
-When no hook in your settings runs `agent_resume_guard.py`, dispatch a new agent with the earlier report instead of continuing one, except the writer.
+When a continuation is refused or fails, read `references/replacing-an-agent.md` and dispatch a new agent as it says; when no hook in your settings runs `agent_resume_guard.py`, do that instead of continuing any agent but the writer.
 
 ## Work Folder
 
@@ -42,7 +42,8 @@ Each piece of work keeps its files, never committed, in `.development/<work>/` i
 |---|---|
 | `packet.md` | the headings `## Request`, `## Base`, `## Reviewer selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded by path |
 | `visual-spec.md` | the visual spec, written by the designer |
-| `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` is the round number |
+| `writer-notes.md`, `designer-notes.md` | the writer's and the designer's handoff notes |
+| `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` counts that agent's reports |
 | `reports/implementation-decisions.md` | the rulings, in the format Execute gives, and the findings left open |
 
 For the work folder, the spec and the plan, always give absolute paths in the checkout that holds them, even when an agent works in a worktree.
@@ -75,7 +76,7 @@ Without `inspect-architecture-workflow`, strike architecture plan review from ev
 
 ## Visual Direction
 
-When the `UI appearance decision` line at the end of the spec is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the spec's path, the path of `visual-spec.md`, the brief below, the app's start command and local URL from the `code` hand-back, and any inspiration the user supplied:
+When the `UI appearance decision` line at the end of the spec is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the spec's path, the paths of `visual-spec.md` and `designer-notes.md`, the brief below, the app's start command and local URL from the `code` hand-back, and any inspiration the user supplied:
 
 - `new app or page`: send an `Explore` brief, show the user the mockups, and send their pick or mix back for the visual spec.
 - `changes existing UI`: send a `Decide` brief.
@@ -109,7 +110,7 @@ Once that review is clean, before the plan's workspace is deleted, save every ru
 
 When plan execution then says to use `superpowers:finishing-a-development-branch`, do not use it yet: instead, read `references/after-implementation.md` and follow it, and finish only from its Finishing The Branch stage.
 
-Run a plan task headed `Coordinator checkpoint: <name>` yourself: dispatch the agent it names with the inputs and report path it lists, have its findings fixed as the plan's execution approach fixes its final review's findings, then rechecked once by a fresh agent of that kind with the earlier report and the files that report names; stop for the owner only when the task says to.
+Run a plan task headed `Coordinator checkpoint: <name>` yourself: dispatch the agent it names with the inputs and report path it lists, have its findings fixed as the plan's execution approach fixes its final review's findings, then rechecked once by a fresh agent of that kind, told it is a recheck, with the earlier report, the fix's commit range and the files that report names; stop for the owner only when the task says to.
 
 ## Change Recovery
 
