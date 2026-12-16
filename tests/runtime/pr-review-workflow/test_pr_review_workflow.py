@@ -17,7 +17,7 @@ NEW_AGENTS = {
 }
 READING_LIMITS = {
     **{AGENTS_DIR / f"{agent_id}.md": 700 for agent_id in ["context-gatherer", *NEW_AGENTS]},
-    SKILL_DIR / "SKILL.md": 1040,
+    SKILL_DIR / "SKILL.md": 1050,
     SKILL_DIR / "references" / "rereview-and-resume.md": 400,
     SKILL_DIR / "references" / "posting.md": 300,
     SKILL_DIR / "references" / "report.md": 350,

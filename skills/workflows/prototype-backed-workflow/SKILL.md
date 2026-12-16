@@ -245,9 +245,8 @@ decision, or the user's when there is no calling workflow.
    primitive's interaction state.
 4. Read the ledger and report every row that is not `MATCH` or `EXPECTED` as
    a finding, with the `Hook suggestions`, except rows the report lists under
-   `## Harness faults`. An implementer fixes the production side, or the
-   prototype side when the design change was made there and production is the
-   source of the row's basis, and adds the suggested `data-parity` hooks to
+   `## Harness faults`. An implementer fixes the side that is not the
+   source of the row's basis and adds the suggested `data-parity` hooks to
    both apps before the recheck.
    A states-file entry the verifier proposes for a state it had to reach by
    hand, and a row it could not reach because its recipe is missing, are
@@ -257,8 +256,7 @@ decision, or the user's when there is no calling workflow.
 5. A confirmed accessibility failure the prototype shares is a design defect:
    an implementer fixes it in the prototype first, mirrors it in production
    and records a design-change row, and it is re-verified. Only the user may
-   waive it; a waiver is recorded in the ledger's design-changes table and
-   named in the readiness report, and it is the sole case where a FINDINGS report may
+   waive it; a waiver is recorded in the ledger's design-changes table, and it is the sole case where a FINDINGS report may
    proceed.
 6. The caller dispatches `parity-verifier` once more, for the affected rows
    only, under the same conditions and with the prior report, so it returns a

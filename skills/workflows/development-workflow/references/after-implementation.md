@@ -20,13 +20,23 @@ When the Findings stage is done, use `superpowers:finishing-a-development-branch
 
 ## PR Readiness
 
-When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work branch, the ticket id and the evidence this work requires, each with its path: the report of each selected review, the QA report, `reports/implementation-decisions.md`, and the visual evidence, which is the auditor's report, or the parity report and ledger when a production surface changed, plus the checkpoint audit's report when the plan had one. Otherwise skip this stage. Act on the checker's first line:
+When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work branch, the ticket id and the evidence this work requires, each piece with its path and its condition. Otherwise skip this stage. A deferral below is one recorded in `reports/implementation-decisions.md`, whose path the checker also gets.
+
+| Evidence | When | Condition |
+|---|---|---|
+| each selected review's report, except architecture plan review | always | present |
+| the latest QA report | always | `CLEAN`, or every open bug is a deferral |
+| the auditor's latest report | a rendered change without a prototype | every open finding is a deferral |
+| the parity report and ledger | a changed production surface with a prototype | every row is `MATCH`, `EXPECTED`, under `## Harness faults` or a deferral |
+| the checkpoint audit's last report | the plan had that checkpoint | present |
+
+Act on the checker's first line:
 
 - `PR READY`: report the readiness result to the user.
 - `PR NOT READY`: have its findings fixed the way the plan's execution approach fixes its final review's findings, then dispatch the checker again. Never defer a failing check or an unresolved review thread.
 - `PR BLOCKED`: tell the user which surface is inaccessible and which evidence is still needed.
 
-Merge a pull request only on the user's explicit approval, by dispatching the checker in `merge` mode. Its `PR READY` means the merge is done and the checks on the merge commit passed: then move the ticket to its done state. `PR NOT READY` is handled as above. Never dismiss a comment or review thread without the user's explicit approval.
+Merge a pull request only on the user's explicit approval, by dispatching the checker in `merge` mode with the same evidence. Its `PR READY` means the merge is done and the checks on the merge commit passed: then move the ticket to its done state. `PR NOT READY` is handled as above. Never dismiss a comment or review thread without the user's explicit approval.
 
 ## Final Report
 

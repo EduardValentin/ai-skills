@@ -1,6 +1,6 @@
 # Replacing An Agent
 
-The hook refuses an agent that finished its turn and then sat idle past its prompt cache lifetime, and allows one that was cut off mid-work. Where the hook runs, continue a cut-off agent first; where no hook runs, replace it.
+The `agent_resume_guard.py` hook refuses an agent that finished its turn and then sat idle past its prompt cache lifetime, and allows one that was cut off mid-work. Where the hook runs, continue a cut-off agent first; where no hook runs, replace it.
 
 ## What Every Replacement Gets
 
