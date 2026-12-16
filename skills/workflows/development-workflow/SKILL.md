@@ -20,7 +20,7 @@ The lifecycle:
 
 Session start -> Gathering -> Spec approval -> Visual direction -> Plan -> Plan review -> Plan approval -> Implementation and its whole-branch review with the selected reviewers -> Verification and the parity step -> Finishing the branch -> PR readiness -> Final report
 
-When verification begins, read `references/after-implementation.md`, which holds the stages from verification to the final report.
+When verification begins, read `references/after-implementation.md`.
 
 Only a plan the user has been shown can be approved: agreement with a decision, a recommendation or progress so far does not approve an unwritten plan.
 
@@ -40,7 +40,7 @@ Each piece of work keeps its files, never committed, in `.development/<work>/` i
 
 | File | Holds |
 |---|---|
-| `packet.md` | the headings `## Request`, `## Base`, `## Reviewer selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded by path |
+| `packet.md` | the headings `## Request`, `## Base`, `## Review selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded by path |
 | `visual-spec.md` | the visual spec, written by the designer |
 | `writer-notes.md`, `designer-notes.md` | the writer's and the designer's handoff notes |
 | `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` counts that agent's reports |
@@ -68,11 +68,11 @@ Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its
 
 - `QUESTIONS`: show the user the writer's message as written, and continue the writer with their answer.
 - `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, record each report's path under `## Gathered context`, then continue the writer.
-- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec with its `Reviewers` line; the reply approves the spec and settles the reviewers, and a reviewer it strikes or adds goes back to the writer to rewrite that line, and its next `SPEC WRITTEN` needs no new approval. On either branch, once the spec is approved, copy its final `Reviewers` line under `## Reviewer selection` and continue.
+- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec with its `Reviews` line; the reply approves the spec and settles the reviews, and a review it strikes or adds goes back to the writer to rewrite that line, and its next `SPEC WRITTEN` needs no new approval. On either branch, once the spec is approved, copy its final `Reviews` line under `## Review selection` and continue.
 
 When the user asks for changes instead, record them under `## Decisions` and send a `revise spec`.
 
-Without `inspect-architecture-workflow`, strike architecture plan review from every reviewer list you show or copy.
+Without `inspect-architecture-workflow`, strike architecture plan review from every review list you show or copy.
 
 ## Visual Direction
 
@@ -100,11 +100,11 @@ Present the plan for approval with the plan reviewer's last result, the architec
 
 Plan approval authorizes implementation and every later ticket transition; the recorded `Integration:` line or the owner's answer to the finishing menu authorizes integration. Move any ticket to its in-progress state.
 
-After plan approval, no ruling waits for the owner but the merge, a stop the approved plan names, an adviser's `FOR THE OWNER` question, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that the owner has not authorized. Rule yourself when the ruling can be carried out without contradicting or adding to the spec or the plan. When it cannot, when two reviewers disagree, or when something promised would be deferred or dropped, including a conflict from the scan before the first task whose resolution would change the plan, dispatch a fresh `decision-adviser` with the paths of `packet.md`, the spec, the plan, the reports the questions come from, the repository instructions and any decision log the `code` hand-back names, and the questions with their ids. Act on each question line it returns: on `PLAN STANDS`, proceed as it says; on `REVISE PLAN`, route its change through Change Recovery; on `FOR THE OWNER`, ask the owner. Record each ruling as `Ruling: <what was decided> — <why> — <what it costs if wrong> — by <coordinator | adviser>`.
+After plan approval, no ruling waits for the owner but the merge, a stop the approved plan names, an adviser's `FOR THE OWNER` question, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting production user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that the owner has not authorized. Rule yourself when the ruling can be carried out without contradicting or adding to the spec or the plan. When it cannot, when two reviewers disagree, or when something promised would be deferred or dropped, including a conflict from the scan before the first task whose resolution would change the plan, dispatch a fresh `decision-adviser` with the paths of `packet.md`, the spec, the plan, the reports the questions come from, the repository instructions and any decision log the `code` hand-back names, and the questions with their ids. Act on each question line it returns: on `PLAN STANDS`, proceed as it says; on `REVISE PLAN`, route its change through Change Recovery; on `FOR THE OWNER`, ask the owner. Record each ruling as `Ruling: <what was decided> — <why> — <what it costs if wrong> — by <coordinator | adviser>`.
 
 Before you start, add to your task list, in this order: dispatching the selected reviewers with the whole-branch review, saving the records, holding back finishing, reading `references/after-implementation.md`, and then the verification round, finishing the branch, PR readiness and the final report. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
 
-Dispatch every selected reviewer agent in parallel with the plan's whole-branch review, with its diff, the spec and plan paths and the repository instructions; their findings join that review's list, fixed with it under the same rules; with none selected, nothing is added. The spec holds the acceptance criteria and the expected-demand profile.
+Dispatch the agent of every selected review, `design-system-reviewer`, `security-reviewer` or `performance-reviewer`, in parallel with the plan's whole-branch review, with its diff, the spec and plan paths and the repository instructions; their findings join that review's list, fixed with it under the same rules; with none selected, nothing is added. The spec holds the acceptance criteria and the expected-demand profile.
 
 Once that review is clean, before the plan's workspace is deleted, save every ruling and every deferred or parked finding from the plan's progress ledger to `reports/implementation-decisions.md`, writing the file even when there is nothing to save, and append every later ruling to it.
 

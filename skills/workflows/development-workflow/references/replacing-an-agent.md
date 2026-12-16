@@ -1,6 +1,6 @@
 # Replacing An Agent
 
-Read this file when a continuation is refused or fails, or when no hook runs `agent_resume_guard.py` and an agent other than the writer would be continued. The hook refuses an agent that finished its turn and then sat idle past its prompt cache lifetime. It allows one that was cut off mid-work, so where the hook runs, continue that agent first. Where no hook runs, replace it.
+The hook refuses an agent that finished its turn and then sat idle past its prompt cache lifetime, and allows one that was cut off mid-work. Where the hook runs, continue a cut-off agent first; where no hook runs, replace it.
 
 ## What Every Replacement Gets
 

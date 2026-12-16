@@ -24,6 +24,7 @@ rules; this skill does not own ticket state, review, QA, or PR copy.
 - Read PR, CI, mergeability, review, and ticket state from the provider before
   asking the user to transcribe any of it. Prefer the live read over a prior
   report or the user's recollection.
+- Wait for pending checks to finish before judging readiness.
 - Green CI is not mergeability. The provider must positively report the PR
   mergeable and conflict-free; an unknown, still-calculating, or unavailable
   result is a blocker.
@@ -33,6 +34,8 @@ rules; this skill does not own ticket state, review, QA, or PR copy.
 - Any CI failure is fixed and rerun to green before the final report is
   presented. A report that lists a red check as a follow-up is not a readiness
   report.
+- An unresolved comment or review thread blocks readiness. Never dismiss or
+  resolve one without the user's explicit approval.
 - Evidence goes stale. A readiness verdict from an earlier step is not current
   evidence; before any merge, every gate is re-read in the same step.
 - Readiness is never merge authorization. Merge only after the user explicitly

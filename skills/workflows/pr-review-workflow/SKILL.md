@@ -38,7 +38,7 @@ List the diff with `git diff --numstat <base>...<head>` and mark the bulk files 
 
 ## Gathering
 
-Dispatch `context-gatherer` with the `pr` brief and the PR link, then twice in parallel with the `docs` and `review` briefs, passing the PR report. Append each report verbatim under `## Gathered context`. On `BLOCKED`, tell the owner which access is missing and wait.
+Dispatch `context-gatherer` with the `pr` brief and the PR link, then twice in parallel with the `docs` and `code` briefs, passing the PR report. Append each report verbatim under `## Gathered context`. On `BLOCKED`, tell the owner which access is missing and wait.
 
 ## Review And QA
 

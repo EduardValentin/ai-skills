@@ -248,8 +248,7 @@ decision, or the user's when there is no calling workflow.
    `## Harness faults`. An implementer fixes the production side, or the
    prototype side when the design change was made there and production is the
    source of the row's basis, and adds the suggested `data-parity` hooks to
-   both apps before the recheck. A fix to a shared primitive, token or global
-   style widens the recheck to every row.
+   both apps before the recheck.
    A states-file entry the verifier proposes for a state it had to reach by
    hand, and a row it could not reach because its recipe is missing, are
    fixed like any finding, by adding the entries to
@@ -273,9 +272,8 @@ decision, or the user's when there is no calling workflow.
    the decision with the caller's rulings, or in the parity report without a
    calling workflow.
 7. Hand the ledger path and the final parity report, with its harness-fault
-   list, to PR readiness as the parity evidence. PR readiness accepts
-   `EXPECTED` rows with their reasons and names them in its report; the changed
-   committed parity files are part of the PR.
+   list, to PR readiness as the parity evidence. The changed committed parity
+   files are part of the PR.
 
 If `parity-verifier` is unavailable, run `visual-parity-verification` from a
 fresh context that did not implement the change. If no browser tooling can

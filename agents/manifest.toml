@@ -166,7 +166,7 @@ effort = "low"
 id = "context-gatherer"
 tier = "mid"
 source = "context-gatherer.md"
-description = "Read-only gatherer that takes a ticket, docs, code or pull request brief for one piece of work or one pull request and returns compact context with links and file references, ranking documentation and returning only what is likely to matter."
+description = "Read-only gatherer that takes a ticket, docs, code or pull request brief for one piece of work or one pull request and returns compact context with links and file references."
 groups = ["development-workflow", "pr-review-workflow"]
 
 [agent.codex]
@@ -224,7 +224,7 @@ tools = ["Read", "Glob", "Grep", "Bash", "Write"]
 
 [[agent]]
 id = "pr-readiness-checker"
-tier = "mid"
+tier = "small"
 source = "pr-readiness-checker.md"
 description = "Readiness checker that reports, from live provider state, whether an open pull request is ready: it waits for checks, reads review threads and the required evidence, and reports ready, not ready with findings, or blocked."
 groups = ["development-workflow"]

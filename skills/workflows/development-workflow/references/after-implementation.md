@@ -1,12 +1,12 @@
 # After Implementation
 
-The stages from verification to the final report: read this file when plan execution says to use `superpowers:finishing-a-development-branch`, or when Resume Rules send you here. The rest of `SKILL.md` still applies, including Execute's rules for rulings and the adviser.
+The stages from verification to the final report. The rest of `SKILL.md` still applies, including Execute's rules for rulings and the adviser.
 
 ## Verification
 
 Dispatch `qa-verifier` with the spec and plan paths, the work branch's diff, the path of the checkout holding it, the app's start command, run in that checkout, and its local URL: always all of them, never narrowing its job. When the work changes a rendered surface and the spec's `Prototype-backed` line says `no`, add `frontend-auditor` with the same inputs, the changed routes and states, and, when the visual spec's `basis` is `new`, a note that the visual direction is new. When the plan records inputs for the parity step, add `parity-verifier` with them.
 
-All run on the same commit, side by side when the repository's instructions give each verifier its own app and data, otherwise one after another. Tell each to use any app it needs at its URL when it is already serving, never starting a second copy on the same port. No fix starts until all have reported.
+Dispatch them on the same commit, and start no fix until all have reported, so their findings are fixed together. Run them in parallel only when the repository's instructions give each verifier its own app and data; otherwise run them one after another. Tell each to use an app that is already serving at its URL instead of starting a second copy on the same port.
 
 Passing automated checks never satisfies this stage. Get any missing input, including one a `QA cannot proceed` or `BLOCKED` reply names, from `context-gatherer` with the `code` brief, or from the user when only they hold it or the gatherer cannot find it, then dispatch the verifier again. A report calling its open items tooling faults is not missing an input: do not dispatch that verifier again for them. `BUGS FOUND`, `FINDINGS` and every parity row not at `MATCH` or `EXPECTED`, except tooling faults, are findings.
 
@@ -20,7 +20,7 @@ When the Findings stage is done, use `superpowers:finishing-a-development-branch
 
 ## PR Readiness
 
-When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work folder, spec and plan paths, the work branch and the ticket id. Otherwise skip this stage. Act on the checker's first line:
+When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work branch, the ticket id and the evidence this work requires, each with its path: the report of each selected review, the QA report, `reports/implementation-decisions.md`, and the visual evidence, which is the auditor's report, or the parity report and ledger when a production surface changed, plus the checkpoint audit's report when the plan had one. Otherwise skip this stage. Act on the checker's first line:
 
 - `PR READY`: report the readiness result to the user.
 - `PR NOT READY`: have its findings fixed the way the plan's execution approach fixes its final review's findings, then dispatch the checker again. Never defer a failing check or an unresolved review thread.
