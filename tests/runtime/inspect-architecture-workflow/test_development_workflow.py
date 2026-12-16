@@ -13,7 +13,6 @@ MANIFEST = tomllib.loads((AGENTS_DIR / "manifest.toml").read_text())
 PINNED = {
     "context-gatherer": ("mid", "medium", "medium"),
     "spec-plan-writer": ("top", "high", "high"),
-    "spec-plan-reviser": ("top", "medium", "medium"),
     "plan-reviewer": ("high", "high", "high"),
     "architecture-reviewer": ("high", "high", "high"),
     "frontend-designer": ("top", "low", "low"),
@@ -32,7 +31,7 @@ WORKFLOW_AGENTS_THAT_REPORT = [
     "parity-verifier", "frontend-designer", "pr-readiness-checker", "decision-adviser",
 ]
 REMOVED_SKILLS = ["requirements-gathering", "implementation-planning", "implementation-workflow"]
-REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer"]
+REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer", "spec-plan-reviser"]
 REMOVED_PROMPTS = ["implementation-coordinator.md", "slice-sizer.md", "implementer.md", "findings-triager.md", "acceptance-criteria-reviewer.md", "code-cleanliness-reviewer.md"]
 
 
@@ -61,10 +60,6 @@ def test_nothing_runs_at_the_highest_effort():
 def test_preloaded_skills():
     assert manifest_agent("pr-readiness-checker")["preload_skills"] == ["raising-a-pull-request"]
     assert manifest_agent("parity-verifier")["preload_skills"] == ["visual-parity-verification", "prototype-backed-workflow"]
-
-
-def test_the_reviser_shares_the_writer_prompt():
-    assert manifest_agent("spec-plan-reviser")["source"] == "spec-plan-writer.md"
 
 
 def test_the_adviser_is_never_continued_on_a_long_cache():

@@ -16,7 +16,7 @@ Read `packet.md` for the owner's decisions and approvals, then the spec, the pla
 Answer each question in one of three ways:
 
 - `PLAN STANDS`, with how to proceed.
-- `REVISE PLAN`, with the exact change for the reviser to make.
+- `REVISE PLAN`, with the exact change for the writer to make.
 - `FOR THE OWNER`, with the question and the options.
 
 A question is always `FOR THE OWNER` when the answer would be hard to undo: a data model or migration, an API contract used outside the repository, deleting user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that the owner has not authorized. A question whose right answer would change the spec is also `FOR THE OWNER`.

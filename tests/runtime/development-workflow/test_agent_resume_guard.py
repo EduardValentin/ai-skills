@@ -156,7 +156,7 @@ class AgentResumeGuardTest(unittest.TestCase):
         self.assertEqual(self.run_payload(self.payload()), "")
 
     def test_writer_past_the_hour_is_refused(self):
-        self.make_agent(timedelta(minutes=61), "spec-plan-reviser")
+        self.make_agent(timedelta(minutes=61), "spec-plan-writer")
         self.assert_denied(self.run_payload(self.payload()))
 
     def test_unknown_type_uses_five_minutes(self):

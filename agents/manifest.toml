@@ -193,21 +193,6 @@ effort = "high"
 experimental = { cacheTtl = "1h" }
 
 [[agent]]
-id = "spec-plan-reviser"
-tier = "top"
-source = "spec-plan-writer.md"
-description = "Reviser of a written spec or implementation plan, that applies only the findings and recorded decisions it is given and leaves every other part as it is."
-groups = ["development-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "medium"
-sandbox_mode = "workspace-write"
-
-[agent.claude]
-effort = "medium"
-experimental = { cacheTtl = "1h" }
-
-[[agent]]
 id = "plan-reviewer"
 tier = "high"
 source = "plan-reviewer.md"

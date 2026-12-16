@@ -2,7 +2,7 @@
 name: development-workflow
 description: Use when coordinating one piece of development work from intake, or resuming it at a stage its work folder evidences.
 compatibility: >-
-  Requires the superpowers plugin, which the writer follows for design and plan, the session for execution; without it, stop at session start. Needs repository, PR, CI and tracker access, Python 3 and the workflow agents. Without `spec-plan-writer` or `plan-reviewer`, stop at that stage; a generic subagent given its role replaces any other. Architecture plan review needs `inspect-architecture-workflow`. Without `hooks/agent_resume_guard.py`, only the writer and the reviser are continued.
+  Requires the superpowers plugin, which the writer follows for design and plan, the session for execution; without it, stop at session start. Needs repository, PR, CI and tracker access, Python 3 and the workflow agents. Without `spec-plan-writer` or `plan-reviewer`, stop at that stage; a generic subagent given its role replaces any other. Architecture plan review needs `inspect-architecture-workflow`. Without `hooks/agent_resume_guard.py`, only the writer is continued.
 metadata:
   ai-skills-category: procedural
   ai-skills-invocation: manual
@@ -30,9 +30,9 @@ Up to plan approval, each stage is done by the agent it names, and you never wri
 
 Up to plan approval, when an agent returns `QUESTIONS`, or a finding marked as needing the user, take it to the user and never answer it yourself; after plan approval, it goes to the adviser. Ask every question of one review round together, in question pickers of up to four questions each shown one after another, continuing once all are answered. Record each question and answer under `## Decisions` in `packet.md`, and each approval, in the user's words and dated, under `## Approvals`.
 
-Send `revise spec` and `revise plan` to `spec-plan-reviser`, or to `spec-plan-writer` when it is missing, with the paths of the spec and, once written, the plan. Every dispatch of the writer, the reviser and `plan-reviewer` carries the worktree path from `## Base`, where the spec and the plan are written.
+Send `revise spec` and `revise plan` to the writer by continuing it, with the paths of the spec and, once written, the plan. Every dispatch of the writer and `plan-reviewer` carries the worktree path from `## Base`, where the spec and the plan are written.
 
-When no hook in your settings runs `agent_resume_guard.py`, dispatch a new agent with the earlier report instead of continuing one, except the writer and the reviser.
+When no hook in your settings runs `agent_resume_guard.py`, dispatch a new agent with the earlier report instead of continuing one, except the writer.
 
 ## Work Folder
 
@@ -119,7 +119,7 @@ Record each change under `## Decisions`. A revision the plan reviewer, the archi
 - for a change only to the plan, send a `revise plan`, and have the plan reviewed and approved again;
 - for a change to the visual direction, dispatch `frontend-designer` for a new visual spec, then send a `revise plan`.
 
-When the reviser's reply says `Re-review: not needed`, skip the plan re-review.
+When the writer's reply says `Re-review: not needed`, skip the plan re-review.
 
 ## Resume Rules
 

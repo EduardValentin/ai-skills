@@ -11,7 +11,7 @@ from pathlib import Path
 
 DEFAULT_LIFETIME = timedelta(minutes=5)
 LONG_LIFETIME = timedelta(hours=1)
-LONG_LIVED_AGENTS = frozenset({"spec-plan-writer", "spec-plan-reviser"})
+LONG_LIVED_AGENTS = frozenset({"spec-plan-writer"})
 MARGIN = timedelta(seconds=30)
 TAIL_BYTES = 262144
 HAND_BACK_TOOL = "SubagentHandback"

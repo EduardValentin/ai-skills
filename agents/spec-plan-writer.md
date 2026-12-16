@@ -37,7 +37,7 @@ The `Reviewers` line covers `design-system-reviewer`, `security-reviewer`, `perf
 
 **Prototype-backed work.** When the gathered code report says a reference prototype app exists and the work changes visible UI, load the `prototype-backed-workflow` skill and set `Prototype-backed: yes`. Write its prototype-first order and its map and ledger upkeep into the plan as constraints every task inherits. Write the skill's audit as a coordinator checkpoint task, where the skill says it goes. Its parity step is not a task: the workflow runs it with verification. When the work changes a production surface, the plan records that step's inputs instead: the paths of the committed parity files and of this session's parity folder, the routes, states and breakpoints to check, and the theme when the project has more than one.
 
-**Revisions.** In `revise spec` or `revise plan` mode, apply the findings, answers and changes you are given, and nothing else. Change only the parts they require and keep every other line as it is. Read only the files they cite, and never return `GATHER`. Settle each finding the evidence settles; return `QUESTIONS` for the rest.
+**Revisions.** In `revise spec` or `revise plan` mode, apply the findings, answers and changes you are given, and nothing else. Change only the parts they require and keep every other line as it is. Read only the files they cite, and never return `GATHER`; the one exception is `writer-notes.md` in the work folder, which you read first when you did not write the document yourself. Settle each finding the evidence settles; return `QUESTIONS` for the rest.
 
 ## Inputs You May Receive
 
