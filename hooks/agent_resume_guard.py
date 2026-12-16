@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook that refuses to continue a subagent whose prompt cache has expired."""
+"""PreToolUse hook that refuses to continue a subagent that finished its turn and outlived its prompt cache."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ DEFAULT_LIFETIME = timedelta(minutes=5)
 LONG_LIFETIME = timedelta(hours=1)
 LONG_LIVED_AGENTS = frozenset({"spec-plan-writer", "spec-plan-reviser"})
 MARGIN = timedelta(seconds=30)
+TAIL_BYTES = 262144
+HAND_BACK_TOOL = "SubagentHandback"
 
 
 def now() -> datetime:
@@ -43,6 +45,49 @@ def read_agent_type(meta: Path) -> str | None:
         return None
 
 
+def tail_entries(transcript: Path) -> list[dict]:
+    with transcript.open("rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        size = handle.tell()
+        handle.seek(max(0, size - TAIL_BYTES))
+        pieces = handle.read().split(b"\n")
+    if size > TAIL_BYTES:
+        pieces = pieces[1:]
+    entries = []
+    for piece in pieces:
+        try:
+            entry = json.loads(piece.decode("utf-8", errors="replace"))
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and entry.get("type") in ("user", "assistant"):
+            entries.append(entry)
+    return entries
+
+
+def blocks(entry: dict, kind: str) -> list[dict]:
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list):
+        return []
+    return [block for block in content if isinstance(block, dict) and block.get("type") == kind]
+
+
+def finished_turn(transcript: Path) -> bool | None:
+    try:
+        entries = tail_entries(transcript)
+    except OSError:
+        return None
+    if not entries:
+        return None
+    last = entries[-1]
+    if last["type"] == "assistant":
+        return not last.get("isApiErrorMessage") and not blocks(last, "tool_use")
+    if not blocks(last, "tool_result"):
+        return False
+    calls = next((blocks(entry, "tool_use") for entry in reversed(entries[:-1]) if entry["type"] == "assistant"), [])
+    return any(call.get("name") == HAND_BACK_TOOL for call in calls)
+
+
 def decide(payload: dict, at: datetime) -> dict | None:
     if payload.get("tool_name") != "SendMessage":
         return None
@@ -54,12 +99,15 @@ def decide(payload: dict, at: datetime) -> dict | None:
     idle = at - modified
     if idle <= lifetime(read_agent_type(meta)) - MARGIN:
         return None
+    if finished_turn(transcript) is not True:
+        return None
     target = payload["tool_input"]["to"]
     minutes = int(idle.total_seconds() // 60)
     reason = (
-        f"Agent {target} has been idle for {minutes} minutes, past its prompt cache "
-        "lifetime. Dispatch a new agent of the same type with the earlier report "
-        "instead of continuing this one."
+        f"Agent {target} finished its turn {minutes} minutes ago, past its prompt cache "
+        "lifetime. Dispatch a new agent of the same type instead, with the stage's inputs "
+        "and the earlier agent's report or notes file, and tell it that it continues that "
+        "work and reads the handoff first."
     )
     return {
         "hookSpecificOutput": {

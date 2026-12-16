@@ -44,7 +44,7 @@ Example input (message text shortened):
 
 ## Resume guard
 
-`agent_resume_guard.py` is a PreToolUse hook for `SendMessage`. It refuses to continue a subagent whose transcript has been idle past its prompt cache lifetime, five minutes (the writer and the reviser, one hour), and tells the caller to dispatch a new agent of the same type with the earlier report; it allows the call whenever it cannot find the target's transcript.
+`agent_resume_guard.py` is a PreToolUse hook for `SendMessage`. It refuses to continue a subagent that finished its turn and whose transcript has then been idle past its prompt cache lifetime, five minutes (the writer and the reviser, one hour). The reason tells the caller to dispatch a new agent of the same type with the stage's inputs and the earlier agent's report or notes file, as a continuation of that work. It allows a subagent that was cut off mid-work, whose transcript ends on anything but a reply or a hand-back, because that agent wrote no handoff. It also allows the call whenever it cannot find or read the target's transcript.
 
 It is Claude Code only and registered by hand in `settings.json` until hooks are synced:
 

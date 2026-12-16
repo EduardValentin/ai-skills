@@ -19,6 +19,41 @@ NOW = datetime.fromisoformat("2026-01-10T12:00:00+00:00")
 SESSION = "session-1"
 
 
+def assistant(*content, **extra):
+    return {"type": "assistant", "message": {"content": list(content)}, **extra}
+
+
+def user(content):
+    return {"type": "user", "message": {"content": content}}
+
+
+def tool_use(name):
+    return {"type": "tool_use", "id": "t1", "name": name, "input": {}}
+
+
+TEXT = {"type": "text", "text": "done"}
+TOOL_RESULT = {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}
+STOP_HOOK = {"type": "attachment", "attachment": {"type": "hook_success", "hookEvent": "SubagentStop"}}
+ENDINGS = {
+    "reply": [assistant(TEXT)],
+    "handback": [assistant(tool_use("SubagentHandback")), user([TOOL_RESULT]), STOP_HOOK],
+    "unanswered": [user([{"type": "text", "text": "[Request interrupted by user for tool use]"}])],
+    "api_error": [assistant({"type": "text", "text": "API Error"}, isApiErrorMessage=True)],
+    "tool_result": [assistant(tool_use("Bash")), user([TOOL_RESULT])],
+    "tool_call": [assistant(tool_use("Bash"))],
+    "string_message": [user("continue")],
+    "no_messages": [{"type": "attachment", "attachment": {}}],
+}
+CUT_OFF_ENDINGS = ["unanswered", "api_error", "tool_result", "tool_call", "string_message"]
+
+
+def load_hook():
+    spec = importlib.util.spec_from_file_location("agent_resume_guard", HOOK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class AgentResumeGuardTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -46,11 +81,12 @@ class AgentResumeGuardTest(unittest.TestCase):
             "tool_input": {"to": target},
         }
 
-    def make_agent(self, idle, agent_type="plan-reviewer", target="agent1"):
+    def make_agent(self, idle, agent_type="plan-reviewer", target="agent1", ending="reply", prefix=b""):
         folder = self.project / SESSION / "subagents"
         folder.mkdir(parents=True, exist_ok=True)
         transcript = folder / f"agent-{target}.jsonl"
-        transcript.write_text("{}\n", encoding="utf-8")
+        lines = "".join(json.dumps(entry) + "\n" for entry in ENDINGS[ending])
+        transcript.write_bytes(prefix + lines.encode("utf-8"))
         modified = (NOW - idle).timestamp()
         os.utime(transcript, (modified, modified))
         if agent_type is not None:
@@ -76,6 +112,32 @@ class AgentResumeGuardTest(unittest.TestCase):
         self.make_agent(timedelta(minutes=6))
         reason = self.assert_denied(self.run_payload(self.payload()))
         self.assertIn("6 minutes", reason)
+
+    def test_stale_agent_that_handed_back_is_refused(self):
+        self.make_agent(timedelta(minutes=6), ending="handback")
+        self.assert_denied(self.run_payload(self.payload()))
+
+    def test_cut_off_agents_are_allowed(self):
+        for ending in CUT_OFF_ENDINGS:
+            with self.subTest(ending=ending):
+                self.make_agent(timedelta(minutes=6), ending=ending)
+                self.assertEqual(self.run_payload(self.payload()), "")
+
+    def test_transcript_without_messages_is_allowed(self):
+        self.make_agent(timedelta(minutes=6), ending="no_messages")
+        self.assertEqual(self.run_payload(self.payload()), "")
+
+    def test_partial_first_line_in_the_tail_is_skipped(self):
+        partial = b"x" * (load_hook().TAIL_BYTES + 10) + b"\n"
+        self.make_agent(timedelta(minutes=6), prefix=partial)
+        self.assert_denied(self.run_payload(self.payload()))
+
+    def test_reason_says_what_a_replacement_is_given(self):
+        self.make_agent(timedelta(minutes=6))
+        reason = self.assert_denied(self.run_payload(self.payload()))
+        self.assertIn("6 minutes", reason)
+        self.assertIn("handoff", reason)
+        self.assertIn("report or notes file", reason)
 
     def test_margin_applies(self):
         self.make_agent(timedelta(minutes=4, seconds=45))
@@ -128,9 +190,7 @@ class AgentResumeGuardTest(unittest.TestCase):
                 self.assert_denied(self.run_payload(self.payload()))
 
     def test_long_lived_agents_match_the_manifest(self):
-        spec = importlib.util.spec_from_file_location("agent_resume_guard", HOOK)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_hook()
         manifest = tomllib.loads((REPO_ROOT / "agents" / "manifest.toml").read_text())
         long_lived = {
             agent["id"]
