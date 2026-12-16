@@ -119,3 +119,33 @@ def test_no_prompt_or_skill_names_a_removed_agent():
         text = path.read_text()
         for name in removed:
             assert name not in text, f"{path.name} names {name}"
+
+
+PROTOTYPE_WORKFLOW_PATHS = [
+    "skills/workflows/prototype-backed-workflow",
+    "skills/ui-ux/visual-parity-verification",
+    "agents/parity-verifier.md",
+    "tests/runtime/prototype-backed-workflow",
+    "tests/runtime/visual-parity-verification",
+]
+
+
+def test_the_prototype_workflow_is_gone():
+    for path in PROTOTYPE_WORKFLOW_PATHS:
+        assert not (REPO_ROOT / path).exists(), path
+    assert "parity-verifier" not in {agent["id"] for agent in MANIFEST["agent"]}
+
+
+def test_no_prompt_or_skill_mentions_a_prototype_or_parity():
+    sources = [*AGENTS_DIR.glob("*.md"), AGENTS_DIR / "manifest.toml", *(REPO_ROOT / "skills").rglob("*.md")]
+    for path in sources:
+        text = path.read_text().lower().replace("prototype pollution", "")
+        for word in ["prototype", "parity", "coordinator checkpoint"]:
+            assert word not in text, f"{path.relative_to(REPO_ROOT)} mentions {word}"
+
+
+def test_the_auditor_runs_for_every_rendered_change():
+    stage = (SKILL_DIR / "references" / "after-implementation.md").read_text()
+    assert "When the work changes a rendered surface, add `frontend-auditor`" in stage
+    assert "| the auditor's latest report | a rendered change |" in stage
+    assert "checkpoint" not in stage
