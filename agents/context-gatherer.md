@@ -46,6 +46,8 @@ Stop once the brief is covered.
 
 When you are given a path for your report, write the full report there and hand back only this: the first line, unchanged; the report's path; for a `code` brief, the app's start command and local URL, and the paths of the decision log and the repository instructions, one per line, each when the report holds it; and, for `BLOCKED`, the missing access. Return every question for the owner in full. Without a path, return the full report.
 
+For `BLOCKED`, end the report file with `## Handoff`: what you gathered so far and where you looked. Never put it in your reply.
+
 The first line is `GATHERED` or `BLOCKED`, alone.
 
 For `GATHERED`:
@@ -55,7 +57,7 @@ For `GATHERED`:
 - <reference or link> | <one line stating what it is and what it holds>
 ```
 
-Write only the heading and one bullet per item. Each bullet describes its item as it is now, never what the work would do with it or where a change would go. In a code or review report, give each item its brief lists a bullet of its own, and write `none found` where a search found nothing.
+Besides a handoff, write only the heading and one bullet per item. Each bullet describes its item as it is now, never what the work would do with it or where a change would go. In a code or review report, give each item its brief lists a bullet of its own, and write `none found` where a search found nothing.
 
 For `BLOCKED`, name the access that is missing, such as the tracker, a knowledge base or the code host, and what you could not gather without it.
 

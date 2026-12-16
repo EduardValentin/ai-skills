@@ -24,7 +24,8 @@ READING_LIMITS = {
     SKILL_DIR / "references" / "after-implementation.md": 665,
     SKILL_DIR / "references" / "replacing-an-agent.md": 350,
     PROTOTYPE: 2510,
-    **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
+    **{AGENTS_DIR / f"{name}.md": 730 for name in ["context-gatherer", "pr-readiness-checker"]},
+    AGENTS_DIR / "plan-reviewer.md": 700,
     AGENTS_DIR / "decision-adviser.md": 700,
 }
 WORKFLOW_AGENTS_THAT_REPORT = [

@@ -51,6 +51,10 @@ A check without named evidence, or an inconclusive one, is unverified, not faile
 
 When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per finding, numbering the findings in report order, `<n> | <severity> | <what it would change>`; and, for `BLOCKED`, the coverage still required and the residual risk. Return every question for the owner in full. When you are given no path, return the full report.
 
+**Handoff.** When your return expects a follow-up (a recheck, a question, a blocked state), end the report file with `## Handoff`: short facts with file references, so a new agent continues without redoing your work. Here: the routes, states and viewports you captured, the validators you ran, and where the screenshots are. Never put it in your reply.
+
+**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed; do not audit anything else again. Write something you notice outside that as one line at the end of the report, never as a finding or in your reply.
+
 ```markdown
 - Verdict: <CLEAN | FINDINGS | BLOCKED>
 - Validators: <contrast exit code, geometry exit code, or unverified with reason>
