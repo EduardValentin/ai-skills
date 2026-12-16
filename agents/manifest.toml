@@ -132,22 +132,6 @@ effort = "medium"
 color = "purple"
 
 [[agent]]
-id = "parity-verifier"
-tier = "small"
-source = "parity-verifier.md"
-description = "Parity tester for prototype-backed applications that verifies changed production surfaces match the prototype exactly from browser computed style and geometry, writing verdicts into the session's parity ledger."
-groups = ["development-workflow", "prototype-backed-workflow", "visual-parity-verification"]
-preload_skills = ["visual-parity-verification", "prototype-backed-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "high"
-sandbox_mode = "workspace-write"
-
-[agent.claude]
-effort = "high"
-color = "purple"
-
-[[agent]]
 id = "frontend-designer"
 tier = "top"
 source = "frontend-designer.md"
