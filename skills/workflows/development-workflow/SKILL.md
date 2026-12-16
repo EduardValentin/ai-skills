@@ -118,7 +118,7 @@ Record each change under `## Decisions`. A revision the plan reviewer, the archi
 
 - for a change to scope, behaviour or acceptance criteria, send a `revise spec`, and have the spec, any visual spec and the plan approved again;
 - for a change only to the plan, send a `revise plan`, and have the plan reviewed and approved again;
-- for a change to the visual direction, dispatch `frontend-designer` for a new visual spec, then send a `revise plan`.
+- for a change to the visual direction, dispatch `frontend-designer` for a new visual spec, with `designer-notes.md`, then send a `revise plan`.
 
 When the writer's reply says `Re-review: not needed`, skip the plan re-review.
 

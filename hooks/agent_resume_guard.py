@@ -81,11 +81,18 @@ def finished_turn(transcript: Path) -> bool | None:
         return None
     last = entries[-1]
     if last["type"] == "assistant":
-        return not last.get("isApiErrorMessage") and not blocks(last, "tool_use")
-    if not blocks(last, "tool_result"):
+        return replied(last)
+    results = blocks(last, "tool_result")
+    if not results or any(result.get("is_error") for result in results):
         return False
     calls = next((blocks(entry, "tool_use") for entry in reversed(entries[:-1]) if entry["type"] == "assistant"), [])
     return any(call.get("name") == HAND_BACK_TOOL for call in calls)
+
+
+def replied(entry: dict) -> bool:
+    if entry.get("isApiErrorMessage") or blocks(entry, "tool_use") or not blocks(entry, "text"):
+        return False
+    return entry["message"].get("stop_reason") is not None
 
 
 def decide(payload: dict, at: datetime) -> dict | None:
@@ -105,9 +112,10 @@ def decide(payload: dict, at: datetime) -> dict | None:
     minutes = int(idle.total_seconds() // 60)
     reason = (
         f"Agent {target} finished its turn {minutes} minutes ago, past its prompt cache "
-        "lifetime. Dispatch a new agent of the same type instead, with the stage's inputs "
-        "and the earlier agent's report or notes file, and tell it that it continues that "
-        "work and reads the handoff first."
+        "lifetime. Dispatch a new agent of the same type instead, as a continuation of that "
+        "work: give it the stage's inputs, what this message carried, the earlier agent's "
+        "report or notes file to read the handoff from first, and a new report path, and "
+        "tell it to look for uncommitted changes the earlier agent left."
     )
     return {
         "hookSpecificOutput": {

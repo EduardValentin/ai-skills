@@ -110,6 +110,13 @@ class AgentTranscriptDigestTest(unittest.TestCase):
         self.assertNotIn("echo step-0\n", digest)
         self.assertIn("the final answer", self.section(digest, "Last entries"))
 
+    def test_many_files_and_large_last_entries_stay_under_the_cap(self):
+        edits = [assistant(call("Write", file_path=f"/repo/{'d' * 150}/{number}.py")) for number in range(2000)]
+        large = assistant(*[text("x" * 5000) for _ in range(40)])
+        digest = self.digest([user("Write them"), *edits, large, large, large])
+        self.assertLessEqual(len(digest), max_chars())
+        self.assertIn("more)", self.section(digest, "Files written or edited"))
+
     def test_agent_id_is_found_under_the_config_dir(self):
         config = self.root / "config"
         self.write_transcript([user("Find me"), assistant(text("found"))], config / "projects" / "p" / "s" / "subagents" / "agent-abc.jsonl")

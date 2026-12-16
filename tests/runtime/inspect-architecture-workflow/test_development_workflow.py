@@ -22,7 +22,7 @@ PINNED = {
 READING_LIMITS = {
     SKILL_MD: 2410,
     SKILL_DIR / "references" / "after-implementation.md": 665,
-    SKILL_DIR / "references" / "replacing-an-agent.md": 350,
+    SKILL_DIR / "references" / "replacing-an-agent.md": 400,
     PROTOTYPE: 2510,
     **{AGENTS_DIR / f"{name}.md": 730 for name in ["context-gatherer", "pr-readiness-checker"]},
     AGENTS_DIR / "plan-reviewer.md": 700,

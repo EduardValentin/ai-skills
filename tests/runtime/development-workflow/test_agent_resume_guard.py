@@ -19,8 +19,8 @@ NOW = datetime.fromisoformat("2026-01-10T12:00:00+00:00")
 SESSION = "session-1"
 
 
-def assistant(*content, **extra):
-    return {"type": "assistant", "message": {"content": list(content)}, **extra}
+def assistant(*content, stop_reason="end_turn", **extra):
+    return {"type": "assistant", "message": {"content": list(content), "stop_reason": stop_reason}, **extra}
 
 
 def user(content):
@@ -32,6 +32,7 @@ def tool_use(name):
 
 
 TEXT = {"type": "text", "text": "done"}
+THINKING = {"type": "thinking", "thinking": "hm"}
 TOOL_RESULT = {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}
 STOP_HOOK = {"type": "attachment", "attachment": {"type": "hook_success", "hookEvent": "SubagentStop"}}
 ENDINGS = {
@@ -41,10 +42,24 @@ ENDINGS = {
     "api_error": [assistant({"type": "text", "text": "API Error"}, isApiErrorMessage=True)],
     "tool_result": [assistant(tool_use("Bash")), user([TOOL_RESULT])],
     "tool_call": [assistant(tool_use("Bash"))],
+    "thinking_only": [assistant(THINKING)],
+    "text_without_stop_reason": [assistant(TEXT, stop_reason=None)],
+    "null_message": [{"type": "assistant", "message": None}],
+    "failed_handback": [assistant(tool_use("SubagentHandback")), user([{**TOOL_RESULT, "is_error": True}])],
+    "cut_off_after_a_handback": [
+        assistant(tool_use("SubagentHandback")),
+        user([TOOL_RESULT]),
+        user("continue"),
+        assistant(tool_use("Bash")),
+        user([TOOL_RESULT]),
+    ],
     "string_message": [user("continue")],
     "no_messages": [{"type": "attachment", "attachment": {}}],
 }
-CUT_OFF_ENDINGS = ["unanswered", "api_error", "tool_result", "tool_call", "string_message"]
+CUT_OFF_ENDINGS = [
+    "unanswered", "api_error", "tool_result", "tool_call", "string_message",
+    "thinking_only", "text_without_stop_reason", "null_message", "failed_handback", "cut_off_after_a_handback",
+]
 
 
 def load_hook():
@@ -136,8 +151,8 @@ class AgentResumeGuardTest(unittest.TestCase):
         self.make_agent(timedelta(minutes=6))
         reason = self.assert_denied(self.run_payload(self.payload()))
         self.assertIn("6 minutes", reason)
-        self.assertIn("handoff", reason)
-        self.assertIn("report or notes file", reason)
+        for words in ("handoff", "report or notes file", "new report path", "uncommitted changes"):
+            self.assertIn(words, reason)
 
     def test_margin_applies(self):
         self.make_agent(timedelta(minutes=4, seconds=45))

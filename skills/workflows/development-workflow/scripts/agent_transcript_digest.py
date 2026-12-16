@@ -16,6 +16,9 @@ SAID_CHARS = 600
 TARGET_CHARS = 200
 LAST_ENTRIES = 6
 LAST_BLOCK_CHARS = 2000
+LAST_BLOCKS = 6
+FILE_LIMIT = 200
+CUT_NOTE = "\n[digest cut at its size limit]\n"
 EDIT_TARGETS = {"Write": "file_path", "Edit": "file_path", "NotebookEdit": "notebook_path"}
 TARGET_KEYS = ("file_path", "notebook_path", "command", "pattern", "url", "description")
 
@@ -98,7 +101,7 @@ def last_entries(entries: list[dict]) -> list[str]:
     lines = []
     for entry in entries[-LAST_ENTRIES:]:
         lines.append(f"### {entry['type']}")
-        for block in blocks(entry):
+        for block in blocks(entry)[-LAST_BLOCKS:]:
             kind = block.get("type")
             if kind == "text":
                 lines.append(clip(block.get("text", ""), LAST_BLOCK_CHARS))
@@ -110,7 +113,10 @@ def last_entries(entries: list[dict]) -> list[str]:
 
 
 def render(entries: list[dict], step_lines: list[str]) -> str:
-    files = [f"- {path}" for path in edited_files(entries)] or ["none"]
+    paths = edited_files(entries)
+    files = [f"- {clip(path, TARGET_CHARS)}" for path in paths[:FILE_LIMIT]] or ["none"]
+    if len(paths) > FILE_LIMIT:
+        files.append(f"- ({len(paths) - FILE_LIMIT} more)")
     sections = [
         ["# Transcript digest"],
         ["## Task", task(entries)],
@@ -136,7 +142,10 @@ def build_digest(lines: Iterable[str]) -> str:
             break
         kept.append(line)
     omitted = len(step_lines) - len(kept)
-    return render(entries, [f"- ({omitted} earlier steps omitted)", *reversed(kept)])
+    digest = render(entries, [f"- ({omitted} earlier steps omitted)", *reversed(kept)])
+    if len(digest) > MAX_CHARS:
+        digest = digest[: MAX_CHARS - len(CUT_NOTE)] + CUT_NOTE
+    return digest
 
 
 def main() -> int:

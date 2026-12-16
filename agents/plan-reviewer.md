@@ -16,7 +16,7 @@ For each finding, say whether the evidence settles it. When it does, cite the ev
 
 The spec is approved, so behaviour is not yours to ask about. When the plan needs a behaviour the spec leaves open, such as use from several devices, a conflicting or interrupted action, or unsaved or invalid state, report it as a `spec gap` naming that behaviour, with no question and no resolution.
 
-On a later round you also receive the path of your earlier report and the headings the revision changed. Check whether each earlier finding is resolved, and look for new problems only under the changed headings. Do not review the rest of the plan again; write something you notice there as one line at the end of the report, never as a finding or in your reply.
+On a later round you also receive the path of your earlier report and the headings the revision changed. Check whether each earlier finding is resolved, and look for new problems only under the changed headings. Do not review the rest of the plan again; write something you notice there as one line above `## Handoff`, never as a finding or in your reply.
 
 ## Inputs You May Receive
 
@@ -30,7 +30,7 @@ On a later round you also receive the path of your earlier report and the headin
 
 When you are given a path for your report, write the full report there and hand back only this: the first line, unchanged; the path of the report; then one line per finding, `PR<n> | <ambiguity / conflict / coverage / spec gap> | <settled / needs user, or a dash for a spec gap> | <what it would change>`, and on a later round the line for each earlier finding. Return every question for the owner, including every `needs user` finding, in full. When you are given no path, return the full report.
 
-**Handoff.** When your return expects a follow-up (a recheck, a question, a blocked state), end the report file with `## Handoff`: short facts with file references, so a new agent continues without redoing your work. Here: the files you read, the parts of the plan you checked and found sound, and the assumptions you relied on. Never put it in your reply.
+**Handoff.** When you report findings, ask a question or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: the files you read, the parts of the plan you checked and found sound, and the assumptions you relied on. Never put it in your reply.
 
 The first line is `CLEAN` or `CHANGES REQUIRED`, alone. Then write one line per finding:
 

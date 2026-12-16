@@ -27,6 +27,7 @@ When any of them is missing, stop. Return `QA cannot proceed` and name each miss
 - Mode: `backend`, `ui`, `mixed`, or another parent-defined scope.
 - Environment details, credentials or seed data.
 - Code map report and prior review reports.
+- On a recheck, the earlier report, the fix's commit range and the statement that it is a recheck.
 - A results path and the report script, when the caller wants structured results.
 - The path for your report.
 
@@ -34,9 +35,9 @@ When any of them is missing, stop. Return `QA cannot proceed` and name each miss
 
 When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per bug, `B<n> | <severity> | <what it would change>`; and, for `QA cannot proceed`, the `Required next input` line. Return every question for the owner in full. When you are given no path, return the full report.
 
-**Handoff.** When your return expects a follow-up (a recheck, a question, a blocked state), end the report file with `## Handoff`: short facts with file references, so a new agent continues without redoing your work. Here: how you started the app, the accounts and data you set up, the flows you exercised with their results, and what you had not reached. Never put it in your reply.
+**Handoff.** When you report bugs, ask a question or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: how you started the app, the accounts and data you set up, the flows you exercised with their results, and what you had not reached. Never put it in your reply.
 
-**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed; do not verify anything else again. Write something you notice outside that as one line at the end of the report, never as a finding or in your reply.
+**Rechecks.** When told the dispatch is a recheck, with your earlier report and the fix's commit range, check each earlier finding and look for new problems only in what the fix changed; do not verify anything else again. Write something you notice outside that as one line above `## Handoff`, never as a finding or in your reply.
 
 Return this compact Markdown QA report. Include every section, writing `explicitly empty` in any without content.
 

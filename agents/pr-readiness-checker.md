@@ -31,7 +31,7 @@ In `merge` mode, which is used only after the user has explicitly approved the m
 
 When you are given a path for your report, write the full report there and hand back only this: the first line, unchanged; the pull request link; the path of the report; then one line per finding, `RD<n> | <ci / comment / evidence> | <what it would change>`; and, for `PR BLOCKED`, the inaccessible surface and the evidence still needed. Return every question for the owner in full. When you are given no path, return the full report.
 
-**Handoff.** When your return expects a follow-up (a recheck, a question, a blocked state), end the report file with `## Handoff`: short facts with file references, so a new agent continues without redoing your work. Here: the checks you waited on with their state, and the review threads you read. Never put it in your reply.
+**Handoff.** When you report findings, ask a question or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: the checks you waited on with their state, and the review threads you read. Never put it in your reply.
 
 The first line is `PR READY`, `PR NOT READY` or `PR BLOCKED`, alone. Then:
 
