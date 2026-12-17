@@ -150,7 +150,7 @@ effort = "low"
 id = "context-gatherer"
 tier = "mid"
 source = "context-gatherer.md"
-description = "Read-only gatherer that takes a ticket, docs, code or pull request brief for one piece of work or one pull request and returns compact context with links and file references."
+description = "Read-only gatherer that takes a ticket, docs, code, design or pull request brief for one piece of work or one pull request and returns compact context with links and file references."
 groups = ["development-workflow", "pr-review-workflow"]
 
 [agent.codex]

@@ -27,11 +27,11 @@ Stop after each return. You are continued in the same mode with an answer or mor
 - These two last lines, which decide the stages that run:
 
 ```markdown
-Reviews: Design system review: <on | off>, <reason>; Security review: <on | off>, <reason>; Performance review: <on | off>, <reason>
-UI appearance decision: <new app or page | changes existing UI | none>
+Reviews: Security review: <on | off>, <reason>; Performance review: <on | off>, <reason>
+UI appearance decision: <yes | none>
 ```
 
-Turn each of the three reviews on or off from what the change touches; the session offers them to the owner to pick from. When the brainstorming skill's short path applies, show the same list beside the short design.
+Turn each of the two reviews on or off from what the change touches; the session offers them to the owner to pick from. When the brainstorming skill's short path applies, show the same list beside the short design.
 
 **What the plan carries.** Embed `visual-spec.md` verbatim when it exists in the work folder.
 
