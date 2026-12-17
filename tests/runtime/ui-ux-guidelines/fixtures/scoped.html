@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour log: scope fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 16px/1.5 Georgia, serif; color: #111111; background: #ffffff; }
+  p { margin: 16px 0 0; }
+  button { display: block; min-width: 48px; min-height: 48px; margin: 0; padding: 0 12px; font: inherit; color: #111111;
+    background: #ffffff; border: 2px solid #333333; }
+  .small { min-width: 0; min-height: 0; width: 30px; height: 30px; padding: 0; }
+  .faint { color: #bbbbbb; }
+  .apart { margin-bottom: 48px; }
+  #changed { margin: 4px 0 48px; }
+  #inside-small { margin-top: 24px; }
+  #clean { margin-bottom: 48px; }
+  #wide { width: 2000px; height: 8px; background: #333333; }
+</style>
+</head>
+<body>
+<button id="outside-small" class="small apart" type="button">a</button>
+<p id="outside-faint" class="faint apart">The gauge was read at slack water.</p>
+<button id="outside-near" type="button">Log</button>
+<section id="changed">
+  <button id="inside-near" type="button">Edit</button>
+  <button id="inside-small" class="small" type="button">b</button>
+  <p id="inside-faint" class="faint">The reading was entered by hand.</p>
+</section>
+<section id="clean">
+  <button id="clean-action" type="button">Save</button>
+  <p id="clean-text">The reading was saved.</p>
+</section>
+<div id="wide"></div>
+</body>
+</html>

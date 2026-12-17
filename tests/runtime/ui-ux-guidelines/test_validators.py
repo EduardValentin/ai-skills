@@ -134,6 +134,55 @@ class RenderedPageTests(unittest.TestCase):
         self.assertEqual(outlined[0]["boundary"], "border")
         self.assertGreaterEqual(outlined[0]["measured"]["value"], 3)
 
+    SCOPED = str(FIXTURES / "scoped.html")
+    WHOLE_DOCUMENT = {"DOC-LANG", "DOC-TITLE", "VIEWPORT-ZOOM", "LANDMARKS"}
+
+    def scoped_geometry(self, *arguments: str) -> tuple[int, dict]:
+        completed = run_script("geometry-audit.mjs", self.SCOPED, "--viewports", "375", *arguments)
+        return completed.returncode, (json.loads(completed.stdout) if completed.stdout.strip() else {})
+
+    def test_geometry_scope_reports_only_inside_the_scope(self) -> None:
+        code, report = self.scoped_geometry("--scope", "#changed")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["config"]["scope"], "#changed")
+        page = report["pages"][0]
+        found = {(result["ruleId"], result["selector"]) for result in page["results"]}
+        self.assertIn(("TARGET-SIZE", "#inside-small"), found)
+        self.assertNotIn(("TARGET-SIZE", "#outside-small"), found)
+        self.assertFalse(self.WHOLE_DOCUMENT & {rule for rule, _ in found})
+        self.assertFalse(self.WHOLE_DOCUMENT & set(page["passedRules"]))
+
+    def test_geometry_scope_reports_a_pair_with_one_element_inside(self) -> None:
+        _, report = self.scoped_geometry("--scope", "#changed", "--rules", "TARGET-GAP")
+        selectors = [result["selector"] for result in report["pages"][0]["results"]]
+        self.assertTrue(any("#inside-near" in selector and "#outside-near" in selector for selector in selectors))
+        self.assertFalse(any("#outside-small" in selector and "#inside" not in selector for selector in selectors))
+
+    def test_geometry_scope_reports_overflow_only_from_inside(self) -> None:
+        _, outside = self.scoped_geometry("--scope", "#changed", "--rules", "REFLOW-OVERFLOW")
+        self.assertEqual(outside["pages"][0]["results"], [])
+        code, inside = self.scoped_geometry("--scope", "#wide", "--rules", "REFLOW-OVERFLOW")
+        self.assertEqual(code, 1)
+        self.assertEqual([result["ruleId"] for result in inside["pages"][0]["results"]], ["REFLOW-OVERFLOW"])
+
+    def test_geometry_scope_on_a_clean_region_passes_a_page_with_defects(self) -> None:
+        code, report = self.scoped_geometry("--scope", "#clean")
+        self.assertEqual(code, 0, report)
+
+    def test_geometry_scope_that_matches_nothing_or_is_invalid_did_not_run(self) -> None:
+        for selector in ("#absent", "["):
+            completed = run_script("geometry-audit.mjs", self.SCOPED, "--scope", selector)
+            self.assertEqual(completed.returncode, 2, selector)
+
+    def test_geometry_scope_edges(self) -> None:
+        size = ("--rules", "TARGET-SIZE")
+        on_itself = self.scoped_geometry("--scope", "#inside-small", *size)[1]["pages"][0]["results"]
+        self.assertEqual([result["selector"] for result in on_itself], ["#inside-small"])
+        several = self.scoped_geometry("--scope", "section", *size)[1]["pages"][0]["results"]
+        self.assertIn("#inside-small", [result["selector"] for result in several])
+        excluded = self.scoped_geometry("--scope", "#changed", "--exclude", "#inside-small", *size)[1]["pages"][0]["results"]
+        self.assertEqual(excluded, [])
+
     def test_missing_input_is_a_usage_error(self) -> None:
         completed = run_script("geometry-audit.mjs", str(FIXTURES / "absent.html"))
         self.assertEqual(completed.returncode, 2)
