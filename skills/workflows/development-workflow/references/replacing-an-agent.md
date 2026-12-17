@@ -24,7 +24,7 @@ Dispatch a new agent of the same type with:
 A cut-off agent wrote no handoff for the work it was cut off in; a notes file from an earlier return is older than that work. When such an agent cannot be continued:
 
 1. Run this skill's `scripts/agent_transcript_digest.py` with `--agent-id <id> --out <work folder>/reports/<agent>-<n>-digest.md`.
-2. Dispatch a generic subagent on a mid-size model to write the handoff from the digest, with file references, at the end of the agent's report or notes file, creating it when missing, under a line saying it was reconstructed from the transcript and is unverified.
+2. Dispatch a generic subagent on the smallest model that can summarize accurately to write the handoff from the digest, with file references, at the end of the agent's report or notes file, creating it when missing, under a line saying it was reconstructed from the transcript and is unverified.
 3. Dispatch the replacement as above.
 
 The script reads Claude Code transcripts only. Elsewhere, or when it finds no transcript, the replacement gets the stage's inputs and the instruction about uncommitted changes.
