@@ -12,7 +12,7 @@ Passing automated checks never satisfies this stage. Get any missing input, incl
 
 ## Findings
 
-Have the round's findings fixed the way the plan's execution approach fixes its final review's findings. Then each verifier that raised findings, or verified something the fix changed, is dispatched once more as a fresh agent for a recheck, with its earlier report and the fix's commit range. Record what is still open after the recheck in `reports/implementation-decisions.md`.
+Have the round's findings fixed the way the plan's execution approach fixes its final review's findings. Then each verifier that raised findings, or verified something the fix changed, is continued for a recheck with the fix's commit range. Record what is still open after the recheck in `reports/implementation-decisions.md`.
 
 ## Finishing The Branch
 
