@@ -25,8 +25,8 @@ When you are given a path for your report, write the full report there and hand 
 
 ```markdown
 - Verdict: <CLEAN | FINDINGS | BLOCKED>
-- Pages: <one line per page: state | selector used, or none | contrast exit code | geometry exit code>
-- Violations: <none, or one bullet per violation: rule id | selector | viewport | corrective value>
+- Pages: <one line per page: page and state | selector used, or none | contrast exit code | geometry exit code>
+- Violations: <none, or one bullet per violation or inconclusive result: page | rule id | selector | viewport | corrective value>
 ```
 
 `CLEAN` means both validators exited `0` on every page. `FINDINGS` means one exited `1`. `BLOCKED` means a validator exited `2` or `3`, or a page could not be reached; name what is missing.

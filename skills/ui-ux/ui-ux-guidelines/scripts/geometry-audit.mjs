@@ -151,7 +151,7 @@ function judgeApcaItem(item, table) {
   return { ...base, status: "fail", measured, expected: `font-size >= ${minimum}px at Lc ${tier.lc}, weight ${weightKey}`, corrective };
 }
 
-async function requireScopeMatch(page, scope) {
+async function countScopeMatches(page, scope) {
   const matched = await page.evaluate((selector) => {
     try {
       return document.querySelectorAll(selector).length;
@@ -160,7 +160,7 @@ async function requireScopeMatch(page, scope) {
     }
   }, scope);
   if (matched === -1) throw new UsageError(`--scope ${scope} is not a valid selector`);
-  if (matched === 0) throw new UsageError(`--scope ${scope} matches nothing`);
+  return matched;
 }
 
 async function auditInput(page, input, settings) {
@@ -169,13 +169,14 @@ async function auditInput(page, input, settings) {
   const ran = new Set();
   let title = null;
   let excluded = [];
+  let scopeMatches = 0;
 
   for (const [index, viewport] of settings.viewports.entries()) {
     const label = `${viewport.width}x${viewport.height}`;
     await page.setViewport(viewport.width, viewport.height);
     await page.navigate(url, settings.wait);
     await page.evaluate(installPageHelpers);
-    if (settings.scope && index === 0) await requireScopeMatch(page, settings.scope);
+    if (settings.scope) scopeMatches += await countScopeMatches(page, settings.scope);
     const namedCount = await page.evaluate(collectNamedElements, PAGE_CONSTANTS);
     const names = [];
     for (let position = 0; position < namedCount; position += 1) {
@@ -212,6 +213,7 @@ async function auditInput(page, input, settings) {
     }
   }
 
+  if (settings.scope && scopeMatches === 0) throw new UsageError(`--scope ${settings.scope} matches nothing`);
   const ordered = results.map(({ ruleId, status, viewport, selector, ...rest }) => ({ ruleId, status, viewport, selector, ...rest }));
   return { input, title, excluded, results: ordered, ran };
 }

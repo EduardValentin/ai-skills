@@ -204,6 +204,28 @@ class RenderedPageTests(unittest.TestCase):
         for selector in ("#absent", "["):
             self.assertEqual(self.scoped_contrast(selector).returncode, 2, selector)
 
+    GROUPS = str(FIXTURES / "scoped-groups.html")
+
+    def group_results(self, rule: str, selector: str) -> tuple[int, list[str]]:
+        completed = run_script("geometry-audit.mjs", self.GROUPS, "--viewports", "375", "--rules", rule, "--scope", selector)
+        report = json.loads(completed.stdout) if completed.stdout.strip() else {"pages": [{"results": []}]}
+        return completed.returncode, [result["selector"] for result in report["pages"][0]["results"]]
+
+    def test_geometry_scope_inside_an_option_group_reports_the_groups_gap(self) -> None:
+        self.assertEqual(self.group_results("TARGET-GAP", "#tab-b"), (1, ["#tabs <-> #after-tabs"]))
+
+    def test_geometry_scope_on_one_group_still_compares_it_with_its_siblings(self) -> None:
+        self.assertEqual(self.group_results("SPACING-RATIO", "#loose"), (1, ["#loose"]))
+
+    def test_scope_present_at_only_one_viewport_runs_in_either_order(self) -> None:
+        for viewports in ("375,1440", "1440,375"):
+            geometry = run_script(
+                "geometry-audit.mjs", self.GROUPS, "--viewports", viewports, "--rules", "TARGET-SIZE", "--scope", "#narrow-only"
+            )
+            self.assertEqual(geometry.returncode, 1, viewports)
+            contrast = run_script("contrast-audit.mjs", "dom", "--html", self.GROUPS, "--viewports", viewports, "--scope", "#narrow-only")
+            self.assertEqual(contrast.returncode, 0, f"{viewports}: {contrast.stdout} {contrast.stderr}")
+
     def test_missing_input_is_a_usage_error(self) -> None:
         completed = run_script("geometry-audit.mjs", str(FIXTURES / "absent.html"))
         self.assertEqual(completed.returncode, 2)

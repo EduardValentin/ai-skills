@@ -301,18 +301,19 @@ export function auditGeometry(config) {
   for (const { el, box } of targets) {
     const group = outermostGroup(el);
     const key = group ?? nativeRadioGroup(el) ?? el;
-    const control = controls.get(key) ?? { el: group ?? el, boxes: group ? [group.getBoundingClientRect()] : [] };
+    const control = controls.get(key) ?? { el: group ?? el, members: [], boxes: group ? [group.getBoundingClientRect()] : [] };
+    control.members.push(el);
     control.boxes.push(box);
     controls.set(key, control);
   }
-  const controlBoxes = [...controls.values()].map(({ el, boxes }) => ({ el, box: unionBox(boxes) }));
+  const controlBoxes = [...controls.values()].map(({ el, members, boxes }) => ({ el, inScope: members.some(inScope), box: unionBox(boxes) }));
 
   rule("TARGET-GAP", true, () => {
     const threshold = round(8 * config.ptScale);
     for (const [index, first] of controlBoxes.entries()) {
       for (const second of controlBoxes.slice(index + 1)) {
         if (first.el.contains(second.el) || second.el.contains(first.el)) continue;
-        if (!inScope(first.el) && !inScope(second.el)) continue;
+        if (!first.inScope && !second.inScope) continue;
         const dx = Math.max(0, second.box.left - first.box.right, first.box.left - second.box.right);
         const dy = Math.max(0, second.box.top - first.box.bottom, first.box.top - second.box.bottom);
         const gap = round(Math.hypot(dx, dy));
@@ -420,7 +421,7 @@ export function auditGeometry(config) {
     const edge = (style, side) => parseFloat(style[`padding-${side}`]) + parseFloat(style[`border-${side}-width`]);
     const parents = new Set([...document.querySelectorAll(GROUPS)].map((group) => group.parentElement));
     for (const parent of parents) {
-      const groups = stackedChildren(parent).filter((child) => child.matches(GROUPS) && !isExcluded(child));
+      const groups = stackedChildren(parent).filter((child) => child.matches(GROUPS) && !inExcludedRoot(child));
       if (groups.length < 2) continue;
       const separations = [];
       for (const [index, group] of groups.slice(1).entries()) {

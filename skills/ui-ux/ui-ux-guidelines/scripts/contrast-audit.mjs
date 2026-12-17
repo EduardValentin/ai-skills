@@ -278,6 +278,7 @@ async function auditDom(values, options, report) {
   });
   try {
     const page = await browser.newPage();
+    let matchedScope = false;
     for (const viewport of report.viewports) {
       await page.setViewport(viewport, 1000);
       await page.navigate(url).catch((error) => {
@@ -295,10 +296,11 @@ async function auditDom(values, options, report) {
       await page.evaluate(installPageHelpers);
       const { items, excluded, scopeMatches } = await page.evaluate(collectContrastItems, pageConfig);
       if (scopeMatches === -1) throw new UsageError(`--scope ${report.scope} is not a valid selector`);
-      if (scopeMatches === 0) throw new UsageError(`--scope ${report.scope} matches nothing`);
+      matchedScope ||= scopeMatches > 0;
       for (const [reason, count] of Object.entries(excluded)) report.excluded[reason] = Math.max(report.excluded[reason], count);
       for (const item of items) evaluateItem(item, options, report, { viewport });
     }
+    if (report.scope && !matchedScope) throw new UsageError(`--scope ${report.scope} matches nothing`);
   } finally {
     await browser.close();
   }
