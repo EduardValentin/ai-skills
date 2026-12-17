@@ -38,6 +38,7 @@ Options:
   --format json|text        text prints one line per violation
   --verbose                 include passes in the report
   dom: --wait-for <selector>  --ignore <selector> (repeatable)  --icon-fonts <a,b>
+       --scope <selector>  check only inside matching subtrees
 
 Exit: 0 pass, 1 violation or unresolved inconclusive, 2 usage or input error.`;
 
@@ -266,8 +267,10 @@ async function auditDom(values, options, report) {
     throw new UsageError("--viewports takes comma-separated pixel widths");
   }
   report.ignored = values.ignore ?? [];
+  report.scope = values.scope ?? null;
   const pageConfig = {
     ignore: report.ignored,
+    scope: report.scope,
     iconFonts: (values["icon-fonts"] ?? "").split(",").map((font) => font.trim().toLowerCase()).filter(Boolean),
   };
   const browser = await launchBrowser().catch((error) => {
@@ -290,7 +293,9 @@ async function auditDom(values, options, report) {
         if (!found) throw new UsageError(`--wait-for ${values["wait-for"]} never appeared`);
       }
       await page.evaluate(installPageHelpers);
-      const { items, excluded } = await page.evaluate(collectContrastItems, pageConfig);
+      const { items, excluded, scopeMatches } = await page.evaluate(collectContrastItems, pageConfig);
+      if (scopeMatches === -1) throw new UsageError(`--scope ${report.scope} is not a valid selector`);
+      if (scopeMatches === 0) throw new UsageError(`--scope ${report.scope} matches nothing`);
       for (const [reason, count] of Object.entries(excluded)) report.excluded[reason] = Math.max(report.excluded[reason], count);
       for (const item of items) evaluateItem(item, options, report, { viewport });
     }
@@ -353,6 +358,7 @@ async function main() {
         viewports: { type: "string" },
         "wait-for": { type: "string" },
         ignore: { type: "string", multiple: true },
+        scope: { type: "string" },
         "icon-fonts": { type: "string" },
         method: { type: "string", default: "both" },
         level: { type: "string", default: "aa" },
@@ -382,7 +388,7 @@ async function main() {
     violations: [],
     inconclusive: [],
     skipped: [],
-    excluded: { hidden: 0, disabled: 0, "aria-hidden": 0, "ignored-selector": 0 },
+    excluded: { hidden: 0, disabled: 0, "aria-hidden": 0, "ignored-selector": 0, "out-of-scope": 0 },
     passes: [],
   };
 

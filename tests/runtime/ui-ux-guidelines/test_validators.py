@@ -183,6 +183,27 @@ class RenderedPageTests(unittest.TestCase):
         excluded = self.scoped_geometry("--scope", "#changed", "--exclude", "#inside-small", *size)[1]["pages"][0]["results"]
         self.assertEqual(excluded, [])
 
+    def scoped_contrast(self, selector: str) -> subprocess.CompletedProcess[str]:
+        return run_script("contrast-audit.mjs", "dom", "--html", self.SCOPED, "--viewports", "375", "--scope", selector)
+
+    def test_contrast_scope_reports_only_inside_the_scope(self) -> None:
+        completed = self.scoped_contrast("#changed")
+        self.assertEqual(completed.returncode, 1)
+        report = json.loads(completed.stdout)
+        self.assertEqual(report["scope"], "#changed")
+        selectors = {violation["selector"] for violation in report["violations"]}
+        self.assertIn("#inside-faint", selectors)
+        self.assertNotIn("#outside-faint", selectors)
+        self.assertGreater(report["excluded"]["out-of-scope"], 0)
+
+    def test_contrast_scope_on_a_clean_region_passes_a_page_with_defects(self) -> None:
+        completed = self.scoped_contrast("#clean")
+        self.assertEqual(completed.returncode, 0, completed.stdout)
+
+    def test_contrast_scope_that_matches_nothing_or_is_invalid_did_not_run(self) -> None:
+        for selector in ("#absent", "["):
+            self.assertEqual(self.scoped_contrast(selector).returncode, 2, selector)
+
     def test_missing_input_is_a_usage_error(self) -> None:
         completed = run_script("geometry-audit.mjs", str(FIXTURES / "absent.html"))
         self.assertEqual(completed.returncode, 2)
