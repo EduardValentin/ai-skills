@@ -13,7 +13,9 @@ PINNED = {
     "context-gatherer": ("mid", "medium", "medium"),
     "spec-plan-writer": ("top", "high", "high"),
     "architecture-reviewer": ("high", "high", "high"),
-    "frontend-designer": ("top", "low", "low"),
+    "frontend-designer": ("high", "low", "low"),
+    "frontend-auditor": ("small", "medium", "medium"),
+    "design-system-reviewer": ("mid", "medium", "medium"),
     "pr-readiness-checker": ("small", "medium", "medium"),
 }
 READING_LIMITS = {
@@ -22,6 +24,9 @@ READING_LIMITS = {
     SKILL_DIR / "references" / "replacing-an-agent.md": 400,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "pr-readiness-checker"]},
     AGENTS_DIR / "spec-plan-writer.md": 870,
+    AGENTS_DIR / "frontend-designer.md": 520,
+    AGENTS_DIR / "frontend-auditor.md": 420,
+    AGENTS_DIR / "design-system-reviewer.md": 650,
 }
 WORKFLOW_AGENTS_THAT_REPORT = [
     "performance-reviewer", "design-system-reviewer", "security-reviewer", "context-gatherer", "qa-verifier", "frontend-auditor",
