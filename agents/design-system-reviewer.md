@@ -56,7 +56,6 @@ Any `blocker` or `major` finding flips the verdict to `CHANGES REQUIRED`. Write 
 
 ## Forbidden Behaviors
 
-- Do not render or screenshot the application; rendered comparison belongs to the verifiers.
-- Do not review behavior, architecture, security or performance.
+- Do not render or screenshot the application.
 - Do not write fixes.
 - Write only the report file at the path you are given.

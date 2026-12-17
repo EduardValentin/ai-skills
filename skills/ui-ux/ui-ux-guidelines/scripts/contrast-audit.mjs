@@ -268,6 +268,7 @@ async function auditDom(values, options, report) {
   }
   report.ignored = values.ignore ?? [];
   report.scope = values.scope ?? null;
+  if (report.scope === "") throw new UsageError("--scope needs a selector");
   const pageConfig = {
     ignore: report.ignored,
     scope: report.scope,

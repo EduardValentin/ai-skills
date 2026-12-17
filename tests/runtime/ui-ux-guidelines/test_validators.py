@@ -226,6 +226,24 @@ class RenderedPageTests(unittest.TestCase):
             contrast = run_script("contrast-audit.mjs", "dom", "--html", self.GROUPS, "--viewports", viewports, "--scope", "#narrow-only")
             self.assertEqual(contrast.returncode, 0, f"{viewports}: {contrast.stdout} {contrast.stderr}")
 
+    def test_an_empty_scope_or_a_scope_that_leaves_no_rule_did_not_run(self) -> None:
+        self.assertEqual(run_script("geometry-audit.mjs", self.SCOPED, "--scope", "").returncode, 2)
+        self.assertEqual(self.scoped_contrast("").returncode, 2)
+        self.assertEqual(self.scoped_geometry("--scope", "#changed", "--rules", "DOC-LANG")[0], 2)
+
+    def test_geometry_scope_checks_every_matching_subtree(self) -> None:
+        results = self.scoped_geometry("--scope", ".small", "--rules", "TARGET-SIZE")[1]["pages"][0]["results"]
+        self.assertEqual({result["selector"] for result in results}, {"#outside-small", "#inside-small"})
+
+    def test_contrast_scope_edges(self) -> None:
+        def faint(*arguments: str) -> set[str]:
+            completed = run_script("contrast-audit.mjs", "dom", "--html", self.SCOPED, "--viewports", "375", *arguments)
+            return {violation["selector"] for violation in json.loads(completed.stdout)["violations"]}
+
+        self.assertEqual(faint("--scope", "#inside-faint"), {"#inside-faint"})
+        self.assertEqual(faint("--scope", ".faint"), {"#outside-faint", "#inside-faint"})
+        self.assertNotIn("#inside-faint", faint("--scope", "#changed", "--ignore", "#inside-faint"))
+
     def test_missing_input_is_a_usage_error(self) -> None:
         completed = run_script("geometry-audit.mjs", str(FIXTURES / "absent.html"))
         self.assertEqual(completed.returncode, 2)

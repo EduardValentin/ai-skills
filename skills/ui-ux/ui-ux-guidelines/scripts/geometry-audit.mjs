@@ -286,10 +286,12 @@ function parseSettings(argv) {
   }
   const apcaTable = values["apca-table"] ? loadApcaTable(values["apca-table"]) : null;
   const scope = values.scope ?? null;
+  if (scope === "") throw new UsageError("--scope needs a selector");
   const rules = requested.filter(
     (ruleId) =>
       !skipped.includes(ruleId) && (ruleId !== "APCA-TEXT-SIZE" || apcaTable) && !(scope && WHOLE_DOCUMENT_RULES.includes(ruleId)),
   );
+  if (scope && rules.length === 0) throw new UsageError("--scope leaves no rule to run; whole-document rules do not run under it");
   const wait = /^\d+$/.test(values.wait) ? Number(values.wait) : values.wait;
   if (typeof wait === "string" && !["load", "networkidle"].includes(wait)) throw new UsageError("--wait is load, networkidle or milliseconds");
   const inputs = expandInputs(positionals);
