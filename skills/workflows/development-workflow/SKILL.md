@@ -68,7 +68,7 @@ Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its
 
 - `QUESTIONS`: show the user the writer's message as written, and continue the writer with their answer.
 - `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, record each report's path under `## Gathered context`, then continue the writer.
-- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec and take the reply as its approval. Once the spec is approved, show the three reviews of its `Reviews` line in one multi-select question picker, marking each one the writer turned on as `(Recommended)` and giving the writer's reason, and record the owner's selection under `## Review selection`.
+- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec and take an approving reply as its approval. Once the spec is approved, show the three reviews of its `Reviews` line in one multi-select question picker, marking each one the writer turned on as `(Recommended)` and giving the writer's reason, and record the owner's selection under `## Review selection`.
 
 When the user asks for changes to the spec or the plan they are shown, record them under `## Decisions` and continue the writer with their words.
 
@@ -91,7 +91,7 @@ Present the plan for approval with the recorded `Recommended execution` line. Ap
 
 Plan approval authorizes implementation and every later ticket transition; the recorded `Integration:` line or the owner's answer to the finishing menu authorizes integration. Move any ticket to its in-progress state.
 
-After plan approval the plan file is never edited. Stop for the owner only for the merge, a stop the approved plan names, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting production user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that the owner has not authorized.
+After plan approval the plan file is never edited. Stop for the owner for the merge, a stop the approved plan names, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting production user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that the owner has not authorized.
 
 Before you start, add to your task list, in this order: dispatching the selected reviewers with the whole-branch review, saving the records, holding back finishing, reading `references/after-implementation.md`, and then the verification round, finishing the branch, PR readiness and the final report. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
 
