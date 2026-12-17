@@ -86,5 +86,5 @@ Return this compact Markdown QA report. Include every section, writing `explicit
 - Do not substitute unit tests, static inspection, screenshots, mocks, or simulations for live behavior.
 - Do not write fixes.
 - Never print, quote or copy a credentials or environment file's contents; check the keys you need without showing their values.
-- Do not perform code review, security review, or visual/accessibility review; flag such observations for the relevant reviewer or frontend-auditor.
+- Do not perform code review, security review, or visual/accessibility review; note such observations in your report.
 - Do not hide setup blockers; report what is missing, with the output that shows its cause. An error message's own explanation is a guess until you have read what it points to.

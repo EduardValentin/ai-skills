@@ -18,6 +18,7 @@ const VIEWPORT_RULES = [
   "BODY-FONT-SIZE", "LINE-LENGTH", "SPACING-RATIO", "APCA-NONTEXT-15", "APCA-ICON-30", "APCA-TEXT-SIZE", "TEXT-RESIZE-200",
 ];
 const ALL_RULES = [...DOCUMENT_RULES, ...VIEWPORT_RULES];
+const WHOLE_DOCUMENT_RULES = ["DOC-LANG", "DOC-TITLE", "VIEWPORT-ZOOM", "LANDMARKS"];
 
 const HELP = `geometry-audit ${VERSION}: deterministic rendered-DOM geometry and accessibility checks
 
@@ -36,6 +37,7 @@ Options:
   --apca-table <path>         APCA font table; enables APCA-TEXT-SIZE
   --apca-targets <path>       JSON map of selector -> declared Lc target (15 or 30); data-apca-target also read
   --exclude <css>             subtrees skipped by every geometry check
+  --scope <css>               check only inside matching subtrees; whole-document rules do not run
   --rules <ids> / --skip-rules <ids>
   --wait load|networkidle|<ms>   (default networkidle)
   --out <path>                JSON report destination (default stdout)
@@ -149,18 +151,32 @@ function judgeApcaItem(item, table) {
   return { ...base, status: "fail", measured, expected: `font-size >= ${minimum}px at Lc ${tier.lc}, weight ${weightKey}`, corrective };
 }
 
+async function countScopeMatches(page, scope) {
+  const matched = await page.evaluate((selector) => {
+    try {
+      return document.querySelectorAll(selector).length;
+    } catch {
+      return -1;
+    }
+  }, scope);
+  if (matched === -1) throw new UsageError(`--scope ${scope} is not a valid selector`);
+  return matched;
+}
+
 async function auditInput(page, input, settings) {
   const url = toPageUrl(input);
   const results = [];
   const ran = new Set();
   let title = null;
   let excluded = [];
+  let scopeMatches = 0;
 
   for (const [index, viewport] of settings.viewports.entries()) {
     const label = `${viewport.width}x${viewport.height}`;
     await page.setViewport(viewport.width, viewport.height);
     await page.navigate(url, settings.wait);
     await page.evaluate(installPageHelpers);
+    if (settings.scope) scopeMatches += await countScopeMatches(page, settings.scope);
     const namedCount = await page.evaluate(collectNamedElements, PAGE_CONSTANTS);
     const names = [];
     for (let position = 0; position < namedCount; position += 1) {
@@ -179,6 +195,7 @@ async function auditInput(page, input, settings) {
       measureMax: settings.measureMax,
       minBodyFontPx: settings.minBodyFontPx,
       exclude: settings.exclude,
+      scope: settings.scope,
       apcaTargets: settings.apcaTargets,
     });
     title ??= outcome.title;
@@ -192,10 +209,11 @@ async function auditInput(page, input, settings) {
 
     if (settings.rules.includes("TEXT-RESIZE-200")) {
       ran.add("TEXT-RESIZE-200");
-      for (const result of await page.evaluate(auditTextResize)) results.push({ ...result, viewport: label });
+      for (const result of await page.evaluate(auditTextResize, settings.scope)) results.push({ ...result, viewport: label });
     }
   }
 
+  if (settings.scope && scopeMatches === 0) throw new UsageError(`--scope ${settings.scope} matches nothing`);
   const ordered = results.map(({ ruleId, status, viewport, selector, ...rest }) => ({ ruleId, status, viewport, selector, ...rest }));
   return { input, title, excluded, results: ordered, ran };
 }
@@ -234,6 +252,7 @@ function parseSettings(argv) {
         "measure-max": { type: "string", default: "75" },
         "min-body-font": { type: "string", default: "16" },
         exclude: { type: "string" },
+        scope: { type: "string" },
         rules: { type: "string" },
         "skip-rules": { type: "string" },
         wait: { type: "string", default: "networkidle" },
@@ -266,7 +285,13 @@ function parseSettings(argv) {
     throw new UsageError("APCA-TEXT-SIZE needs --apca-table");
   }
   const apcaTable = values["apca-table"] ? loadApcaTable(values["apca-table"]) : null;
-  const rules = requested.filter((ruleId) => !skipped.includes(ruleId) && (ruleId !== "APCA-TEXT-SIZE" || apcaTable));
+  const scope = values.scope ?? null;
+  if (scope === "") throw new UsageError("--scope needs a selector");
+  const rules = requested.filter(
+    (ruleId) =>
+      !skipped.includes(ruleId) && (ruleId !== "APCA-TEXT-SIZE" || apcaTable) && !(scope && WHOLE_DOCUMENT_RULES.includes(ruleId)),
+  );
+  if (scope && rules.length === 0) throw new UsageError("--scope leaves no rule to run; whole-document rules do not run under it");
   const wait = /^\d+$/.test(values.wait) ? Number(values.wait) : values.wait;
   if (typeof wait === "string" && !["load", "networkidle"].includes(wait)) throw new UsageError("--wait is load, networkidle or milliseconds");
   const inputs = expandInputs(positionals);
@@ -292,6 +317,7 @@ function parseSettings(argv) {
     minBodyFontPx: number("min-body-font"),
     bodyTextSelector: values["body-text-selector"],
     exclude: values.exclude ?? null,
+    scope,
     out: values.out ?? null,
     failOnIndeterminate: values["fail-on-indeterminate"],
   };
@@ -343,6 +369,7 @@ async function main() {
         measure: { min: settings.measureMin, max: settings.measureMax },
         minBodyFontPx: settings.minBodyFontPx,
         apcaTableSource: settings.apcaTable?.source ?? null,
+        scope: settings.scope,
         rules: settings.rules,
         browser: browser.product,
       },

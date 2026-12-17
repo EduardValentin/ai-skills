@@ -1,8 +1,16 @@
 export function collectContrastItems(config) {
   const ux = window.__uxAudit;
   const items = [];
-  const excluded = { hidden: 0, disabled: 0, "aria-hidden": 0, "ignored-selector": 0 };
+  const excluded = { hidden: 0, disabled: 0, "aria-hidden": 0, "ignored-selector": 0, "out-of-scope": 0 };
   const ignoredRoots = config.ignore.flatMap((selector) => [...document.querySelectorAll(selector)]);
+  let scopeRoots = null;
+  if (config.scope) {
+    try {
+      scopeRoots = [...document.querySelectorAll(config.scope)];
+    } catch {
+      return { items, excluded, scopeMatches: -1 };
+    }
+  }
   const SIDES = ["top", "right", "bottom", "left"];
   const BUTTONS = "button, [role=button], input[type=submit], input[type=button], input[type=reset]";
   const FIELDS =
@@ -10,6 +18,7 @@ export function collectContrastItems(config) {
 
   const exclusionOf = (element) => {
     if (ignoredRoots.some((root) => root.contains(element))) return "ignored-selector";
+    if (scopeRoots && !scopeRoots.some((root) => root.contains(element))) return "out-of-scope";
     if (element.closest('[aria-hidden="true"]')) return "aria-hidden";
     if (element.matches(':disabled, [aria-disabled="true"]')) return "disabled";
     const box = element.getBoundingClientRect();
@@ -220,5 +229,5 @@ export function collectContrastItems(config) {
     ]);
   }
 
-  return { items, excluded };
+  return { items, excluded, scopeMatches: scopeRoots ? scopeRoots.length : null };
 }

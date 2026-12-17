@@ -68,9 +68,9 @@ color = "yellow"
 
 [[agent]]
 id = "design-system-reviewer"
-tier = "high"
+tier = "mid"
 source = "design-system-reviewer.md"
-description = "Read-only reviewer of design-system growth: ad hoc styling that belongs in the system, tokens added on every design-system source, synonym tokens, and reusable primitive drift."
+description = "Read-only reviewer that checks a frontend diff against the designer's constraints and the visual spec: ad hoc styling, synonym tokens, primitive drift, and anything the visual spec did not approve."
 groups = ["development-workflow"]
 preload_skills = ["semantic-design-tokens", "reusable-ui-components"]
 
@@ -117,9 +117,9 @@ color = "green"
 
 [[agent]]
 id = "frontend-auditor"
-tier = "mid"
+tier = "small"
 source = "frontend-auditor.md"
-description = "Rendered-output auditor for frontend changes: runs the contrast and geometry validators, inspects layout, responsive, focus and motion evidence, and judges hierarchy, form ergonomics, keyboard path and state coverage, without a comparison basis."
+description = "Validator runner for frontend changes: runs the contrast and geometry validators on the region a change touched and reports their violations."
 groups = ["development-workflow", "ui-ux-guidelines"]
 preload_skills = ["ui-ux-guidelines"]
 
@@ -133,11 +133,11 @@ color = "purple"
 
 [[agent]]
 id = "frontend-designer"
-tier = "top"
+tier = "high"
 source = "frontend-designer.md"
-description = "Creative designer for frontend work: studies the app, its audience and any inspiration, decides how new or changed UI looks, and returns a compact visual spec, or mockups to choose from, before the implementation plan is written."
+description = "Design-system steward for frontend work: decides how new or changed UI looks by reusing existing primitives and extending the design system, returns mocks for anything new, and writes a short visual spec before the implementation plan."
 groups = ["development-workflow", "ui-ux-guidelines"]
-preload_skills = ["ui-ux-guidelines"]
+preload_skills = ["ui-ux-guidelines", "semantic-design-tokens", "reusable-ui-components"]
 
 [agent.codex]
 model_reasoning_effort = "low"
@@ -150,7 +150,7 @@ effort = "low"
 id = "context-gatherer"
 tier = "mid"
 source = "context-gatherer.md"
-description = "Read-only gatherer that takes a ticket, docs, code or pull request brief for one piece of work or one pull request and returns compact context with links and file references."
+description = "Read-only gatherer that takes a ticket, docs, code, design or pull request brief for one piece of work or one pull request and returns compact context with links and file references."
 groups = ["development-workflow", "pr-review-workflow"]
 
 [agent.codex]

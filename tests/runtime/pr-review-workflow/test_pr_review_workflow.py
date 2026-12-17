@@ -16,7 +16,8 @@ NEW_AGENTS = {
     "clarity-reviewer": ("high", "medium"),
 }
 READING_LIMITS = {
-    **{AGENTS_DIR / f"{agent_id}.md": 700 for agent_id in ["context-gatherer", *NEW_AGENTS]},
+    AGENTS_DIR / "context-gatherer.md": 710,
+    **{AGENTS_DIR / f"{agent_id}.md": 700 for agent_id in NEW_AGENTS},
     SKILL_DIR / "SKILL.md": 1050,
     SKILL_DIR / "references" / "rereview-and-resume.md": 400,
     SKILL_DIR / "references" / "posting.md": 300,

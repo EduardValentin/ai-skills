@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour log: scoped groups fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font: 16px/1.5 Georgia, serif; color: #111111; background: #ffffff; }
+  p { margin: 0; }
+  button { min-width: 48px; min-height: 48px; margin: 0; padding: 0 12px; font: inherit; color: #111111;
+    background: #ffffff; border: 2px solid #333333; }
+  #tabs { display: flex; width: max-content; }
+  #after-tabs { display: block; margin: 2px 0 48px; }
+  #loose p + p { margin-top: 80px; }
+  #tight { margin-top: 8px; }
+  .narrow { display: block; min-width: 0; min-height: 0; width: 30px; height: 30px; margin-top: 48px; padding: 0; }
+</style>
+</head>
+<body>
+<div id="tabs" role="tablist">
+  <button id="tab-a" role="tab" aria-selected="true" type="button">Day</button><button id="tab-b" role="tab" aria-selected="false" type="button">Week</button>
+</div>
+<button id="after-tabs" type="button">Export</button>
+<div id="groups">
+  <section id="loose"><p>First reading.</p><p>Second reading.</p></section>
+  <section id="tight"><p>Third reading.</p><p>Fourth reading.</p></section>
+</div>
+<script>
+  if (innerWidth < 600) document.body.insertAdjacentHTML("beforeend", '<button id="narrow-only" class="narrow" type="button">n</button>');
+</script>
+</body>
+</html>

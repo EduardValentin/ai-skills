@@ -23,10 +23,14 @@ export function auditGeometry(config) {
   const results = [];
   const ran = [];
   const excludedRoots = config.exclude ? [...document.querySelectorAll(config.exclude)] : [];
-  const isExcluded = (element) => excludedRoots.some((root) => root.contains(element));
+  const scopeRoots = config.scope ? [...document.querySelectorAll(config.scope)] : null;
+  const inScope = (element) => !scopeRoots || scopeRoots.some((root) => root.contains(element));
+  const inExcludedRoot = (element) => excludedRoots.some((root) => root.contains(element));
+  const isExcluded = (element) => inExcludedRoot(element) || !inScope(element);
   const nameOf = (element) => config.names[ux.named.indexOf(element)] ?? "";
 
-  const fail = (ruleId, target, measured, expected, corrective, details) =>
+  const fail = (ruleId, target, measured, expected, corrective, details) => {
+    if (typeof target !== "string" && !inScope(target)) return;
     results.push({
       ruleId,
       status: "fail",
@@ -36,6 +40,7 @@ export function auditGeometry(config) {
       corrective,
       ...(details ? { details } : {}),
     });
+  };
   const indeterminate = (ruleId, selector, reason) =>
     results.push({ ruleId, status: "indeterminate", selector, measured: null, expected: "measurable", reason });
   const rule = (ruleId, isApplicable, check) => {
@@ -136,7 +141,7 @@ export function auditGeometry(config) {
 
   const interactive = [
     ...document.querySelectorAll(`${NATIVE_FOCUSABLE}, ${INTERACTIVE_ROLES}, [tabindex]:not([tabindex="-1"])`),
-  ].filter((el) => ux.isRendered(el) && !el.matches(":disabled") && !isExcluded(el));
+  ].filter((el) => ux.isRendered(el) && !el.matches(":disabled") && !inExcludedRoot(el));
 
   if (config.documentChecks) {
     rule("DOC-LANG", true, () => {
@@ -296,17 +301,19 @@ export function auditGeometry(config) {
   for (const { el, box } of targets) {
     const group = outermostGroup(el);
     const key = group ?? nativeRadioGroup(el) ?? el;
-    const control = controls.get(key) ?? { el: group ?? el, boxes: group ? [group.getBoundingClientRect()] : [] };
+    const control = controls.get(key) ?? { el: group ?? el, members: [], boxes: group ? [group.getBoundingClientRect()] : [] };
+    control.members.push(el);
     control.boxes.push(box);
     controls.set(key, control);
   }
-  const controlBoxes = [...controls.values()].map(({ el, boxes }) => ({ el, box: unionBox(boxes) }));
+  const controlBoxes = [...controls.values()].map(({ el, members, boxes }) => ({ el, inScope: members.some(inScope), box: unionBox(boxes) }));
 
   rule("TARGET-GAP", true, () => {
     const threshold = round(8 * config.ptScale);
     for (const [index, first] of controlBoxes.entries()) {
       for (const second of controlBoxes.slice(index + 1)) {
         if (first.el.contains(second.el) || second.el.contains(first.el)) continue;
+        if (!first.inScope && !second.inScope) continue;
         const dx = Math.max(0, second.box.left - first.box.right, first.box.left - second.box.right);
         const dy = Math.max(0, second.box.top - first.box.bottom, first.box.top - second.box.bottom);
         const gap = round(Math.hypot(dx, dy));
@@ -322,8 +329,10 @@ export function auditGeometry(config) {
     const offenders = [...document.body.querySelectorAll("*")]
       .filter((el) => ux.isRendered(el) && el.getBoundingClientRect().right + scrollX > viewportWidth + 0.5)
       .filter((el, _, all) => !all.some((other) => other !== el && el.contains(other)))
+      .filter(inScope)
       .slice(0, 5)
       .map((el) => ({ selector: ux.selectorOf(el), right: round(el.getBoundingClientRect().right + scrollX) }));
+    if (scopeRoots && offenders.length === 0) return;
     fail("REFLOW-OVERFLOW", "html", { scrollWidth }, `scrollWidth <= ${viewportWidth}px`, "let content wrap or stack: max-width:100%, min-width:0, flex-wrap, no fixed widths", { offenders });
   });
 
@@ -412,7 +421,7 @@ export function auditGeometry(config) {
     const edge = (style, side) => parseFloat(style[`padding-${side}`]) + parseFloat(style[`border-${side}-width`]);
     const parents = new Set([...document.querySelectorAll(GROUPS)].map((group) => group.parentElement));
     for (const parent of parents) {
-      const groups = stackedChildren(parent).filter((child) => child.matches(GROUPS) && !isExcluded(child));
+      const groups = stackedChildren(parent).filter((child) => child.matches(GROUPS) && !inExcludedRoot(child));
       if (groups.length < 2) continue;
       const separations = [];
       for (const [index, group] of groups.slice(1).entries()) {
@@ -504,8 +513,10 @@ export function auditGeometry(config) {
   };
 }
 
-export async function auditTextResize() {
+export async function auditTextResize(scope) {
   const ux = window.__uxAudit;
+  const scopeRoots = scope ? [...document.querySelectorAll(scope)] : null;
+  const inScope = (element) => !scopeRoots || scopeRoots.some((root) => root.contains(element));
   const round = (value) => Math.round(value * 100) / 100;
   const results = [];
   const fail = (selector, measured) =>
@@ -535,6 +546,7 @@ export async function auditTextResize() {
   for (const [index, first] of lineBoxes.entries()) {
     for (const second of lineBoxes.slice(index + 1)) {
       if (first.owner.contains(second.owner) || second.owner.contains(first.owner)) continue;
+      if (!inScope(first.owner) && !inScope(second.owner)) continue;
       const overlap = first.boxes
         .flatMap((x) => second.boxes.map((y) => [Math.min(x.right, y.right) - Math.max(x.left, y.left), Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top)]))
         .find(([width, height]) => width > 1 && height > 1);
@@ -546,7 +558,7 @@ export async function auditTextResize() {
     }
   }
   for (const owner of textOwners) {
-    if (isVisuallyHidden(owner)) continue;
+    if (isVisuallyHidden(owner) || !inScope(owner)) continue;
     const style = getComputedStyle(owner);
     const clipsX = ["hidden", "clip"].includes(style.overflowX) || style.textOverflow === "ellipsis";
     const clipsY = ["hidden", "clip"].includes(style.overflowY);
