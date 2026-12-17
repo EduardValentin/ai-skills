@@ -1,6 +1,6 @@
 # After Implementation
 
-The stages from verification to the final report. The rest of `SKILL.md` still applies, including Execute's rules for rulings and the adviser.
+The stages from verification to the final report. The rest of `SKILL.md` still applies.
 
 ## Verification
 
@@ -12,7 +12,7 @@ Passing automated checks never satisfies this stage. Get any missing input, incl
 
 ## Findings
 
-Have the round's findings fixed the way the plan's execution approach fixes its final review's findings. Then each verifier that raised findings, or verified something the fix changed, is dispatched once more as a fresh agent for a recheck, with its earlier report and the fix's commit range. What is still open after the recheck goes to the adviser as a deferral.
+Have the round's findings fixed the way the plan's execution approach fixes its final review's findings. Then each verifier that raised findings, or verified something the fix changed, is dispatched once more as a fresh agent for a recheck, with its earlier report and the fix's commit range. Record what is still open after the recheck in `reports/implementation-decisions.md`.
 
 ## Finishing The Branch
 
@@ -20,13 +20,13 @@ When the Findings stage is done, use `superpowers:finishing-a-development-branch
 
 ## PR Readiness
 
-When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work branch, the ticket id and the evidence this work requires, each piece with its path and its condition. Otherwise skip this stage. A deferral is one recorded in `reports/implementation-decisions.md`, whose path the checker also gets.
+When finishing opened a pull request, move the ticket to its review state and dispatch `pr-readiness-checker` in `check` mode with the work branch, the ticket id and the evidence this work requires, each piece with its path and its condition. Otherwise skip this stage. The checker also gets the path of `reports/implementation-decisions.md`.
 
 | Evidence | When | Condition |
 |---|---|---|
-| each selected review's report, except architecture plan review | always | present |
-| the latest QA report | always | `CLEAN`, or `BUGS FOUND` with every open bug a deferral |
-| the auditor's latest report | a rendered change | `CLEAN`, or `FINDINGS` with every open finding a deferral |
+| each selected review's report | always | present |
+| the latest QA report | always | `CLEAN`, or `BUGS FOUND` with every open bug recorded as open there |
+| the auditor's latest report | a rendered change | `CLEAN`, or `FINDINGS` with every open finding recorded as open there |
 
 Act on the checker's first line:
 
@@ -38,4 +38,4 @@ Merge a pull request only on the user's explicit approval, by dispatching the ch
 
 ## Final Report
 
-End with a summary of the request and ticket, the approved spec and plan, the implementation status, the pull request link or its blocker, the readiness result, the ticket state, the assumptions the spec lists, the rulings and open findings in `reports/implementation-decisions.md`, tooling faults any stage reported and what they left unverified, architecture model disputes recorded in `packet.md`, the paths of pages written for the owner to look at, the open findings and follow-ups in the readiness checker's last report, and, when no pull request was opened, how the branch was left. Do not copy the rulings into the pull request description.
+End with a summary of the request and ticket, the approved spec and plan, the implementation status, the pull request link or its blocker, the readiness result, the ticket state, the assumptions the spec lists, the rulings and open findings in `reports/implementation-decisions.md`, tooling faults any stage reported and what they left unverified, the paths of pages written for the owner to look at, the open findings and follow-ups in the readiness checker's last report, and, when no pull request was opened, how the branch was left. Do not copy the rulings into the pull request description.

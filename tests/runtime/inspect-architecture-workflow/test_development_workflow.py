@@ -17,8 +17,8 @@ PINNED = {
     "pr-readiness-checker": ("small", "medium", "medium"),
 }
 READING_LIMITS = {
-    SKILL_MD: 2410,
-    SKILL_DIR / "references" / "after-implementation.md": 790,
+    SKILL_MD: 1660,
+    SKILL_DIR / "references" / "after-implementation.md": 690,
     SKILL_DIR / "references" / "replacing-an-agent.md": 400,
     **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "pr-readiness-checker"]},
     AGENTS_DIR / "spec-plan-writer.md": 870,
