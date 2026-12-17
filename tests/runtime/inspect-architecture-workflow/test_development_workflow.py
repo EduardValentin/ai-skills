@@ -12,26 +12,24 @@ MANIFEST = tomllib.loads((AGENTS_DIR / "manifest.toml").read_text())
 PINNED = {
     "context-gatherer": ("mid", "medium", "medium"),
     "spec-plan-writer": ("top", "high", "high"),
-    "plan-reviewer": ("high", "high", "high"),
     "architecture-reviewer": ("high", "high", "high"),
     "frontend-designer": ("top", "low", "low"),
     "pr-readiness-checker": ("small", "medium", "medium"),
-    "decision-adviser": ("top", "high", "high"),
 }
 READING_LIMITS = {
-    SKILL_MD: 2410,
-    SKILL_DIR / "references" / "after-implementation.md": 790,
+    SKILL_MD: 1660,
+    SKILL_DIR / "references" / "after-implementation.md": 690,
     SKILL_DIR / "references" / "replacing-an-agent.md": 400,
-    **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "plan-reviewer", "pr-readiness-checker"]},
-    AGENTS_DIR / "decision-adviser.md": 700,
+    **{AGENTS_DIR / f"{name}.md": 700 for name in ["context-gatherer", "pr-readiness-checker"]},
+    AGENTS_DIR / "spec-plan-writer.md": 870,
 }
 WORKFLOW_AGENTS_THAT_REPORT = [
-    "performance-reviewer", "design-system-reviewer", "security-reviewer", "plan-reviewer", "context-gatherer", "qa-verifier", "frontend-auditor",
-    "frontend-designer", "pr-readiness-checker", "decision-adviser",
+    "performance-reviewer", "design-system-reviewer", "security-reviewer", "context-gatherer", "qa-verifier", "frontend-auditor",
+    "frontend-designer", "pr-readiness-checker",
 ]
 REMOVED_SKILLS = ["requirements-gathering", "implementation-planning", "implementation-workflow"]
-REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer", "spec-plan-reviser"]
-REMOVED_PROMPTS = ["implementation-coordinator.md", "slice-sizer.md", "implementer.md", "findings-triager.md", "acceptance-criteria-reviewer.md", "code-cleanliness-reviewer.md"]
+REMOVED_AGENTS = ["slice-sizer", "implementer-small", "implementer-mid", "implementer-high", "findings-triager", "acceptance-criteria-reviewer", "code-cleanliness-reviewer", "spec-plan-reviser", "plan-reviewer", "decision-adviser"]
+REMOVED_PROMPTS = ["implementation-coordinator.md", "slice-sizer.md", "implementer.md", "findings-triager.md", "acceptance-criteria-reviewer.md", "code-cleanliness-reviewer.md", "plan-reviewer.md", "decision-adviser.md"]
 
 
 def manifest_agent(agent_id: str) -> dict:
@@ -58,14 +56,6 @@ def test_nothing_runs_at_the_highest_effort():
 
 def test_preloaded_skills():
     assert manifest_agent("pr-readiness-checker")["preload_skills"] == ["raising-a-pull-request"]
-
-
-def test_the_adviser_is_never_continued_on_a_long_cache():
-    assert "experimental" not in manifest_agent("decision-adviser")["claude"]
-
-
-def test_the_adviser_belongs_to_the_workflow():
-    assert manifest_agent("decision-adviser")["groups"] == ["development-workflow"]
 
 
 def test_every_reporting_agent_can_write_its_report():

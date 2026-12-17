@@ -96,7 +96,7 @@ class AgentResumeGuardTest(unittest.TestCase):
             "tool_input": {"to": target},
         }
 
-    def make_agent(self, idle, agent_type="plan-reviewer", target="agent1", ending="reply", prefix=b""):
+    def make_agent(self, idle, agent_type="qa-verifier", target="agent1", ending="reply", prefix=b""):
         folder = self.project / SESSION / "subagents"
         folder.mkdir(parents=True, exist_ok=True)
         transcript = folder / f"agent-{target}.jsonl"

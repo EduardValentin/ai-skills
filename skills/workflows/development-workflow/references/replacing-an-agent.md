@@ -15,7 +15,7 @@ Dispatch a new agent of the same type with:
 
 ## What Each Kind Also Gets
 
-- The writer: the mode, the findings or changes, the paths of the spec, the plan and `packet.md`, and `writer-notes.md`.
+- The writer: the mode, the paths of the spec, the plan and `packet.md`, and `writer-notes.md`.
 - The designer: `designer-notes.md`, the mockups and the owner's pick.
 - A reviewer or verifier on a recheck: its earlier report, the fix's commit range, and the statement that the dispatch is a recheck.
 
