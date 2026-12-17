@@ -45,7 +45,7 @@ When you are given a path for your report, write the full report there and hand 
 - **PF1** | severity: <blocker / major / minor> | `path:line` or `path:start-end` | <category: load-correctness / reliability / frontend-cost / over-engineering> | <description tied to the demand profile> | suggested fix
 
 ## Out-of-scope flags
-- **O1** | `path:line` | <suspected architecture / security / behavior / visual issue> | flagged for: <architecture-reviewer / security-reviewer / design-system-reviewer / qa-verifier / frontend-auditor>
+- **O1** | `path:line` | <suspected architecture / security / behavior / visual issue> | flagged for: <architecture-reviewer / security-reviewer / design-system-reviewer / qa-verifier>
 
 ## Patterns to codify next time
 - <one-line declarative rule candidate> | rationale: <one sentence>

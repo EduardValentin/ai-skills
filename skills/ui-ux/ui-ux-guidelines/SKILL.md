@@ -21,7 +21,7 @@ metadata:
 
 # UI/UX Guidelines
 
-Design rules and their validators. Tokens belong to `semantic-design-tokens`, component reuse to `reusable-ui-components`, rendered evidence to the `frontend-auditor` agent.
+Design rules and their validators. Tokens belong to `semantic-design-tokens`, component reuse to `reusable-ui-components`, the validator run on a change to the `frontend-auditor` agent.
 
 ## Invariants
 
@@ -65,6 +65,6 @@ Repository instructions and an existing design system override module defaults (
    node scripts/geometry-audit.mjs <page.html or local-url>
    ```
 
-   Add `--viewports` for the project's breakpoints. Exit `1` is a violation; `2` or `3` means the check did not run. `inconclusive` contrast results need a manual check before rerunning with `--allow-inconclusive`. `--help` lists rules and flags.
+   Add `--viewports` for the project's breakpoints, and `--scope '<css>'` to check only the region a change touched. Exit `1` is a violation; `2` or `3` means the check did not run. `inconclusive` contrast results need a manual check before rerunning with `--allow-inconclusive`. `--help` lists rules and flags.
 
-4. **Sign off.** Delegate to the `frontend-auditor` agent with the changed files, page paths or URL, and affected states. Resolve every `blocker` and `major` finding, then repeat steps 3 and 4.
+4. **Sign off.** Delegate to the `frontend-auditor` agent with the changed files, page paths or URL, and affected states. Resolve every violation it reports, then repeat steps 3 and 4.
