@@ -4,7 +4,7 @@ The stages from verification to the final report. The rest of `SKILL.md` still a
 
 ## Verification
 
-Dispatch `qa-verifier` with the spec and plan paths, the work branch's diff, the path of the checkout holding it, the app's start command, run in that checkout, and its local URL: always all of them, never narrowing its job. When the work changes a rendered surface, add `frontend-auditor` with the same inputs, the changed routes and states, and, when the visual spec's `basis` is `new`, a note that the visual direction is new.
+Dispatch `qa-verifier` with the spec and plan paths, the work branch's diff, the path of the checkout holding it, the app's start command, run in that checkout, and its local URL: always all of them, never narrowing its job. When the work changes a rendered surface, add `frontend-auditor` with the same inputs, the changed routes and states and the project's configured breakpoints.
 
 Dispatch them on the same commit, and start no fix until all have reported, so their findings are fixed together. Run them in parallel only when the repository's instructions give each verifier its own app and data; otherwise run them one after another. Tell each to use an app that is already serving at its URL instead of starting a second copy on the same port.
 
@@ -25,6 +25,7 @@ When finishing opened a pull request, move the ticket to its review state and di
 | Evidence | When | Condition |
 |---|---|---|
 | each selected review's report | always | present |
+| the design-system reviewer's report | the designer ran | present |
 | the latest QA report | always | `CLEAN`, or `BUGS FOUND` with every open bug recorded as open there |
 | the auditor's latest report | a rendered change | `CLEAN`, or `FINDINGS` with every open finding recorded as open there |
 

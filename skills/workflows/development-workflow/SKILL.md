@@ -41,8 +41,8 @@ Each piece of work keeps its files, never committed, in `.development/<work>/` i
 | File | Holds |
 |---|---|
 | `packet.md` | the headings `## Request`, `## Base`, `## Review selection`, `## Gathered context`, `## Decisions`, `## Approvals` and `## Artifacts`; the gathered context and the artifacts are recorded by path |
-| `visual-spec.md` | the visual spec, written by the designer |
-| `writer-notes.md`, `designer-notes.md` | the writer's and the designer's handoff notes |
+| `visual-spec.md`, `mocks/` | the designer's visual spec and mocks |
+| `writer-notes.md` | the writer's handoff notes |
 | `reports/<agent>-<n>.md` | each agent's report, written by the agent, where `<n>` counts that agent's reports |
 | `reports/implementation-decisions.md` | the rulings and the findings left open |
 
@@ -58,7 +58,7 @@ When the owner's first message says the finished branch should become a pull req
 
 ## Gathering
 
-When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, with the `docs` and `code` briefs, passing the request, the ticket id and any ticket report. Every `docs` and `code` brief carries the worktree path and base from `## Base`.
+When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, with the `docs` and `code` briefs, passing the request, the ticket id and any ticket report. Every brief but `ticket` carries the worktree path and base from `## Base`.
 
 On `GATHERED`, record the report's path under `## Gathered context`, with the values a `code` hand-back gives. On `BLOCKED`, tell the user which access is missing, and wait until they grant it or say to continue without it.
 
@@ -68,18 +68,17 @@ Dispatch `spec-plan-writer` in `spec` mode with the work folder path. Act on its
 
 - `QUESTIONS`: show the user the writer's message as written, and continue the writer with their answer.
 - `GATHER`: dispatch `context-gatherer` with each brief the writer names and what it asks to look for, record each report's path under `## Gathered context`, then continue the writer.
-- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec and take an approving reply as its approval. Once the spec is approved, show the three reviews of its `Reviews` line in one multi-select question picker, marking each one the writer turned on as `(Recommended)` and giving the writer's reason, and record the owner's selection under `## Review selection`.
+- `SPEC WRITTEN`: record its path under `## Artifacts`. With `Approved in conversation: yes`, the quoted words are the spec approval. With `no`, present the spec and take an approving reply as its approval. Once the spec is approved, show the two reviews of its `Reviews` line in one multi-select question picker, marking each one the writer turned on as `(Recommended)` and giving the writer's reason, and record the owner's selection under `## Review selection`.
 
 When the user asks for changes to the spec or the plan they are shown, record them under `## Decisions` and continue the writer with their words.
 
 ## Visual Direction
 
-When the `UI appearance decision` line at the end of the spec is `none`, skip this stage. Otherwise dispatch `frontend-designer` with the spec's path, the paths of `visual-spec.md` and `designer-notes.md`, the brief below, the app's start command and local URL from the `code` hand-back, and any inspiration the user supplied:
+When the spec's `UI appearance decision` line is `none`, skip this stage. Otherwise dispatch `context-gatherer` with the `design` brief, then `frontend-designer` with the spec's path, that report's path, the paths of `visual-spec.md` and `mocks/`, the app's start command and local URL from the `code` hand-back, and any inspiration the user supplied. Act on its first line:
 
-- `new app or page`: send an `Explore` brief, show the user the mockups, and send their pick or mix back for the visual spec.
-- `changes existing UI`: send a `Decide` brief.
-
-Picking a mockup is not approval; the visual spec is approved with the plan.
+- `MOCKS`: show the user the mocks, and continue the designer with their pick or their reasons for rejecting all three.
+- `BLOCKED`: tell the user what the designer could not see, and wait.
+- `VISUAL SPEC WRITTEN`: record its path under `## Artifacts`; nobody approves it.
 
 ## Plan
 
@@ -95,7 +94,7 @@ After plan approval the plan file is never edited. Stop for the owner for the me
 
 Before you start, add to your task list, in this order: dispatching the selected reviewers with the whole-branch review, saving the records, holding back finishing, reading `references/after-implementation.md`, and then the verification round, finishing the branch, PR readiness and the final report. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
 
-Dispatch the agent of every selected review, `design-system-reviewer`, `security-reviewer` or `performance-reviewer`, in parallel with the plan's whole-branch review, with its diff, the spec and plan paths and the repository instructions; their findings join that review's list, fixed with it under the same rules; with none selected, nothing is added. The spec holds the acceptance criteria and the expected-demand profile.
+Dispatch `design-system-reviewer` when `visual-spec.md` exists, with its path, and each selected `security-reviewer` or `performance-reviewer`, in parallel with the plan's whole-branch review, with its diff, the spec and plan paths and the repository instructions; their findings join that review's list, fixed with it under the same rules. The spec holds the acceptance criteria and the expected-demand profile.
 
 Once that review is clean, before the plan's workspace is deleted, save every ruling and every deferred or parked finding from the plan's progress ledger to `reports/implementation-decisions.md`, writing the file even when there is nothing to save, and append every later ruling to it.
 
