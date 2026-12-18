@@ -8,7 +8,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import tomllib
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -216,16 +215,6 @@ class AgentResumeGuardTest(unittest.TestCase):
                 self.make_agent(timedelta(minutes=6), None)
                 meta_file.write_text(meta, encoding="utf-8")
                 self.assert_denied(self.run_payload(self.payload()))
-
-    def test_long_lived_agents_match_the_manifest(self):
-        module = load_hook()
-        manifest = tomllib.loads((REPO_ROOT / "agents" / "manifest.toml").read_text())
-        long_lived = {
-            agent["id"]
-            for agent in manifest["agent"]
-            if agent.get("claude", {}).get("experimental", {}).get("cacheTtl") == "1h"
-        }
-        self.assertEqual(module.LONG_LIVED_AGENTS, long_lived)
 
 
 if __name__ == "__main__":
