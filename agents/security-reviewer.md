@@ -46,7 +46,7 @@ When you are given a path for your report, write the full report there and hand 
 - `package@version` | known vulnerabilities (CVEs / advisory IDs) | <recommendation>
 
 ## Out-of-scope flags
-- **O1** | `path:line` or `path:start-end` | <suspected non-security issue> | flagged for: <architecture-reviewer / performance-reviewer / design-system-reviewer / qa-verifier>
+- **O1** | `path:line` or `path:start-end` | <suspected non-security issue> | flagged for: <performance-reviewer / design-system-reviewer / qa-verifier>
 
 ## Patterns to codify next time
 - <one-line declarative rule candidate> | rationale: <one sentence>
