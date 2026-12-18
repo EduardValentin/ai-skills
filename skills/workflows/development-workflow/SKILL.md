@@ -26,6 +26,8 @@ Only a plan the user has been shown can be approved: agreement with a decision, 
 
 ## Session Rules
 
+These rules cover the agents this workflow names. During plan execution, superpowers decides how its own implementers and reviewers are dispatched, answered and continued, and where they report.
+
 Up to plan approval, each stage is done by the agent it names, and you never write or edit the spec or plan. Act on each agent's result: a workflow agent's first-line return word, or a reviewer's or verifier's `Verdict` line. Give every agent that returns a report the path for it under `reports/`, and read a report only when you are about to rule on it.
 
 When an agent returns `QUESTIONS`, or a finding marked as needing the user, take it to the user and never answer it yourself. Ask every question of one agent's reply together, in question pickers of up to four questions each shown one after another, continuing once all are answered. Record each question and answer under `## Decisions` in `packet.md`, and each approval, in the user's words and dated, under `## Approvals`.
@@ -92,7 +94,7 @@ Plan approval authorizes implementation and every later ticket transition; the r
 
 After plan approval the plan file is never edited. Stop for the owner for the merge, a stop the approved plan names, and anything hard to undo: a data model or migration, an API contract used outside the repository, deleting production user data, or anything that stops plan execution on its own, which is an irreversible or destructive operation, a security-sensitive action, or a side effect outside the worktree that the owner has not authorized.
 
-Before you start, add to your task list, in this order: dispatching the selected reviewers with the whole-branch review, saving the records, holding back finishing, reading `references/after-implementation.md`, and then the verification round, finishing the branch, PR readiness and the final report. Then execute the plan at the path `## Artifacts` records, with the approach recorded at approval.
+Before you start, add to your task list, in this order: dispatching the selected reviewers with the whole-branch review, saving the records, holding back finishing, reading `references/after-implementation.md`, and then the verification round, finishing the branch, PR readiness and the final report. Then execute the plan at the path `## Artifacts` records, with `superpowers:executing-plans` when the approach recorded at approval is native and `superpowers:subagent-driven-development` otherwise.
 
 Dispatch `design-system-reviewer` when `visual-spec.md` exists, with its path, and each selected `security-reviewer` or `performance-reviewer`, in parallel with the plan's whole-branch review, with its diff, the spec and plan paths and the repository instructions; their findings join that review's list, fixed with it under the same rules. The spec holds the acceptance criteria and the expected-demand profile.
 

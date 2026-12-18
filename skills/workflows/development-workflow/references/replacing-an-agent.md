@@ -17,7 +17,7 @@ Dispatch a new agent of the same type with:
 
 - The writer: the mode, the paths of the spec, the plan and `packet.md`, and `writer-notes.md`.
 - The designer: the mocks, and the owner's pick or their reasons for rejecting them.
-- A reviewer or verifier on a recheck: its earlier report, the fix's commit range, and the statement that the dispatch is a recheck.
+- A verifier on a recheck: its earlier report, the fix's commit range, and the statement that the dispatch is a recheck.
 
 ## A Cut-Off Agent That Cannot Be Continued
 
