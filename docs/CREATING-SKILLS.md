@@ -42,6 +42,10 @@ To retire a skill without deleting it, `git mv` its folder to
 `archive/<skill>/`. The skills CLI does not search there, so the skill drops out
 of every install, and validation no longer checks it. Remove the existing
 installs by hand with `npx skills remove <skill> -g`.
+Agents used only by that skill move with it: take their prompts out of
+`agents/` and their entries out of `agents/manifest.toml` so the sync script
+skips them, and keep both inside the archived folder. Its runtime test suite
+moves there too, because the gate would fail without the skill.
 
 ## Write The Frontmatter
 
