@@ -8,11 +8,8 @@ from pathlib import Path
 
 from scripts.ai_skills_lib.authored_content import (
     AuthoredContentReadError,
-    AuthoredFile,
     AuthoredRepositoryBudget,
-    StrictPathResolution,
     render_safe_diagnostic_text,
-    resolve_strict,
 )
 from scripts.ai_skills_lib.core import (
     CanonicalSkillsTreeSnapshot,

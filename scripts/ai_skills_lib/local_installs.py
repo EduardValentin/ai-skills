@@ -8,7 +8,6 @@ from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
 import errno
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
