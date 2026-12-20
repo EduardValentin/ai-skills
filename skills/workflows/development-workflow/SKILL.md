@@ -3,11 +3,6 @@ name: development-workflow
 description: Use when coordinating one piece of development work from intake, or resuming it at a stage its work folder evidences.
 compatibility: >-
   Requires the superpowers plugin, which the writer follows for design and plan, the session for execution; without it, stop at session start. Needs repository, PR, CI and tracker access, Python 3 and the workflow agents. Without `spec-plan-writer`, stop at that stage; a generic subagent given its role replaces any other. Without `hooks/agent_resume_guard.py`, only the writer is continued.
-metadata:
-  ai-skills-category: procedural
-  ai-skills-invocation: manual
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # Development Workflow

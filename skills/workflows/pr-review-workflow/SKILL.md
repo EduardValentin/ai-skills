@@ -3,11 +3,6 @@ name: pr-review-workflow
 description: Use when reviewing a colleague's pull request end to end, from gathering its context to posting approved review comments in the owner's voice, or resuming or re-reviewing a pull request whose work folder already exists.
 compatibility: >-
   Requires code-host access and tracker access when the PR links a ticket, Python 3, and the agents `context-gatherer`, `pr-reviewer`, `pr-question-answerer`, `findings-judge` and `review-comment-drafter`; without one of them, stop at its stage and name it. Without `qa-verifier`, QA is skipped and the final report says so. Uses `writing-in-owner-voice` through the drafter; without it, stop at drafting.
-metadata:
-  ai-skills-category: procedural
-  ai-skills-invocation: manual
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # PR Review Workflow

@@ -1,167 +1,85 @@
 # Creating Skills
 
-This guide is the authoring contract for skills in this repository. Start with
-the public [Agent Skills specification](https://agentskills.io/specification),
-then apply the repository policies below.
+A skill follows the public [Agent Skills specification](https://agentskills.io/specification).
+This page covers how this repository lays skills out and what to do before a
+pull request. The writing guidelines, such as reading-time targets and when to
+split a skill into reference files, are in `AGENTS.md`.
 
-## Start With A Coherent Capability
+## Where A Skill Lives
 
-A skill should teach a reusable procedure that adds knowledge or behavior the
-agent would not reliably supply on its own. Base it on real tasks, corrections,
-domain constraints, and failure cases. Keep related work together, but avoid a
-scope so broad that the skill activates for unrelated requests.
-
-Choose a lowercase, hyphenated name and place the skill under the most useful
-subject group:
+Each skill is one self-contained folder, `skills/<group>/<skill>/`. Anything the
+skill needs at run time stays inside it, even when another skill has similar
+logic. The group only aids navigation: `workflows` holds skills that coordinate
+several steps or agents, and single-job skills go in `abilities`,
+`integrations`, or `ui-ux`.
 
 ```text
 skills/<group>/<skill>/
 ├── SKILL.md
-├── scripts/                 optional executable runtime code
-├── references/              optional on-demand instructions
-└── assets/                  optional templates and resources
+├── scripts/       optional executable code
+├── references/    optional pages the agent reads when they apply
+└── assets/        optional templates and other resources
+agents/            native-agent prompts and manifest.toml
+hooks/             Claude Code hooks, registered by hand
+tests/skills/      tests of bundled scripts and hooks
 ```
 
-The skill root may contain only these entries. An `evals/` directory is not
-supported, and the validator reports it as an unsupported entry. Do not add
-empty directories, placeholder files, generated output, or test infrastructure. Tests for
-non-trivial bundled scripts belong under `tests/runtime/<suite>/`.
-Do not use installer-omitted names anywhere in a skill tree:
-`metadata.json`, `.git/`, `__pycache__/`, or `__pypackages__/`.
-This applies to contained directory symlinks as well as physical directories.
-Group and skill directory names must also avoid the public discovery exclusions
-`node_modules`, `.git`, `dist`, `build`, and `__pycache__`.
+## Frontmatter
 
-`workflows` holds skills that coordinate several steps or agents end to end.
-A skill that does one job belongs in `abilities`, `integrations`, or `ui-ux`.
-
-To retire a skill, delete its folder; the git history keeps it. Remove the
-existing installs by hand with `npx skills remove <skill> -g`. Agents used only
-by that skill go with it: delete their prompts from `agents/` and their entries
-from `agents/manifest.toml`, then run the sync script. Delete its runtime test
-suite under `tests/runtime/` as well.
-
-## Write The Frontmatter
-
-Every `SKILL.md` starts with strict YAML frontmatter:
+`SKILL.md` starts with YAML frontmatter. `name` and `description` are required.
+Optional fields are `compatibility`, `license`, `allowed-tools`, and `metadata`.
+The name is lowercase and hyphenated, and it matches the folder name.
 
 ```yaml
 ---
 name: example-skill
 description: >-
-  Use when a user needs a specific outcome, including the important intents
-  and near-neighbor wording that should activate this skill.
-compatibility: >-
-  Requires EXAMPLE_CONFIG_PATH. Uses the `related-skill` skill when available;
-  otherwise returns a standalone draft.
-metadata:
-  status: config-required
-  allows_tool_references: "true"
+  Use when a user needs a specific outcome, including the intents and nearby
+  wording that should activate this skill.
+compatibility: Requires the `gh` CLI.
 ---
 ```
 
-The public specification requires `name` and `description`. It also defines
-optional `license`, `compatibility`, `metadata`, and experimental
-`allowed-tools` fields. The repository additionally requires
-`metadata.status`, using one of:
+Use `compatibility` to state what the skill needs and what happens when it is
+missing.
 
-| Status | Meaning |
-| --- | --- |
-| `public-ready` | Portable without special local configuration |
-| `config-required` | Requires a named environment or config-path variable |
-| `local-required` | Requires documented local collaborators or capabilities |
-| `experimental` | Installable but still being refined |
+## The Description
 
-Set `metadata.allows_tool_references: "true"` when the skill names tools,
-harnesses, native agents, or other skills. In that case, `compatibility` must
-state what is required and what happens when the collaborator is unavailable.
-Use only `"true"` or `"false"` because metadata values are strings.
-Do not define `metadata.internal`; the public installer reserves it for
-excluding skills from normal discovery, so repository skills reject it.
+The agent sees only the name and description until it selects the skill, so the
+description decides when the skill runs. Write it around what the user is trying
+to do, start with "Use when", and include the closely related phrases a user
+might say. Keep it specific enough that unrelated requests do not trigger it.
 
-## Write For Progressive Disclosure
+## Scripts And Tests
 
-The agent initially sees only a skill's name and description. Write the
-description around user intent: what the skill does and when it should be used.
-Include important near-neighbor phrases without making the scope universal.
+Scripts in `scripts/` should run without prompts, document their dependencies,
+and give useful `--help` and error messages. Never put credentials or personal
+paths in a skill.
 
-When selected, the complete `SKILL.md` enters context. Keep it concise and
-procedural:
+Tests for a script bundled in a skill, or for a hook, go in
+`tests/skills/<skill>/`. Tests cover scripts only. Never write a test that reads
+skill prose, a reference page, or an agent prompt.
 
-1. State the scope and boundaries.
-2. Give the normal workflow in execution order.
-3. Make fragile operations and approval points explicit.
-4. Include concrete fallbacks and non-obvious failure handling.
-5. Define outputs only as tightly as the task requires.
+## Agents Used By A Skill
 
-Move conditional or detailed material into focused files under `references/`
-and say exactly when to read each file. Keep references shallow and use paths
-relative to the skill root, such as `references/api-errors.md`. Local links and
-symlinks must remain inside the skill. Contained directory aliases are allowed
-only when their directory graph is acyclic. Do not prefix bundled paths with a
-checkout, home, drive, or other absolute location. A bare `path:line` token is
-a local reference too, including inside backticks; describe a citation format in
-words instead of writing an example one.
-
-The upstream guides provide useful additional advice:
-
-- [Best practices](https://agentskills.io/skill-creation/best-practices)
-- [Optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)
-- [Using scripts](https://agentskills.io/skill-creation/using-scripts)
-
-## Bundle Runtime Material
-
-Place reusable executable logic in `scripts/`. A script should be
-self-contained or document its dependencies, support non-interactive use,
-provide useful `--help` and errors, and emit structured output when another
-program will consume it. Make executable files executable in Git.
-
-Keep every script and configuration helper needed by a skill inside that skill
-folder, even when another skill needs similar logic. This preserves portable,
-independent installation. Never hardcode personal filesystem paths or real
-credentials. Authored credential-shaped test values begin with `FAKE_`.
-
-Use `assets/` for templates or resources used as inputs or outputs. Use
-`references/` for material an agent reads.
-
-## Machine-Enforced Reference
-
-The prose above explains how to author a skill. These checked-in modules are
-the exact source of truth for limits and accepted shapes:
-
-- [`frontmatter.py`](../scripts/ai_skills_lib/frontmatter.py)
-- [repository policy checks](../scripts/ai_skills_lib/static_checks/policy.py)
-- [topology checks](../scripts/ai_skills_lib/static_checks/topology.py)
-- [content checks](../scripts/ai_skills_lib/static_checks/content.py)
-
-The main enforced bounds are:
-
-| Contract | Bound |
-| --- | --- |
-| Skill name | 1-64 lowercase letters, numbers, and single hyphens; unique and equal to the folder name |
-| Description | Non-empty, at most 1,024 characters |
-| Compatibility | Optional unless required by status; at most 500 characters |
-
-Unknown skill-root entries, broken, escaping, or cyclic directory symlinks,
-empty directories, `.gitkeep` placeholders, non-executable files under
-`scripts/`, personal paths, private-key blocks, and high-confidence credential
-literals fail validation.
-
-## Validate The Skill
-
-Run the static checks while authoring, and the full gate once when the skill
-is finished:
+A skill that relies on a native agent has the prompt in `agents/` and an entry
+in `agents/manifest.toml`. Set the agent's `tier`: the `[tiers]` table is the
+only place a model is named, and prompts and skills never name one. Use
+`preload_skills` to list skills the agent loads, and `groups` to tag the agent
+for `--group` filtering. After changing agents, run:
 
 ```bash
-scripts/ai-skills validate static
-scripts/ai-skills validate ci-all
+python3 scripts/sync_native_agents.py push
+python3 scripts/sync_native_agents.py check
 ```
 
-Before submitting a skill, confirm:
+## Retiring A Skill
 
-- The name, directory, description, frontmatter, and relative references pass.
-- Installable references and assets contain no credential literals; fake
-  credential values use the `FAKE_` prefix.
-- Runtime material is self-contained and its dependencies are documented.
-- Collaborators have an explicit availability and fallback contract.
-- `validate ci-all` passes.
+Delete the skill's folder; git history keeps it. Remove existing installs with
+`npx skills remove <skill> -g`. Delete the prompts and manifest entries of agents
+used only by that skill, run the sync, and delete its tests under
+`tests/skills/`.
+
+## Before A Pull Request
+
+Branch from the current `origin/main` and run `scripts/check`.

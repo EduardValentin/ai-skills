@@ -11,7 +11,7 @@ from unittest.mock import patch
 import scripts.sync_native_agents as sync_native_agents
 
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 SYNC_SCRIPT = REPOSITORY_ROOT / "scripts" / "sync_native_agents.py"
 
 

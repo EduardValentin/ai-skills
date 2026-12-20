@@ -7,9 +7,6 @@ compatibility: >-
   https://api.linear.app/graphql. Without live access, review or format only.
   ticket-writing and feature-work-planning are optional; missing required
   collaborators block publishing.
-metadata:
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # Linear Issue Management

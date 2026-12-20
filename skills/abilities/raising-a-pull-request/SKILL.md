@@ -3,9 +3,6 @@ name: raising-a-pull-request
 description: Use when opening a pull request, deciding whether a pull request is ready for review or merge, executing an explicitly approved merge, or responding to a CI failure before or after merge.
 compatibility: >-
   Requires source-control and CI read access through connectors, a CLI, or an API, an approved write identity for an explicitly requested merge, and the `pr-reviewer-summary` and `writing-in-owner-voice` skills for the description. When read access is unavailable, readiness is unverified rather than assumed; without write access the merge is blocked; without either description skill, return the description as a draft for the owner to rewrite.
-metadata:
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # Raising a Pull Request

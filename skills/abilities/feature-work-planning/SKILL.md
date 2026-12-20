@@ -1,9 +1,6 @@
 ---
 name: feature-work-planning
 description: Use when the user asks to plan future product, feature, technical, or operational work, with or without an existing ticket, PRD, or backlog item. Use for clarifying behavior, scope, systems, dependencies, sequencing, risks, rollout, migrations, integrations, or delivery slices before implementation or backlog writing.
-metadata:
-  status: experimental
-  allows_tool_references: "false"
 ---
 
 # Feature Work Planning

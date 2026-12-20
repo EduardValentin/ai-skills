@@ -20,15 +20,14 @@ specialized agents. Every skill and agent has one canonical source here.
   python3 scripts/sync_native_agents.py check
   ```
 
-- `scripts/ai-skills validate ci-all` is the only gate before a pull request.
-  It takes several minutes, so run it once, when the work is finished.
+- `scripts/check` is the only gate before a pull request. It validates every
+  skill against the Agent Skills specification with `skills-ref` and runs the
+  tests under `tests/`.
 - Tests cover scripts only. Never write a test that reads a `SKILL.md`, a
   reference page, an agent prompt or the agent manifest: prose and agent
   settings are reviewed, not tested.
-- When skill layout, validation or installation behavior changes, update the
-  matching page under `docs/` and keep `docs/INDEX.md` accurate.
-- `docs/CONTRIBUTING.md` holds the contributor workflow, including the
-  local-install check that follows an approved pull request.
+- Keep `README.md` and the two pages under `docs/` accurate when the layout,
+  the gate or installation changes.
 
 ## Writing skills
 

@@ -3,9 +3,6 @@ name: qa-verification
 description: Use when manually verifying acceptance criteria and user-observable or system-observable behavior for a running app, API, service, job, script, integration, frontend PR, or mixed executable surface. Use when the user asks for QA, browser behavior evidence, acceptance-criteria verification, PR-note verification, backend/API probes, CLI checks, persistence, auth, validation, state transitions, regression probes, and PR/ticket-linked QA.
 compatibility: >-
   Requires access to the running surface, mode-appropriate interaction and probe tools, and any credentials, fixtures, seed data, feature flags, or real dependencies required by the acceptance criteria. Try available PR or ticket tooling, ask the caller for missing metadata, and only then use explicitly provisional diff scope. If runtime evidence is unavailable, return the documented blocker verdict.
-metadata:
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # QA Verification

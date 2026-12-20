@@ -5,9 +5,6 @@ compatibility: >-
   Requires Python 3.9 or newer for the bundled scripts and a harness that can dispatch subagents
   on a small and a strong model tier. When subagent dispatch is unavailable, run each map and
   reduce prompt yourself, one at a time, and tell the user the run will be slower.
-metadata:
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # Distilling Sources

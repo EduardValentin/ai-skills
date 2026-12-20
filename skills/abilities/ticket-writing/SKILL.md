@@ -4,9 +4,6 @@ description: >-
   Drafts and refines platform-neutral tickets, user stories, and epics from approved briefs or existing drafts. Use when backlog prose, testable acceptance criteria, outcomes, scope, or dependency relationships must be written or cleaned up before tracker publication.
 compatibility: >-
   Uses the `feature-work-planning` skill when available if source decisions are incomplete; otherwise asks for the missing facts and defers final ticket prose. Tracker publishing tools are optional because this skill produces drafts only.
-metadata:
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # Ticket Writing
