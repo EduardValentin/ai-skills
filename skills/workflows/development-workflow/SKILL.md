@@ -31,7 +31,7 @@ When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief 
 
 ## Spec
 
-Hold the design conversation with `superpowers:brainstorming` and write the spec in the worktree, untracked. Once the owner approves it, recommend which of `security-reviewer` and `performance-reviewer` to run, with a reason each, in one multi-select question, and record the selection under `## Review selection`.
+Hold the design conversation with `superpowers:brainstorming` and write the spec in the worktree, untracked. The spec states its acceptance criteria and where each can be observed, and the expected demand when the performance review is likely. Once the owner approves it, recommend which of `security-reviewer` and `performance-reviewer` to run, with a reason each, in one multi-select question, and record the selection under `## Review selection`.
 
 ## Visual Direction
 
@@ -69,4 +69,4 @@ Merge only on the owner's explicit approval, by dispatching `pr-readiness-checke
 
 ## Resume
 
-Before plan approval, find the stage from `packet.md` and show it to the owner with its approval dates. After it, show the state of the run under `## Run` with `t3 workflow show`. Never assume an approval the folder does not record.
+Before plan approval, find the stage from `packet.md` and show it to the owner with its approval dates. After it, show the state of the run under `## Run` with `t3 workflow show`. To continue a stopped run, start a new one with a new key such as `<work>-2`, `startAtTask` set to the first task the run's ledger does not show as done, and any task the owner skipped named in `instructions`. Never assume an approval the folder does not record.

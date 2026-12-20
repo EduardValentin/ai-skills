@@ -157,7 +157,7 @@ const workContext = (payload) =>
   `Checkout: ${payload.checkout}. Work only in this checkout: run every command there, not in the folder you start in.
 Branch: ${payload.branch}, based on ${payload.base}. The diff is \`git diff ${payload.base}...HEAD\`.
 Spec: ${payload.spec}
-Plan: ${payload.plan}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}`;
+Plan: ${payload.plan}${payload.visualSpec ? `\nVisual spec: ${payload.visualSpec}` : ""}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}`;
 
 const implementerBrief = (payload, task) =>
   `You implement ${task ? `one task of an approved plan: Task ${task.number}, "${task.title}". Do this task only` : "an approved plan, every task of it, in order"}.
@@ -181,7 +181,7 @@ const runImplementer = function* (payload, name, tier, task, choices) {
   for (let attempt = 1; result.value.status === "blocked"; attempt++) {
     const reason = result.value.blocked ?? "no reason given";
     if (attempt > BLOCKED_RETRIES) {
-      return yield* stop(`${name} is still blocked: ${reason.slice(0, 200)}`);
+      return { stopped: `${name} is still blocked: ${reason.slice(0, 200)}`, summary: reason, thread: result.thread };
     }
     const answer = yield* ask(`blocked-${name}-${attempt}`, {
       kind: "blocked",
@@ -190,7 +190,9 @@ const runImplementer = function* (payload, name, tier, task, choices) {
       data: { step: name, blocked: reason },
     });
     const choice = Option.isNone(answer) ? "stop" : answer.value.choice;
-    if (choice === "stop") return yield* stop(`${name} is blocked: ${reason.slice(0, 200)}`);
+    if (choice === "stop") {
+      return { stopped: `${name} is blocked: ${reason.slice(0, 200)}`, summary: reason, thread: result.thread };
+    }
     if (choice === "skip") return { skipped: true, summary: reason, thread: result.thread };
     result = yield* agent(`${name}-retry-${attempt}`, {
       thread: result.thread,
@@ -202,7 +204,7 @@ const runImplementer = function* (payload, name, tier, task, choices) {
   return { skipped: false, summary: result.value.summary, thread: result.thread };
 };
 
-const implement = function* (payload, tasks) {
+const implement = function* (run, payload, tasks) {
   const retry = {
     value: "retry",
     description: "Try again; give what it needs in the reason",
@@ -215,7 +217,7 @@ const implement = function* (payload, tasks) {
     title,
     tier,
     model: payload.model ?? TIER_MODELS[tier],
-    status: outcome.skipped ? "skipped" : "done",
+    status: outcome.stopped ? "blocked" : outcome.skipped ? "skipped" : "done",
     summary: outcome.summary,
   });
 
@@ -224,7 +226,10 @@ const implement = function* (payload, tasks) {
       ? TIERS[Math.max(...tasks.map((task) => TIERS.indexOf(task.tier)))]
       : "integration";
     const outcome = yield* runImplementer(payload, "implement", tier, null, [retry, end]);
-    return { entries: [entry("plan", "The whole plan", tier, outcome)], thread: outcome.thread, skipped: [] };
+    const entries = [entry("plan", "The whole plan", tier, outcome)];
+    yield* writeLedger("ledger-implement", run, payload, entries);
+    if (outcome.stopped) return yield* stop(outcome.stopped);
+    return { entries, thread: outcome.thread, skipped: [] };
   }
 
   const first = payload.startAtTask
@@ -239,6 +244,8 @@ const implement = function* (payload, tasks) {
       end,
     ]);
     entries.push(entry(`task-${task.number}`, task.title, task.tier, outcome));
+    yield* writeLedger(`ledger-implement-${task.number}`, run, payload, entries);
+    if (outcome.stopped) return yield* stop(outcome.stopped);
     if (outcome.skipped) skipped.push(`Task ${task.number}: ${task.title}`);
   }
   return { entries, thread: undefined, skipped };
@@ -438,8 +445,7 @@ workflow(
           return yield* stop(`${request.plan} has no Task ${request.startAtTask} to start at.`);
         }
       }
-      built = yield* implement(request, tasks);
-      yield* writeLedger("ledger-implement", run, request, built.entries);
+      built = yield* implement(run, request, tasks);
       if (built.skipped.length > 0) {
         const note = `These plan tasks were skipped on the owner's decision: ${built.skipped.join("; ")}. Do not implement them and do not report their absence.`;
         payload = {
@@ -576,7 +582,7 @@ workflow(
         ...(checkFixer
           ? { thread: checkFixer }
           : { project: payload.project, ...modelFor(payload, "fixer") }),
-        brief: `The checks on the pull request ${opened.value.url} are failing. Read the failing checks with the repository's own tools, fix them on the branch, commit and push. Add no attribution lines. ${guard("leave it and say so in your reply")}\n\n${workContext(payload)}`,
+        brief: `The checks on the pull request ${opened.value.url} are failing. Read the failing checks with the repository's own tools, fix them on the branch, commit and push, and end your turn only once the checks have started on the new commit. Add no attribution lines. ${guard("leave it and say so in your reply")}\n\n${workContext(payload)}`,
         timeout: "2 hours",
       });
       checkFixer = fixed.thread;
