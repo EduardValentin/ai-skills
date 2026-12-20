@@ -27,6 +27,7 @@ const TIER_MODELS = {
 };
 const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
+const CHECK_FIX_ROUNDS = 2;
 
 const Payload = Schema.Struct({
   project: Schema.String,
@@ -41,7 +42,7 @@ const Payload = Schema.Struct({
   startAtTask: Schema.optional(Schema.Number),
   model: Schema.optional(Schema.String),
   visualSpec: Schema.optional(Schema.String),
-  integration: Schema.Literals(["pull request", "keep the branch"]),
+  integration: Schema.Literals(["pull request", "keep the branch", "ask"]),
   instanceId: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
   branchReview: Schema.optional(
@@ -391,7 +392,11 @@ workflow(
   {
     version: 1,
     payload: Payload,
-    asks: { ruling: "Rule on a finding", blocked: "Unblock a stage" },
+    asks: {
+      ruling: "Rule on a finding",
+      blocked: "Unblock a stage",
+      integration: "Choose how the branch is integrated",
+    },
   },
   Effect.fn(function* (request, run) {
     yield* title(`${request.execution ? "Development" : "After implementation"}: ${request.branch}`);
@@ -530,7 +535,23 @@ workflow(
         .filter(({ result }) => result.value.verdict === "blocked")
         .map(({ stage, result }) => `${stage}: ${result.value.blocked ?? "no reason given"}`),
     };
-    if (payload.integration !== "pull request") return summary;
+    let integration = payload.integration;
+    if (integration === "ask") {
+      const answer = yield* ask("integration", {
+        kind: "integration",
+        title: `The work on ${payload.branch} is verified. How should it be integrated?`,
+        choices: [
+          { value: "pull-request", description: "Push the branch and open a pull request" },
+          { value: "keep", description: "Leave the branch as it is" },
+        ],
+        data: summary,
+      });
+      integration =
+        !Option.isNone(answer) && answer.value.choice === "pull-request"
+          ? "pull request"
+          : "keep the branch";
+    }
+    if (integration !== "pull request") return summary;
 
     const opened = yield* agent("pull-request", {
       project: payload.project,
@@ -539,15 +560,33 @@ workflow(
       returns: Schema.Struct({ url: Schema.String }),
       timeout: "30 minutes",
     });
-    const standing = yield* pullRequests.wait(
-      "checks",
-      { project: payload.project, url: opened.value.url },
-      { until: "checks", timeout: "2 hours" },
-    );
+    const pullRequest = { project: payload.project, url: opened.value.url };
+    const settled = { until: "checks", timeout: "2 hours" };
+    let standing = yield* pullRequests.wait("checks", pullRequest, settled);
+    let checkFixer = repaired.fixer;
+    let checkFixRounds = 0;
+    while (
+      !Option.isNone(standing) &&
+      standing.value.state === "open" &&
+      standing.value.checks === "failing" &&
+      checkFixRounds < CHECK_FIX_ROUNDS
+    ) {
+      checkFixRounds++;
+      const fixed = yield* agent(`fix-checks-${checkFixRounds}`, {
+        ...(checkFixer
+          ? { thread: checkFixer }
+          : { project: payload.project, ...modelFor(payload, "fixer") }),
+        brief: `The checks on the pull request ${opened.value.url} are failing. Read the failing checks with the repository's own tools, fix them on the branch, commit and push. Add no attribution lines. ${guard("leave it and say so in your reply")}\n\n${workContext(payload)}`,
+        timeout: "2 hours",
+      });
+      checkFixer = fixed.thread;
+      standing = yield* pullRequests.wait(`checks-${checkFixRounds}`, pullRequest, settled);
+    }
     return {
       ...summary,
       pullRequest: opened.value.url,
       checks: Option.isNone(standing) ? "timed out" : standing.value.checks,
+      checkFixRounds,
     };
   }),
 );
