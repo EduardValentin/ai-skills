@@ -20,6 +20,9 @@ specialized agents. Every skill and agent has one canonical source here.
   python3 scripts/sync_native_agents.py check
   ```
 
+- A fixed sequence of agents belongs in a T3 Code workflow under `workflows/`,
+  not in skill prose. After changing one, copy it to `~/.t3/workflows/`, and
+  raise its `version` when a run of it is unfinished.
 - `scripts/check` is the only gate before a pull request. It validates every
   skill against the Agent Skills specification with `skills-ref` and runs the
   tests under `tests/`.

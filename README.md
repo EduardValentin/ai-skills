@@ -36,6 +36,26 @@ scripts/check
 `scripts/check` validates every skill with the official `skills-ref` tool and
 then runs the tests under `tests/`.
 
+## Workflows
+
+`workflows/` holds [T3 Code workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md):
+scripts that run a fixed sequence of agents and leave only the judgement to
+them. Copy a workflow into T3 Code's folder to install it:
+
+```bash
+cp workflows/post-implementation.ts ~/.t3/workflows/
+```
+
+`post-implementation` takes a branch with finished work through review, fixes,
+your rulings, verification of the running app and, when asked, a pull request.
+It reads the role prompts from the synced agents in `~/.claude/agents`, and
+writes one line per finding to `~/.t3/ledger/post-implementation/`. Its payload
+is the `Payload` schema at the top of the file. Start it with:
+
+```bash
+t3 workflow start post-implementation --key <ticket-or-slug> --input '<json>'
+```
+
 ## Documentation
 
 - [Using the skills](docs/USING-SKILLS.md) covers installation, selection,
