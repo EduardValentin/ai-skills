@@ -9,8 +9,8 @@ Use this page to choose the shortest guide that answers your question.
 | [Architecture](ARCHITECTURE.md) | Contributors and maintainers | Source layout, CLI components, and the deterministic validation layers |
 | [Contributing](CONTRIBUTING.md) | Repository contributors | Environment setup, development workflow, and required gates |
 
-The evaluation runtime was moved on 20 December 2026 to the archived repository
-`ai-skills-eval-runtime`.
+Behaviour and trigger evaluation was removed on 20 December 2026. Its code is
+preserved in the archived `ai-skills-eval-runtime` repository.
 
 ## Draft proposals
 

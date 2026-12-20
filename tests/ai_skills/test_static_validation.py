@@ -1263,9 +1263,7 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         evals.mkdir()
         (evals / "evals.json").write_text("{}\n", encoding="utf-8")
 
-        messages = self.messages()
-
-        self.assertTrue(any("evals" in message for message in messages), messages)
+        self.assert_issue("unsupported skill-root entry: evals")
 
     def test_rejects_broken_and_escaping_symlinks(self):
         skill_root = self.repository.add_skill("alpha")

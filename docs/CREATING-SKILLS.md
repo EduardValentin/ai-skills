@@ -152,9 +152,11 @@ literals fail validation.
 
 ## Validate The Skill
 
-Run the deterministic gate while authoring:
+Run the static checks while authoring, and the full gate once when the skill
+is finished:
 
 ```bash
+scripts/ai-skills validate static
 scripts/ai-skills validate ci-all
 ```
 

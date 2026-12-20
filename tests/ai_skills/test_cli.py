@@ -395,7 +395,7 @@ class RuntimeValidationCliTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
 
-    def test_validate_runtime_dispatches_only_to_model_free_runner(self) -> None:
+    def test_validate_runtime_dispatches_only_to_runtime_runner(self) -> None:
         with (
             patch.object(cli, "run_runtime_validation", return_value=1, create=True) as run_runtime,
         ):

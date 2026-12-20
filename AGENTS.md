@@ -27,6 +27,8 @@ specialized agents. Every skill and agent has one canonical source here.
   settings are reviewed, not tested.
 - When skill layout, validation or installation behavior changes, update the
   matching page under `docs/` and keep `docs/INDEX.md` accurate.
+- `docs/CONTRIBUTING.md` holds the contributor workflow, including the
+  local-install check that follows an approved pull request.
 
 ## Writing skills
 
