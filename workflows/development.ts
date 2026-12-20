@@ -1,4 +1,5 @@
 // The development workflow from an approved plan to a pull request, as a T3 Code workflow.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +28,32 @@ const TIER_MODELS = {
 };
 const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
+const TASK_FIX_ROUNDS = 5;
+const RESUMED_FIX_ROUNDS = 3;
+const TEMPLATES = {
+  implementer: [
+    "subagent-driven-development/implementer-prompt.md",
+    [
+      "Task N: [task name]",
+      "[BRIEF_FILE]",
+      "[Scene-setting: where this fits, dependencies, architectural context]",
+      "[directory]",
+      "[REPORT_FILE]",
+    ],
+  ],
+  taskReviewer: [
+    "subagent-driven-development/task-reviewer-prompt.md",
+    ["[BRIEF_FILE]", "[GLOBAL_CONSTRAINTS]", "[REPORT_FILE]", "[BASE_SHA]", "[HEAD_SHA]", "[DIFF_FILE]"],
+  ],
+  reReviewer: [
+    "subagent-driven-development/re-review-prompt.md",
+    ["[BRIEF_FILE]", "[FINDINGS]", "[REPORT_FILE]", "[FIX_BASE_SHA]", "[HEAD_SHA]", "[DIFF_FILE]"],
+  ],
+  codeReviewer: [
+    "requesting-code-review/code-reviewer.md",
+    ["[DESCRIPTION]", "[PLAN_OR_REQUIREMENTS]", "[BASE_SHA]", "[HEAD_SHA]"],
+  ],
+};
 const CHECK_FIX_ROUNDS = 2;
 
 const Payload = Schema.Struct({
@@ -40,6 +67,7 @@ const Payload = Schema.Struct({
   rendered: Schema.Boolean,
   execution: Schema.optional(Schema.Literals(["native", "subagent-driven"])),
   startAtTask: Schema.optional(Schema.Number),
+  superpowers: Schema.String,
   model: Schema.optional(Schema.String),
   visualSpec: Schema.optional(Schema.String),
   integration: Schema.Literals(["pull request", "keep the branch", "ask"]),
@@ -73,6 +101,27 @@ const Implemented = Schema.Struct({
   summary: Schema.String,
   blocked: Schema.optional(Schema.String),
 });
+
+const TaskFinding = Schema.Struct({
+  severity: Schema.Literals(["critical", "important", "minor"]),
+  title: Schema.String,
+  detail: Schema.String,
+  location: Schema.optional(Schema.String),
+  planMandated: Schema.Boolean,
+});
+
+const TaskReview = Schema.Struct({
+  findings: Schema.Array(TaskFinding),
+  cannotVerify: Schema.Array(Schema.String),
+});
+
+const ReReview = Schema.Struct({
+  open: Schema.Array(Schema.String),
+  breakage: Schema.Array(TaskFinding),
+  outOfScope: Schema.Array(Schema.String),
+});
+
+const Facts = Schema.Record(Schema.String, Schema.String);
 
 const PlanTasks = Schema.Array(
   Schema.Struct({ number: Schema.Number, title: Schema.String, tier: Schema.String }),
@@ -119,7 +168,64 @@ const VERIFIER_TASKS = {
 const wasChanged = (entry) =>
   entry.ruling === "fixed" || entry.owner === "change-code" || entry.owner === "instruct";
 
-const BRANCH_REVIEWER = `You review a whole branch before it becomes a pull request. Read the spec and the plan, then the diff, and follow the changed code into the code it touches. Report correctness bugs, requirements the branch misses or gets wrong, and changes that leave the code harder to maintain than the repository's own conventions allow. Report only what you are confident is real, and say where it is. Change no file.`;
+const promptOf = (file) => {
+  const fenced = fs.readFileSync(file, "utf8").match(/^```\n([\s\S]*?)\n```$/m)?.[1] ?? "";
+  const lines = fenced.split("\n");
+  const start = lines.findIndex((line) => line.trim() === "prompt: |");
+  if (start < 0) throw new Error(`${file} has no prompt block`);
+  return lines
+    .slice(start + 1)
+    .map((line) => line.replace(/^ {4}/, ""))
+    .join("\n")
+    .trim();
+};
+
+const templates = (skills) =>
+  Object.fromEntries(
+    Object.entries(TEMPLATES).map(([name, [file, placeholders]]) => {
+      const text = promptOf(path.join(skills, file));
+      const missing = placeholders.filter((placeholder) => !text.includes(placeholder));
+      if (missing.length > 0) throw new Error(`${file} no longer has ${missing.join(", ")}`);
+      return [name, text];
+    }),
+  );
+
+const fill = (text, values) =>
+  Object.entries(values).reduce((out, [key, value]) => out.split(key).join(value), text);
+
+const git = (payload, ...args) =>
+  execFileSync("git", ["-C", payload.checkout, ...args], { encoding: "utf8" }).trim();
+
+const sdd = (payload, script, ...args) =>
+  execFileSync(
+    "bash",
+    [path.join(payload.superpowers, "subagent-driven-development/scripts", script), "-C", payload.checkout, ...args],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  ).trim();
+
+const reviewPackage = (payload, base) => {
+  const head = git(payload, "rev-parse", "HEAD");
+  if (head === base) return { base, head, diff: "" };
+  const diff = sdd(payload, "review-package", payload.plan, base, head).match(/^wrote (.+): \d+ commit/m)?.[1];
+  if (!diff) throw new Error("review-package printed no file path");
+  return { base, head, diff };
+};
+
+const facts = function* (name, read) {
+  const result = yield* step(
+    name,
+    { returns: Facts },
+    Effect.sync(() => {
+      try {
+        return read();
+      } catch (error) {
+        return { error: String(error.stderr || error.message).trim().slice(0, 400) };
+      }
+    }),
+  );
+  if (result.error) return yield* stop(`${name} failed: ${result.error}`);
+  return result;
+};
 
 const withoutFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
 
@@ -159,22 +265,40 @@ Branch: ${payload.branch}, based on ${payload.base}. The diff is \`git diff ${pa
 Spec: ${payload.spec}
 Plan: ${payload.plan}${payload.visualSpec ? `\nVisual spec: ${payload.visualSpec}` : ""}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}`;
 
-const implementerBrief = (payload, task) =>
-  `You implement ${task ? `one task of an approved plan: Task ${task.number}, "${task.title}". Do this task only` : "an approved plan, every task of it, in order"}.
+const IMPLEMENTED_RULES = `Your reply is data: submit "done" with the short report as "summary", concerns included, or "blocked" with the specifics in "blocked" where you would report BLOCKED or NEEDS_CONTEXT. Nobody answers a question mid-task here, so a question you need answered is "blocked".`;
+
+const contract = (payload) =>
+  `## This run
 
 ${workContext(payload)}
 
-Read the plan and the spec first. Then look at what the branch already holds, and do not redo work that is finished. Follow the plan's steps and the repository's instructions, run the checks ${task ? "the task names" : "each task names"}, and commit as the plan says. Add no attribution lines to commits.
+${guard('submit "blocked" and say what needs the owner\'s decision')} Add no attribution lines to commits.
 
-${guard('submit "blocked" and say what needs the owner\'s decision')}
+${IMPLEMENTED_RULES}`;
 
-Submit "done" with one paragraph on what you did and what the checks showed, or "blocked" with the reason when you cannot go on.`;
+const nativeBrief = (payload) =>
+  `You implement an approved plan, every task of it, in order.
 
-const runImplementer = function* (payload, name, tier, task, choices) {
+Load the skill superpowers:executing-plans and follow it for this plan, with two changes: do not run its final whole-branch review, and do not use superpowers:finishing-a-development-branch. This workflow does both after you. Look first at what the branch already holds, and do not redo finished work. If you cannot load the skill, submit "blocked".
+
+${contract(payload)} End the summary with every "Ruling:" line from your ledger.`;
+
+const taskBrief = (payload, prompts, task, files) =>
+  `${fill(prompts.implementer, {
+    "Task N: [task name]": `Task ${task.number}: ${task.title}`,
+    "[BRIEF_FILE]": files.brief,
+    "[Scene-setting: where this fits, dependencies, architectural context]": `This is one task of an approved plan. Earlier tasks are committed on the branch; \`git log ${payload.base}..HEAD\` shows what they built.`,
+    "[directory]": payload.checkout,
+    "[REPORT_FILE]": files.report,
+  })}
+
+${contract(payload)}`;
+
+const runImplementer = function* (payload, name, tier, brief, choices) {
   let result = yield* agent(name, {
     project: payload.project,
     ...modelFor(payload, "implementer", tier),
-    brief: implementerBrief(payload, task),
+    brief,
     returns: Implemented,
     timeout: "3 hours",
   });
@@ -204,7 +328,88 @@ const runImplementer = function* (payload, name, tier, task, choices) {
   return { skipped: false, summary: result.value.summary, thread: result.thread };
 };
 
-const implement = function* (run, payload, tasks) {
+const told = (finding) =>
+  `${finding.title}${finding.location ? ` (${finding.location})` : ""}: ${finding.detail}`;
+
+const reviewTask = function* (payload, prompts, task, files, implementer) {
+  const n = task.number;
+  const outcome = { fixRounds: 0, parked: [], minors: [], cannotVerify: [] };
+  let range = yield* facts(`package-${n}`, () => reviewPackage(payload, files.base));
+  if (!range.diff) return outcome;
+
+  const review = yield* agent(`review-task-${n}`, {
+    project: payload.project,
+    ...modelFor(payload, "task-reviewer", task.tier),
+    brief: `${fill(prompts.taskReviewer, {
+      "[BRIEF_FILE]": files.brief,
+      "[GLOBAL_CONSTRAINTS]": `The "Global Constraints" section of ${payload.plan}, when it has one, and the spec ${payload.spec}.`,
+      "[REPORT_FILE]": files.report,
+      "[BASE_SHA]": range.base,
+      "[HEAD_SHA]": range.head,
+      "[DIFF_FILE]": range.diff,
+    })}\n\nWork from: ${payload.checkout}\n\nSubmit the report as data as well: one entry per issue, a spec gap included, with "planMandated" true when the plan or the brief explicitly requires what you flag, and each "Cannot verify from diff" item in "cannotVerify".`,
+    returns: TaskReview,
+    timeout: "1 hour",
+  });
+  const serious = review.value.findings.filter((finding) => finding.severity !== "minor");
+  outcome.cannotVerify = [...review.value.cannotVerify];
+  outcome.minors = review.value.findings.filter((finding) => finding.severity === "minor").map(told);
+  outcome.parked = serious.filter((finding) => finding.planMandated).map((finding) => `plan-mandated: ${told(finding)}`);
+  let open = serious.filter((finding) => !finding.planMandated).map(told);
+
+  let thread = implementer;
+  while (open.length > 0 && outcome.fixRounds < TASK_FIX_ROUNDS) {
+    const round = ++outcome.fixRounds;
+    const findings = open.map((finding) => `- ${finding}`).join("\n");
+    const fresh = round === RESUMED_FIX_ROUNDS + 1;
+    const fixed = yield* agent(`fix-task-${n}-${round}`, {
+      ...(fresh
+        ? {
+            project: payload.project,
+            ...modelFor(payload, "implementer", TIERS[Math.min(TIERS.indexOf(task.tier) + 1, TIERS.length - 1)]),
+          }
+        : { thread }),
+      brief: fresh
+        ? `A prior implementer attempted Task ${n} ${round - 1} times; you own it now. Read the report file for what was tried.\n\nTask brief: ${files.brief}\nReport file: ${files.report}. Append your fix report to it: what you changed, the covering tests you ran, the command and the output.\n\nOpen findings:\n${findings}\n\n${contract(payload)}`
+        : `The task review left these findings open. Fix them as "After Review Findings" says.\n\n${findings}\n\n${IMPLEMENTED_RULES}`,
+      returns: Implemented,
+      timeout: "2 hours",
+    });
+    thread = fixed.thread;
+    if (fixed.value.status === "blocked") {
+      const reason = fixed.value.blocked ?? "no reason given";
+      outcome.parked.push(...open.map((finding) => `the fixer was blocked (${reason.slice(0, 200)}): ${finding}`));
+      return outcome;
+    }
+    const fix = yield* facts(`package-${n}-fix-${round}`, () => reviewPackage(payload, range.head));
+    if (!fix.diff) continue;
+    const again = yield* agent(`re-review-task-${n}-${round}`, {
+      project: payload.project,
+      ...modelFor(payload, "re-reviewer", "mechanical"),
+      brief: `${fill(prompts.reReviewer, {
+        "[BRIEF_FILE]": files.brief,
+        "[FINDINGS]": findings,
+        "[REPORT_FILE]": files.report,
+        "[FIX_BASE_SHA]": fix.base,
+        "[HEAD_SHA]": fix.head,
+        "[DIFF_FILE]": fix.diff,
+      })}\n\nWork from: ${payload.checkout}\n\nSubmit the report as data as well: in "open" every finding that is NOT ADDRESSED, word for word as listed; new breakage in "breakage"; out-of-scope observations in "outOfScope".`,
+      returns: ReReview,
+      timeout: "1 hour",
+    });
+    const broken = again.value.breakage.filter((finding) => finding.severity !== "minor");
+    outcome.minors.push(
+      ...again.value.outOfScope,
+      ...again.value.breakage.filter((finding) => finding.severity === "minor").map(told),
+    );
+    open = [...again.value.open, ...broken.map(told)];
+    range = fix;
+  }
+  outcome.parked.push(...open.map((finding) => `open after ${TASK_FIX_ROUNDS} fix rounds: ${finding}`));
+  return outcome;
+};
+
+const implement = function* (run, payload, prompts, tasks) {
   const retry = {
     value: "retry",
     description: "Try again; give what it needs in the reason",
@@ -225,28 +430,46 @@ const implement = function* (run, payload, tasks) {
     const tier = tasks.length
       ? TIERS[Math.max(...tasks.map((task) => TIERS.indexOf(task.tier)))]
       : "integration";
-    const outcome = yield* runImplementer(payload, "implement", tier, null, [retry, end]);
+    const outcome = yield* runImplementer(payload, "implement", tier, nativeBrief(payload), [retry, end]);
     const entries = [entry("plan", "The whole plan", tier, outcome)];
     yield* writeLedger("ledger-implement", run, payload, entries);
     if (outcome.stopped) return yield* stop(outcome.stopped);
     return { entries, thread: outcome.thread, skipped: [] };
   }
 
-  const first = payload.startAtTask
-    ? tasks.findIndex((task) => task.number === payload.startAtTask)
-    : 0;
+  const workspace = yield* facts("workspace", () => ({ dir: sdd(payload, "sdd-workspace", payload.plan) }));
+  const first =
+    payload.startAtTask === undefined
+      ? 0
+      : tasks.findIndex((task) => task.number === payload.startAtTask);
   const entries = [];
   const skipped = [];
   for (const task of tasks.slice(first)) {
-    const outcome = yield* runImplementer(payload, `implement-task-${task.number}`, task.tier, task, [
-      retry,
-      { value: "skip", description: "Go on without this task" },
-      end,
-    ]);
-    entries.push(entry(`task-${task.number}`, task.title, task.tier, outcome));
-    yield* writeLedger(`ledger-implement-${task.number}`, run, payload, entries);
+    const n = task.number;
+    const files = yield* facts(`brief-${n}`, () => {
+      const brief = path.join(workspace.dir, `task-${n}-brief.md`);
+      sdd(payload, "task-brief", payload.plan, String(n), brief);
+      return {
+        brief,
+        report: path.join(workspace.dir, `task-${n}-report.md`),
+        base: git(payload, "rev-parse", "HEAD"),
+      };
+    });
+    const outcome = yield* runImplementer(
+      payload,
+      `implement-task-${n}`,
+      task.tier,
+      taskBrief(payload, prompts, task, files),
+      [retry, { value: "skip", description: "Go on without this task" }, end],
+    );
+    const review =
+      outcome.stopped || outcome.skipped
+        ? {}
+        : yield* reviewTask(payload, prompts, task, files, outcome.thread);
+    entries.push({ ...entry(`task-${n}`, task.title, task.tier, outcome), ...review });
+    yield* writeLedger(`ledger-implement-${n}`, run, payload, entries);
     if (outcome.stopped) return yield* stop(outcome.stopped);
-    if (outcome.skipped) skipped.push(`Task ${task.number}: ${task.title}`);
+    if (outcome.skipped) skipped.push(`Task ${n}: ${task.title}`);
   }
   return { entries, thread: undefined, skipped };
 };
@@ -263,13 +486,16 @@ const inspect = function* (payload, roles, role, task) {
   let result = yield* agent(role, {
     project: payload.project,
     ...modelFor(payload, role),
-    brief: `${role === "branch-reviewer" ? BRANCH_REVIEWER : roles[role]}\n\n## This run\n\n${workContext(payload)}\n\n${task}\n\n${REPORT_RULES}`,
+    brief: `${roles[role]}\n\n## This run\n\n${workContext(payload)}\n\n${task}\n\n${REPORT_RULES}`,
     returns: Report,
     timeout: "2 hours",
   });
 
-  for (let attempt = 1; result.value.verdict === "blocked" && attempt <= BLOCKED_RETRIES; attempt++) {
+  for (let attempt = 1; result.value.verdict === "blocked"; attempt++) {
     const reason = result.value.blocked ?? "no reason given";
+    if (attempt > BLOCKED_RETRIES) {
+      return yield* stop(`${role} is still blocked: ${reason.slice(0, 200)}`);
+    }
     const answer = yield* ask(`blocked-${role}-${attempt}`, {
       kind: "blocked",
       title: `${role} is blocked: ${reason.slice(0, 400)}`,
@@ -284,7 +510,7 @@ const inspect = function* (payload, roles, role, task) {
       ],
       data: { role, blocked: reason },
     });
-    const choice = Option.isNone(answer) ? "skip" : answer.value.choice;
+    const choice = Option.isNone(answer) ? "stop" : answer.value.choice;
     if (choice === "stop") return yield* stop(`${role} is blocked: ${reason.slice(0, 200)}`);
     if (choice === "skip") break;
     result = yield* agent(`${role}-retry-${attempt}`, {
@@ -306,76 +532,128 @@ const collect = (stage, role, result) =>
     thread: result.thread,
   }));
 
+const RULING_CHOICES = [
+  { value: "change-code", description: "Fix it in the code, as the finding describes" },
+  { value: "instruct", description: "Handle it another way; say how in the reason", requireReason: true },
+  { value: "dismiss", description: "Not a problem; nothing changes" },
+  { value: "defer", description: "Real, but leave it open for later" },
+];
+
+const rule = function* (name, finding, said) {
+  const answer = yield* ask(name, {
+    kind: "ruling",
+    title: `${finding.title} (${finding.severity}, ${finding.role}). ${said}`,
+    choices: RULING_CHOICES,
+    data: finding,
+  });
+  const owner = Option.isNone(answer) ? "defer" : answer.value.choice;
+  const ownerReason = Option.isNone(answer) ? null : (answer.value.reason ?? null);
+  return { owner, ownerReason };
+};
+
+const ordered = (finding, { owner, ownerReason }) => ({
+  ...finding,
+  ownerRuling:
+    owner === "change-code"
+      ? `fix it in the code as the finding describes${ownerReason ? `. ${ownerReason}` : ""}`
+      : ownerReason,
+});
+
+const acts = (owner) => owner === "change-code" || owner === "instruct";
+
 const fixRound = function* (payload, stage, findings, fixer) {
-  if (findings.length === 0) return { entries: [], fixer };
+  const decided = new Map();
+  const toFix = [];
+  for (const finding of findings) {
+    if (!finding.needsOwner) {
+      toFix.push(finding);
+      continue;
+    }
+    const ruling = yield* rule(
+      `owner-${stage}-${finding.id}`,
+      finding,
+      "The reviewer says the fix depends on your decision.",
+    );
+    decided.set(finding.id, ruling);
+    if (acts(ruling.owner)) toFix.push(ordered(finding, ruling));
+  }
+  if (toFix.length === 0) {
+    return {
+      entries: findings.map((finding) => ({ ...finding, ruling: null, reason: null, duplicateOf: null, ...decided.get(finding.id) })),
+      fixer,
+    };
+  }
 
   const fixed = yield* agent(`fix-${stage}`, {
     ...(fixer ? { thread: fixer } : { project: payload.project, ...modelFor(payload, "fixer") }),
-    brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Follow the repository's instructions and add no attribution lines to commits. ${guard('give that finding the ruling "needs-owner"')}
+    brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Take each one the way the skill superpowers:receiving-code-review says: check it against the code before you change anything. Follow the repository's instructions and add no attribution lines to commits. ${guard('give that finding the ruling "needs-owner"')}
 
 ${workContext(payload)}
 
 For every finding, return one ruling under its id: "fixed" when you fixed it, "rejected" when the finding is wrong or the fix would make the code worse, and "needs-owner" when it depends on a decision that belongs to the owner. Give the reason in one or two plain sentences. When two findings describe the same problem, fix it once, and give the later one "duplicateOf" with the first one's id and the same ruling.
 
-${describe(findings)}`,
+${describe(toFix)}`,
     returns: Rulings,
     timeout: "3 hours",
   });
 
   const byId = new Map(fixed.value.rulings.map((r) => [r.id, r]));
   const entries = [];
-  const ordered = [];
+  const afterwards = [];
   for (const finding of findings) {
+    const early = decided.get(finding.id);
+    if (early && !acts(early.owner)) {
+      entries.push({ ...finding, ruling: null, reason: null, duplicateOf: null, ...early });
+      continue;
+    }
     const ruling = byId.get(finding.id) ?? { ruling: "needs-owner", reason: "The fixer gave no ruling." };
     const duplicateOf = ruling.duplicateOf && byId.has(ruling.duplicateOf) ? ruling.duplicateOf : null;
-    let owner = null;
-    let ownerReason = null;
-    if (ruling.ruling !== "fixed" && !duplicateOf) {
-      const answer = yield* ask(`rule-${stage}-${finding.id}`, {
-        kind: "ruling",
-        title: `${finding.title} (${finding.severity}, ${finding.role}). Fixer: ${ruling.ruling}. ${ruling.reason}`,
-        choices: [
-          { value: "change-code", description: "Fix it in the code, as the finding describes" },
-          {
-            value: "instruct",
-            description: "Handle it another way; say how in the reason",
-            requireReason: true,
-          },
-          { value: "dismiss", description: "Not a problem; nothing changes" },
-          { value: "defer", description: "Real, but leave it open for later" },
-        ],
-        data: finding,
-      });
-      owner = Option.isNone(answer) ? "defer" : answer.value.choice;
-      ownerReason = Option.isNone(answer) ? null : (answer.value.reason ?? null);
-      if (owner === "change-code" || owner === "instruct") {
-        ordered.push({
-          ...finding,
-          ownerRuling:
-            owner === "change-code"
-              ? `fix it in the code as the finding describes${ownerReason ? `. ${ownerReason}` : ""}`
-              : ownerReason,
-        });
-      }
+    let late = early ?? { owner: null, ownerReason: null };
+    if (!early && ruling.ruling !== "fixed" && !duplicateOf) {
+      late = yield* rule(`rule-${stage}-${finding.id}`, finding, `Fixer: ${ruling.ruling}. ${ruling.reason}`);
+      if (acts(late.owner)) afterwards.push(ordered(finding, late));
     }
-    entries.push({
-      ...finding,
-      ruling: ruling.ruling,
-      reason: ruling.reason,
-      duplicateOf,
-      owner,
-      ownerReason,
-    });
+    entries.push({ ...finding, ruling: ruling.ruling, reason: ruling.reason, duplicateOf, ...late });
   }
 
-  if (ordered.length > 0) {
+  if (afterwards.length > 0) {
     yield* agent(`fix-${stage}-ordered`, {
       thread: fixed.thread,
-      brief: `The owner ruled on these findings. Do what each ruling says, and commit what you change.\n\n${describe(ordered)}`,
+      brief: `The owner ruled on these findings. Do what each ruling says, and commit what you change.\n\n${describe(afterwards)}`,
       timeout: "2 hours",
     });
   }
   return { entries, fixer: fixed.thread };
+};
+
+const recheckReview = function* (payload, prompts, base, entries) {
+  const changed = entries.filter((entry) => wasChanged(entry) && !entry.duplicateOf);
+  if (changed.length === 0) return entries;
+  const fix = yield* facts("package-review-fix", () => reviewPackage(payload, base));
+  const verdicts = new Map();
+  if (fix.diff) {
+    const again = yield* agent("recheck-review", {
+      project: payload.project,
+      ...modelFor(payload, "re-reviewer", "integration"),
+      brief: `${fill(prompts.reReviewer, {
+        "[BRIEF_FILE]": payload.plan,
+        "[FINDINGS]": describe(changed),
+        "[REPORT_FILE]": "there is none for this round; judge the fix from the diff",
+        "[FIX_BASE_SHA]": fix.base,
+        "[HEAD_SHA]": fix.head,
+        "[DIFF_FILE]": fix.diff,
+      })}\n\nWork from: ${payload.checkout}\n\nSubmit the verdicts as data as well, every finding under its id: "closed" for ADDRESSED, "open" for NOT ADDRESSED, and "partly" when the fault it named is gone but something of it is left. For "partly" and "open", say in "remains" what is left, in one sentence.`,
+      returns: Recheck,
+      timeout: "1 hour",
+    });
+    for (const finding of again.value.findings) verdicts.set(finding.id, finding);
+  }
+  const unseen = { status: "open", remains: fix.diff ? "The recheck did not report on it." : "The fixer committed nothing." };
+  return entries.map((entry) => {
+    if (!changed.includes(entry)) return entry;
+    const verdict = verdicts.get(entry.id) ?? unseen;
+    return { ...entry, recheck: verdict.status, remains: verdict.remains ?? null };
+  });
 };
 
 const writeLedger = (name, run, payload, entries) =>
@@ -421,6 +699,8 @@ workflow(
       ),
     );
 
+    const prompts = yield* facts("superpowers", () => templates(request.superpowers));
+
     let payload = request;
     let built = { entries: [], thread: undefined, skipped: [] };
     if (request.execution) {
@@ -441,11 +721,11 @@ workflow(
             `No task found in ${request.plan}. Each task needs a heading "### Task <n>: <title>".`,
           );
         }
-        if (request.startAtTask && !tasks.some((task) => task.number === request.startAtTask)) {
+        if (request.startAtTask !== undefined && !tasks.some((task) => task.number === request.startAtTask)) {
           return yield* stop(`${request.plan} has no Task ${request.startAtTask} to start at.`);
         }
       }
-      built = yield* implement(run, request, tasks);
+      built = yield* implement(run, request, prompts, tasks);
       if (built.skipped.length > 0) {
         const note = `These plan tasks were skipped on the owner's decision: ${built.skipped.join("; ")}. Do not implement them and do not report their absence.`;
         payload = {
@@ -459,13 +739,31 @@ workflow(
       ...(payload.branchReview || payload.execution ? ["branch-reviewer"] : []),
       ...payload.reviews,
     ];
+    const briefs = { ...roles };
+    if (reviewers.includes("branch-reviewer")) {
+      const whole = yield* facts("package-branch", () =>
+        reviewPackage(payload, git(payload, "merge-base", payload.base, "HEAD")),
+      );
+      if (!whole.diff) return yield* stop(`${payload.branch} has no commit over ${payload.base} to review.`);
+      const carried = built.entries.flatMap((entry) => [
+        ...(entry.parked ?? []).map((line) => `- ${entry.id}, parked: ${line}`),
+        ...(entry.minors ?? []).map((line) => `- ${entry.id}, minor: ${line}`),
+        ...(entry.cannotVerify ?? []).map((line) => `- ${entry.id}, not verified from its diff: ${line}`),
+      ]);
+      briefs["branch-reviewer"] = `${fill(prompts.codeReviewer, {
+        "[DESCRIPTION]": `The branch ${payload.branch}, which implements the plan below.`,
+        "[PLAN_OR_REQUIREMENTS]": `Plan: ${payload.plan}\nSpec: ${payload.spec}`,
+        "[BASE_SHA]": whole.base,
+        "[HEAD_SHA]": whole.head,
+      })}\n\nThe range is packaged in one file, ${whole.diff}: read it instead of running the git commands above.${carried.length > 0 ? `\n\nThe task reviews left these for you; decide which must be fixed before the branch merges, and report those as findings:\n${carried.join("\n")}` : ""}\n\nIn the data you submit, Critical is "critical", Important is "high" and Minor is "low".`;
+    }
     const reviews = reviewers.length
       ? yield* Effect.all(
           reviewers.map((role) =>
             Effect.gen(function* () {
               return yield* inspect(
                 payload,
-                roles,
+                briefs,
                 role,
                 role === "design-system-reviewer" && payload.visualSpec
                   ? `Review the whole branch. Visual spec: ${payload.visualSpec}`
@@ -479,7 +777,12 @@ workflow(
     const reviewFindings = reviews.flatMap((result, index) =>
       collect("review", reviewers[index], result),
     );
-    const reviewed = yield* fixRound(payload, "review", reviewFindings, built.thread);
+    const beforeFix = yield* facts("head-review", () => ({ head: git(payload, "rev-parse", "HEAD") }));
+    const fixedReview = yield* fixRound(payload, "review", reviewFindings, built.thread);
+    const reviewed = {
+      fixer: fixedReview.fixer,
+      entries: yield* recheckReview(payload, prompts, beforeFix.head, fixedReview.entries),
+    };
     yield* writeLedger("ledger-review", run, payload, [...built.entries, ...reviewed.entries]);
 
     const verifiers = payload.rendered ? VERIFIERS : ["qa-verifier"];
@@ -541,11 +844,16 @@ workflow(
         .filter(({ result }) => result.value.verdict === "blocked")
         .map(({ stage, result }) => `${stage}: ${result.value.blocked ?? "no reason given"}`),
     };
-    let integration = payload.integration;
+    const gaps = [
+      ...summary.skipped.map((stage) => `skipped ${stage}`),
+      ...(summary.open > 0 ? [`${summary.open} finding(s) open`] : []),
+      ...summary.partly.map((finding) => `partly fixed: ${finding}`),
+    ];
+    let integration = gaps.length > 0 && payload.integration === "pull request" ? "ask" : payload.integration;
     if (integration === "ask") {
       const answer = yield* ask("integration", {
         kind: "integration",
-        title: `The work on ${payload.branch} is verified. How should it be integrated?`,
+        title: `The work on ${payload.branch} is ${gaps.length > 0 ? `not fully verified (${gaps.join("; ").slice(0, 300)})` : "verified"}. How should it be integrated?`,
         choices: [
           { value: "pull-request", description: "Push the branch and open a pull request" },
           { value: "keep", description: "Leave the branch as it is" },

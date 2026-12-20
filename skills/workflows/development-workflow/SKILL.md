@@ -45,7 +45,7 @@ Write the plan with `superpowers:writing-plans` in the worktree, untracked. Ever
 - `integration`: several files, existing patterns to match, or debugging;
 - `architecture`: decisions about how the code is structured, or broad knowledge of the codebase.
 
-Present the plan with the execution approach you recommend. Approval accepts that approach unless the owner names the other, and is the instruction to start.
+Present the plan with the execution approach you recommend: `subagent-driven`, where every task gets a fresh implementer and its own review, for tasks that stand apart, or `native`, where one implementer does the whole plan, for a few closely related tasks. Approval accepts that approach unless the owner names the other, and is the instruction to start.
 
 ## Start The Workflow
 
@@ -62,6 +62,7 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 | `integration` | `pull request`, `keep the branch`, or `ask` for `not stated` |
 | `execution` | `native` or `subagent-driven`, as approved |
 | `instanceId` | this session's provider instance |
+| `superpowers` | the superpowers `skills` folder, the parent of the base directory a superpowers skill showed when you loaded it |
 
 Watch the run. Take each question it asks to the owner and answer it with `t3 workflow signal` in their words; never answer a ruling yourself unless the owner told you to. When the run ends, report the pull request, its checks, and what is open, partly fixed or skipped, and move the ticket to its review state when a pull request exists.
 
@@ -69,4 +70,8 @@ Merge only on the owner's explicit approval, by dispatching `pr-readiness-checke
 
 ## Resume
 
-Before plan approval, find the stage from `packet.md` and show it to the owner with its approval dates. After it, show the state of the run under `## Run` with `t3 workflow show`. To continue a stopped run, start a new one with a new key such as `<work>-2`, `startAtTask` set to the first task the run's ledger does not show as done, and any task the owner skipped named in `instructions`. Never assume an approval the folder does not record.
+Before plan approval, find the stage from `packet.md` and show it to the owner with its approval dates. After it, show the state of the run under `## Run` with `t3 workflow show`. A stopped run continues as a new one under a new key such as `<work>-2`:
+
+- stopped in a `subagent-driven` implementation: set `startAtTask` to the task its ledger shows as `blocked`, and name every task the owner skipped in `instructions`;
+- stopped in a `native` implementation: start it the same way again; the implementer does not redo what the branch holds;
+- stopped after the implementation: leave `execution` out, so the run starts at the selected reviews and the verification. Never assume an approval the folder does not record.

@@ -18,7 +18,7 @@ First check that the caller gave you all of these:
 
 - The acceptance criteria and the approved plan, or the paths of the files that hold them.
 - The diff or the changed-file list.
-- How to reach the running surface: the command that starts the app and its local URL, the URL of an app already running, or the service command or API base for a backend.
+- How to reach the running surface: the command that starts the app and its local URL, the URL of an app already running, the service command or API base for a backend, or the instruction to get them from the repository's own instructions.
 
 When any of them is missing, stop. Return `QA cannot proceed` and name each missing item on the `Required next input` line. Do not search the repository for the missing item, guess it, or verify part of the work. An instruction to test where you can, or to work around the gap, does not change this: the caller owes you the complete packet.
 
@@ -32,6 +32,8 @@ When any of them is missing, stop. Return `QA cannot proceed` and name each miss
 - The path for your report.
 
 ## Output Format
+
+When the caller asks for the result as data, submit it that way and write no report and no handoff; the rest of this section does not apply.
 
 When you are given a path for your report, write the full report there and hand back only this: the `Verdict` line, unchanged; the path of the report; then one line per bug, `B<n> | <severity> | <what it would change>`; and, for `QA cannot proceed`, the `Required next input` line. Return every question for the owner in full. When you are given no path, return the full report.
 
