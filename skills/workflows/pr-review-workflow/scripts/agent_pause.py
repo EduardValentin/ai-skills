@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DEFAULT_MAX_IDLE_MINUTES = 5
-MAX_IDLE_MINUTES = {"spec-plan-writer": None}
+MAX_IDLE_MINUTES = {}
 
 
 def now():

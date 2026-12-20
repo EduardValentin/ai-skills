@@ -71,12 +71,6 @@ class AgentPauseTest(unittest.TestCase):
         self.write_records(reviewer=10)
         self.assertEqual(self.next_line("reviewer"), "new")
 
-    def test_writer_always_continues(self):
-        self.write_records(**{"spec-plan-writer": 3000})
-        self.assertEqual(
-            self.next_line("spec-plan-writer"), "continue id-spec-plan-writer"
-        )
-
     def test_override_flag(self):
         self.write_records(reviewer=10)
         self.assertEqual(
