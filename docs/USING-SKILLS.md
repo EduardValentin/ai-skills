@@ -108,5 +108,3 @@ run it only after pull-request creation has been explicitly approved.
 ## Next Steps
 
 - Read [Creating skills](CREATING-SKILLS.md) to add or change a skill.
-- Read [Evaluation](EVALUATION.md) to understand how skill behavior and pickup
-  are assessed.

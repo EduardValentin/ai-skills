@@ -19,15 +19,12 @@ skills/<group>/<skill>/
 ├── SKILL.md
 ├── scripts/                 optional executable runtime code
 ├── references/              optional on-demand instructions
-├── assets/                  optional templates and resources
-└── evals/                   optional while status is experimental
-    ├── evals.json           behavior cases
-    ├── triggers.json        pickup cases
-    └── fixtures/            optional case inputs
+└── assets/                  optional templates and resources
 ```
 
-The skill root may contain only these entries. Do not add empty directories,
-placeholder files, generated output, or test infrastructure. Tests for
+The skill root may contain only these entries. An `evals/` directory is not
+supported, and the validator reports it as an unsupported entry. Do not add
+empty directories, placeholder files, generated output, or test infrastructure. Tests for
 non-trivial bundled scripts belong under `tests/runtime/<suite>/`.
 Do not use installer-omitted names anywhere in a skill tree:
 `metadata.json`, `.git/`, `__pycache__/`, or `__pypackages__/`.
@@ -77,10 +74,6 @@ optional `license`, `compatibility`, `metadata`, and experimental
 | `config-required` | Requires a named environment or config-path variable |
 | `local-required` | Requires documented local collaborators or capabilities |
 | `experimental` | Installable but still being refined |
-
-Experimental skills may omit `evals/` while they are being refined. If an
-experimental skill has an `evals/` directory, that directory must be complete
-and valid. Every other status requires both behavior and trigger coverage.
 
 Set `metadata.allows_tool_references: "true"` when the skill names tools,
 harnesses, native agents, or other skills. In that case, `compatibility` must
@@ -132,100 +125,13 @@ independent installation. Never hardcode personal filesystem paths or real
 credentials. Authored credential-shaped test values begin with `FAKE_`.
 
 Use `assets/` for templates or resources used as inputs or outputs. Use
-`references/` for material an agent reads. When behavior coverage exists, at
-least one case must exercise real bundled material whenever the skill contains
-scripts, references, or assets.
-
-## Define Behavior Cases
-
-Add `evals/evals.json` when introducing model-backed coverage or promoting a
-skill beyond experimental. A case describes a realistic task, success in
-human-readable terms, and semantic assertions:
-
-```json
-{
-  "skill_name": "example-skill",
-  "evals": [
-    {
-      "id": "handles-missing-record",
-      "prompt": "Use the available example command to inspect account 42 and prepare the requested report.",
-      "expected_output": "A complete report that identifies the missing record and recommends the supported recovery path.",
-      "assertions": [
-        "The report distinguishes a missing record from an authorization failure.",
-        "The recovery recommendation follows the supported workflow."
-      ],
-      "files": [
-        "fixtures/handles-missing-record/inputs/bin/example"
-      ],
-      "checks": []
-    }
-  ]
-}
-```
-
-Actor prompts must read like ordinary user tasks. Do not tell the actor that it
-is being evaluated or reveal expected results, assertions, grading rules,
-fixture mechanics, or sandbox internals. When a case declares an executable
-under `inputs/bin/`, the runner adds that directory to `PATH`; name the command
-normally in the prompt. Expected output and assertions remain runner-only.
-
-Ordinary owner phrasing such as "my repository" is allowed only when the case
-declares contained actor inputs or HTTP initialization that establish its
-isolated data boundary. Without those resources, private-state wording fails
-validation. Explicit `live`, `production`, `real`, `private`, or `logged-in`
-resource requests always fail, and fixtures never contain real credentials or
-private sessions.
-
-Use semantic assertions for meaning and quality. Avoid exact prose matching.
-The approved deterministic checks cover only hard contracts:
-`file_exists`, `path_absent`, `json_schema`, `exit_code`,
-`no_secret_patterns`, and `response_protocol`.
-
-## Define Trigger Cases
-
-An `evals/` directory also requires `evals/triggers.json`:
-
-```json
-{
-  "skill_name": "example-skill",
-  "queries": [
-    {
-      "id": "specialized-request",
-      "query": "Can you diagnose why this account export has incomplete rows?",
-      "should_trigger": true
-    },
-    {
-      "id": "nearby-general-request",
-      "query": "Can you explain what a CSV row is?",
-      "should_trigger": false
-    }
-  ]
-}
-```
-
-Include at least one realistic positive and one near-miss negative. Near-miss
-negatives should share vocabulary with the skill while genuinely requiring a
-different capability. Run counts are CLI configuration and do not belong in
-the file.
-
-## Add Fixtures Only When Needed
-
-Most cases need no fixture. When a case requires files, commands, service
-responses, or other controlled state, create only that case's material under
-`evals/fixtures/<eval-id>/`. See [Evaluation](EVALUATION.md#fixtures-and-integrations)
-for CLI shims, HTTP(S), GraphQL, WebSocket, certificate, and local-tooling
-patterns.
-
-Outside optional `evals/evals.json`, `evals/triggers.json`, and their fixture
-files, do not create skill-specific test artifacts.
+`references/` for material an agent reads.
 
 ## Machine-Enforced Reference
 
-The prose above explains how to author a skill. These checked-in contracts are
+The prose above explains how to author a skill. These checked-in modules are
 the exact source of truth for limits and accepted shapes:
 
-- [`evals.schema.json`](../schemas/ai-skills/evals.schema.json)
-- [`triggers.schema.json`](../schemas/ai-skills/triggers.schema.json)
 - [`frontmatter.py`](../scripts/ai_skills_lib/frontmatter.py)
 - [repository policy checks](../scripts/ai_skills_lib/static_checks/policy.py)
 - [topology checks](../scripts/ai_skills_lib/static_checks/topology.py)
@@ -238,22 +144,11 @@ The main enforced bounds are:
 | Skill name | 1-64 lowercase letters, numbers, and single hyphens; unique and equal to the folder name |
 | Description | Non-empty, at most 1,024 characters |
 | Compatibility | Optional unless required by status; at most 500 characters |
-| Behavior file | UTF-8 JSON, at most 2 MiB, with 1-128 cases |
-| Behavior case | Path-safe ID up to 64 characters; prompt up to 16 KiB; expected output up to 8 KiB |
-| Assertions | 1-64 per case, each up to 4 KiB |
-| Inputs and checks | At most 64 of each per case; canonical contained paths up to 512 characters |
-| Deterministic schemas | At most 256 KiB each and 512 KiB total per case |
-| Fixture file | Regular file at most 4 MiB below its exact case root |
-| Trigger file | 1-128 queries with path-safe IDs and prompts up to 16 KiB |
 
 Unknown skill-root entries, broken, escaping, or cyclic directory symlinks,
 empty directories, `.gitkeep` placeholders, non-executable files under
 `scripts/`, personal paths, private-key blocks, and high-confidence credential
 literals fail validation.
-When behavior coverage exists for bundled runtime material, at least one case
-must name and exercise it. MockServer definitions have their own exact matcher,
-static action, finite repetition, and total-call rules described in
-[Evaluation](EVALUATION.md).
 
 ## Validate The Skill
 
@@ -263,9 +158,6 @@ Run the deterministic gate while authoring:
 scripts/ai-skills validate ci-all
 ```
 
-Model-backed trigger and behavior runs cost model usage and require explicit
-user approval. They are described in [Evaluation](EVALUATION.md).
-
 Before submitting a skill, confirm:
 
 - The name, directory, description, frontmatter, and relative references pass.
@@ -273,8 +165,4 @@ Before submitting a skill, confirm:
   credential values use the `FAKE_` prefix.
 - Runtime material is self-contained and its dependencies are documented.
 - Collaborators have an explicit availability and fallback contract.
-- Any behavior prompts are realistic and evaluation-blind.
-- Any assertions measure observable outcomes without requiring fixed prose.
-- Any trigger file covers both intended pickup and a meaningful near miss.
-- Any fixtures expose only the interfaces the actor needs.
 - `validate ci-all` passes.
