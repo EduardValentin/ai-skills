@@ -47,18 +47,6 @@ from scripts.ai_skills_lib.authored_content import render_safe_diagnostic_text
 from scripts.ai_skills_lib.issues import print_grouped_issues
 
 
-def run_all_evaluation_harness(*args, **kwargs):
-    from scripts.ai_skills_lib.all_validation import run_all_evaluation_harness as run
-
-    return run(*args, **kwargs)
-
-
-def run_behavior_eval_harness(*args, **kwargs):
-    from scripts.ai_skills_lib.eval_validation import run_behavior_eval_harness as run
-
-    return run(*args, **kwargs)
-
-
 def run_local_install_check(*args, **kwargs):
     from scripts.ai_skills_lib.local_installs import run_local_install_check as run
 
@@ -85,12 +73,6 @@ def run_reference_conformance(*args, **kwargs):
 
 def run_static_validation(*args, **kwargs):
     from scripts.ai_skills_lib.static_validation import run_static_validation as run
-
-    return run(*args, **kwargs)
-
-
-def run_trigger_query_harness(*args, **kwargs):
-    from scripts.ai_skills_lib.trigger_validation import run_trigger_query_harness as run
 
     return run(*args, **kwargs)
 
@@ -250,27 +232,6 @@ def _deterministic_failure_summary(
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "evals" and args.evals_command == "aggregate":
-        from scripts.ai_skills_lib.eval_core import (
-            ResultArtifactError,
-            aggregate_results,
-            benchmark_exit_code,
-            format_benchmark_summary,
-            resolve_external_result_path,
-        )
-
-        try:
-            results_dir = resolve_external_result_path(args.results_dir)
-            print(f"Results: {results_dir}")
-            benchmark = aggregate_results(results_dir, args.grade_source)
-            summary = format_benchmark_summary(benchmark)
-            exit_code = benchmark_exit_code(benchmark)
-        except ResultArtifactError as error:
-            print(f"evals aggregate: FAILED: {error}")
-            return 2
-        print(summary)
-        print("evals aggregate: OK" if exit_code == 0 else "evals aggregate: ASSERTIONS FAILED")
-        return exit_code
     if args.command == "validate" and args.target == "static":
         return _report_validation("validate static", run_static_validation(REPOSITORY_ROOT))
     if args.command == "validate" and args.target == "conformance":
@@ -302,51 +263,6 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("validate ci-all: OK")
         return 0
-    if args.command == "validate" and args.target == "triggers":
-        return run_trigger_query_harness(
-            REPOSITORY_ROOT,
-            harness=args.harness,
-            runs=args.runs,
-            skill_filter=args.skill,
-            query_filter=args.query,
-            results_dir=args.results_dir,
-            max_concurrency=args.max_concurrency,
-        )
-    if args.command == "validate" and args.target == "evals":
-        return run_behavior_eval_harness(
-            REPOSITORY_ROOT,
-            harness=args.harness,
-            skill_filter=args.skill,
-            case_filter=args.case,
-            results_dir=args.results_dir,
-            max_concurrency=args.max_concurrency,
-        )
-    if args.command == "validate" and args.target == "all":
-        try:
-            issues = run_ci_validation(REPOSITORY_ROOT)
-        except RuntimeError as error:
-            print(f"validate all: FAILED: {error}")
-            return 1
-        unit_failed = run_unit_tests(REPOSITORY_ROOT) != 0
-        runtime_failed = run_runtime_validation(REPOSITORY_ROOT) != 0
-        if issues:
-            print_grouped_issues(issues)
-        if issues or unit_failed or runtime_failed:
-            detail = _deterministic_failure_summary(
-                issues=issues,
-                unit_failed=unit_failed,
-                runtime_failed=runtime_failed,
-            )
-            print(f"validate all: DETERMINISTIC CHECKS FAILED ({detail})")
-            return 1
-        return run_all_evaluation_harness(
-            REPOSITORY_ROOT,
-            harness=args.harness,
-            runs=args.runs,
-            skill_filter=args.skill,
-            results_dir=args.results_dir,
-            max_concurrency=args.max_concurrency,
-        )
     if args.command == "check-local-installs":
         return run_local_install_check(
             REPOSITORY_ROOT,

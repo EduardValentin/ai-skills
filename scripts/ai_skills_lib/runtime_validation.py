@@ -32,9 +32,7 @@ MAXIMUM_TEST_TREE_BYTES = 256 * 1024 * 1024
 MAXIMUM_TEST_TREE_DEPTH = 64
 _TEST_SNAPSHOT_DIRECTORIES = (
     "agents",
-    "config",
     "hooks",
-    "schemas",
     "scripts",
     "skills",
     "tests",

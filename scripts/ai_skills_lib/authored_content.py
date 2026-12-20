@@ -6,7 +6,7 @@ import ast
 import codecs
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import io
 import json
 import os
@@ -87,10 +87,6 @@ _URI_PATTERN = re.compile(
     r"\b(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*):/{2}[^\s<>\"']+"
 )
 _FILE_URI_PATTERN = re.compile(r"\bfile:[^\s<>\"']+", re.IGNORECASE)
-_LOCAL_EVAL_RUNTIME_REFERENCE_PATTERN = re.compile(
-    r"(?<![A-Za-z0-9_-])(?:(?:\.{1,2}[/\\])*)evals[/\\]",
-    re.IGNORECASE,
-)
 _PRIVATE_KEY_MARKER_PATTERN = re.compile(
     rf"-----(?P<direction>BEGIN|END) "
     rf"(?P<label>{PRIVATE_KEY_LABEL_PATTERN})-----"
@@ -217,7 +213,6 @@ class AuthoredRepositoryBudget:
             )
 
 
-DEFAULT_MAXIMUM_SECRET_SCAN_BYTES = 8 * 1024 * 1024
 DEFAULT_MAXIMUM_SECRET_FINDINGS = 64
 SENSITIVE_TEXT_REDACTION = "[REDACTED]"
 _DIAGNOSTIC_SOURCE = Path("validation-diagnostic")
@@ -262,10 +257,6 @@ class StrictPathResolution:
     error: OSError | RuntimeError | None
 
 
-class SecretScanLimitError(RuntimeError):
-    """Secret scanning cannot complete within its declared global budget."""
-
-
 @dataclass(frozen=True)
 class SecretScanResult:
     findings: tuple[SecretMatch, ...]
@@ -277,135 +268,10 @@ class SecretScanResult:
 
 
 @dataclass(frozen=True)
-class DurableTextResult:
-    """Bounded text plus whether the source had to be changed for durability."""
-
-    text: str
-    transformed: bool
-    minimum_finding_count: int
-    finding_count_truncated: bool
-    boundary_uncertain: bool
-    scan_incomplete: bool
-    size_truncated: bool
-
-
-@dataclass(frozen=True)
 class _SensitiveCandidate:
     start: int
     end: int
     pattern: SecretPattern
-
-
-@dataclass
-class SecretScanBudget:
-    """One byte and finding budget shared across a complete evidence set."""
-
-    maximum_bytes: int = DEFAULT_MAXIMUM_SECRET_SCAN_BYTES
-    maximum_findings: int = DEFAULT_MAXIMUM_SECRET_FINDINGS
-    scanned_bytes: int = 0
-    retained_findings: int = 0
-    finding_limit_reached: bool = False
-    _decoder_steps: list[int] = field(
-        default_factory=lambda: [_MAX_PYTHON_DECODER_EVALUATION_STEPS],
-        init=False,
-        repr=False,
-    )
-
-    def __post_init__(self) -> None:
-        if self.maximum_bytes <= 0 or self.maximum_findings <= 0:
-            raise ValueError("secret scan limits must be positive")
-
-    def scan(self, text: str, source: Path) -> SecretScanResult:
-        if self.finding_limit_reached:
-            raise SecretScanLimitError("secret scan finding limit was already reached")
-        try:
-            size = len(text.encode("utf-8"))
-        except (UnicodeEncodeError, MemoryError) as error:
-            raise SecretScanLimitError("secret scan input could not be bounded") from error
-        if self.scanned_bytes + size > self.maximum_bytes:
-            raise SecretScanLimitError("secret scan exceeds the global byte limit")
-        self.scanned_bytes += size
-        remaining = self.maximum_findings - self.retained_findings
-        if remaining == 0:
-            probe = scan_static_secret_issues(
-                text,
-                source,
-                maximum_findings=1,
-                _decoder_steps=self._decoder_steps,
-            )
-            if probe.minimum_finding_count:
-                self.finding_limit_reached = True
-                return SecretScanResult(
-                    findings=(),
-                    minimum_finding_count=probe.minimum_finding_count,
-                    finding_count_truncated=True,
-                    boundary_uncertain=probe.boundary_uncertain,
-                    durable_text=SENSITIVE_TEXT_QUARANTINE,
-                    transformed=True,
-                )
-            return probe
-        result = scan_static_secret_issues(
-            text,
-            source,
-            maximum_findings=remaining,
-            _decoder_steps=self._decoder_steps,
-        )
-        self.retained_findings += len(result.findings)
-        self.finding_limit_reached = result.finding_count_truncated
-        return result
-
-
-def prepare_durable_sensitive_text(
-    text: str,
-    source: Path,
-    *,
-    maximum_durable_bytes: int,
-    scan_budget: SecretScanBudget | None = None,
-) -> DurableTextResult:
-    """Classify once, derive safe durable text, and enforce a byte limit."""
-    if maximum_durable_bytes <= 0:
-        raise ValueError("durable text byte limit must be positive")
-    budget = scan_budget or SecretScanBudget()
-    try:
-        result = budget.scan(text, source)
-    except SecretScanLimitError:
-        return DurableTextResult(
-            text=SENSITIVE_TEXT_QUARANTINE,
-            transformed=True,
-            minimum_finding_count=0,
-            finding_count_truncated=False,
-            boundary_uncertain=False,
-            scan_incomplete=True,
-            size_truncated=False,
-        )
-
-    durable = result.durable_text
-    try:
-        encoded = durable.encode("utf-8")
-    except (UnicodeEncodeError, MemoryError, SystemError):
-        return DurableTextResult(
-            text=SENSITIVE_TEXT_QUARANTINE,
-            transformed=True,
-            minimum_finding_count=result.minimum_finding_count,
-            finding_count_truncated=result.finding_count_truncated,
-            boundary_uncertain=result.boundary_uncertain,
-            scan_incomplete=True,
-            size_truncated=False,
-        )
-    size_truncated = len(encoded) > maximum_durable_bytes
-    if size_truncated:
-        marker = "[TRUNCATED]"
-        budget_bytes = max(0, maximum_durable_bytes - len(marker))
-        durable = encoded[:budget_bytes].decode("utf-8", errors="ignore") + marker
-    return DurableTextResult(
-        text=durable,
-        transformed=result.transformed or size_truncated,
-        minimum_finding_count=result.minimum_finding_count,
-        finding_count_truncated=result.finding_count_truncated,
-        boundary_uncertain=result.boundary_uncertain,
-        scan_incomplete=False,
-        size_truncated=size_truncated,
-    )
 
 
 def resolve_strict(path: Path) -> StrictPathResolution:
@@ -424,57 +290,6 @@ def authored_file(logical_path: Path, skill_root: Path) -> AuthoredFile | None:
     if not resolved_path.is_file() or not resolved_path.is_relative_to(resolved_root):
         return None
     return AuthoredFile(logical_path=logical_path, resolved_path=resolved_path)
-
-
-def sorted_authored_entries(
-    directory: Path,
-    *,
-    budget: AuthoredRepositoryBudget | None = None,
-    reverse: bool = False,
-) -> list[Path]:
-    """List one directory through a stable handle while charging every entry."""
-    descriptor: int | None = None
-    try:
-        observed = directory.lstat()
-        if stat.S_ISLNK(observed.st_mode) or not stat.S_ISDIR(observed.st_mode):
-            raise AuthoredContentReadError(
-                "authored directory must be a non-symlink directory"
-            )
-        descriptor = os.open(directory, _authored_directory_open_flags())
-        opened = os.fstat(descriptor)
-        expected = _authored_metadata(opened)
-        if _authored_metadata(observed) != expected:
-            raise AuthoredContentReadError(
-                "authored directory changed while being opened"
-            )
-        names: list[str] = []
-        with os.scandir(descriptor) as entries:
-            for entry in entries:
-                if budget is not None:
-                    budget.inspect_entry()
-                names.append(entry.name)
-        final = os.fstat(descriptor)
-        named_final = directory.lstat()
-        if (
-            _authored_metadata(final) != expected
-            or _authored_metadata(named_final) != expected
-        ):
-            raise AuthoredContentReadError(
-                "authored directory changed during enumeration"
-            )
-        return [
-            directory / name
-            for name in sorted(names, reverse=reverse)
-        ]
-    except AuthoredContentReadError:
-        raise
-    except OSError as error:
-        raise AuthoredContentReadError(
-            "authored directory cannot be enumerated safely"
-        ) from error
-    finally:
-        if descriptor is not None:
-            os.close(descriptor)
 
 
 def snapshot_authored_tree(
@@ -1151,7 +966,7 @@ def extract_bundled_paths(
     *,
     maximum_paths: int = 1024,
 ) -> tuple[str, ...]:
-    """Extract clean-looking runtime file paths named in authored eval prose."""
+    """Extract clean-looking runtime file paths named in authored prose."""
     if maximum_paths < 1:
         raise ValueError("bundled path limit must be positive")
     paths: list[str] = []
@@ -1239,25 +1054,6 @@ def _position_is_excluded(
     cursors: tuple[_SortedSpanCursor, ...],
 ) -> bool:
     return any(cursor.contains(position) for cursor in cursors)
-
-
-def contains_local_eval_runtime_reference(content: str | bytes) -> bool:
-    """Return whether actor-visible bytes name local runner-only eval content."""
-    if isinstance(content, bytes):
-        text = content.decode("latin-1")
-    else:
-        text = content
-
-    uri_spans = tuple(
-        match.span()
-        for match in _URI_PATTERN.finditer(text)
-        if match.group("scheme").lower() != "file"
-        and len(match.group("scheme")) != 1
-    )
-    return any(
-        not any(start <= match.start() < end for start, end in uri_spans)
-        for match in _LOCAL_EVAL_RUNTIME_REFERENCE_PATTERN.finditer(text)
-    )
 
 
 def scan_static_secret_issues(
