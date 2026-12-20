@@ -1,4 +1,4 @@
-// The development workflow's stages after implementation, as a T3 Code workflow.
+// The development workflow from an approved plan to a pull request, as a T3 Code workflow.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,7 +6,7 @@ import path from "node:path";
 const { workflow, step, agent, ask, stop, title, pullRequests } = T3;
 
 const AGENTS_DIR = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
-const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/post-implementation");
+const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/development");
 
 const REVIEWERS = ["security-reviewer", "performance-reviewer", "design-system-reviewer"];
 const VERIFIERS = ["qa-verifier", "frontend-auditor"];
@@ -16,9 +16,16 @@ const ROLE_MODELS = {
   "design-system-reviewer": "claude-sonnet-5-5",
   "qa-verifier": "claude-sonnet-5-5",
   "frontend-auditor": "claude-haiku-5-5",
+  "branch-reviewer": "claude-fable-5-2",
   fixer: "claude-opus-5-5",
   "pull-request": "claude-sonnet-5-5",
 };
+const TIER_MODELS = {
+  mechanical: "claude-sonnet-5-5",
+  integration: "claude-opus-5-5",
+  architecture: "claude-fable-5-2",
+};
+const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
 
 const Payload = Schema.Struct({
@@ -30,6 +37,9 @@ const Payload = Schema.Struct({
   plan: Schema.String,
   reviews: Schema.Array(Schema.Literals(REVIEWERS)),
   rendered: Schema.Boolean,
+  execution: Schema.optional(Schema.Literals(["native", "subagent-driven"])),
+  startAtTask: Schema.optional(Schema.Number),
+  model: Schema.optional(Schema.String),
   visualSpec: Schema.optional(Schema.String),
   integration: Schema.Literals(["pull request", "keep the branch"]),
   instanceId: Schema.optional(Schema.String),
@@ -56,6 +66,16 @@ const Report = Schema.Struct({
   findings: Schema.Array(Finding),
   blocked: Schema.optional(Schema.String),
 });
+
+const Implemented = Schema.Struct({
+  status: Schema.Literals(["done", "blocked"]),
+  summary: Schema.String,
+  blocked: Schema.optional(Schema.String),
+});
+
+const PlanTasks = Schema.Array(
+  Schema.Struct({ number: Schema.Number, title: Schema.String, tier: Schema.String }),
+);
 
 const Recheck = Schema.Struct({
   findings: Schema.Array(
@@ -86,6 +106,9 @@ Leave tooling faults out of the findings.`;
 
 const APP_RULES = `Get a running app, a sign-in and test data the way the repository's own instructions say, and use nothing else. Stop and remove what you started before you submit your result. If the repository has no such instructions, or following them does not give you a working app, submit "blocked" and say what is missing.`;
 
+const guard = (instead) =>
+  `Do nothing hard to undo that the plan does not spell out: a data model change or migration, an API contract used outside the repository, deleting user data, or a side effect outside the checkout. Instead, ${instead}.`;
+
 const VERIFIER_TASKS = {
   "qa-verifier": "Verify the work against the spec's acceptance criteria, in full.",
   "frontend-auditor":
@@ -99,8 +122,22 @@ const BRANCH_REVIEWER = `You review a whole branch before it becomes a pull requ
 
 const withoutFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
 
-const modelFor = (payload, role) => {
-  if (role === "branch-reviewer") {
+const planTasks = (text) => {
+  const tasks = [];
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("```")) fenced = !fenced;
+    if (fenced) continue;
+    const heading = line.match(/^### Task (\d+): (.+)$/);
+    if (heading) tasks.push({ number: Number(heading[1]), title: heading[2].trim(), tier: "" });
+    const tier = line.match(/^Tier: (\S+)$/);
+    if (tier && tasks.length > 0 && !tasks.at(-1).tier) tasks.at(-1).tier = tier[1];
+  }
+  return tasks.map((task) => ({ ...task, tier: task.tier || "integration" }));
+};
+
+const modelFor = (payload, role, tier) => {
+  if (role === "branch-reviewer" && payload.branchReview) {
     const { instanceId, model, effort } = payload.branchReview;
     return {
       model: {
@@ -110,9 +147,9 @@ const modelFor = (payload, role) => {
       },
     };
   }
-  return payload.instanceId
-    ? { model: { instanceId: payload.instanceId, model: ROLE_MODELS[role] } }
-    : {};
+  if (!payload.instanceId) return {};
+  const model = payload.model ?? (tier ? TIER_MODELS[tier] : ROLE_MODELS[role]);
+  return { model: { instanceId: payload.instanceId, model } };
 };
 
 const workContext = (payload) =>
@@ -120,6 +157,91 @@ const workContext = (payload) =>
 Branch: ${payload.branch}, based on ${payload.base}. The diff is \`git diff ${payload.base}...HEAD\`.
 Spec: ${payload.spec}
 Plan: ${payload.plan}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}`;
+
+const implementerBrief = (payload, task) =>
+  `You implement ${task ? `one task of an approved plan: Task ${task.number}, "${task.title}". Do this task only` : "an approved plan, every task of it, in order"}.
+
+${workContext(payload)}
+
+Read the plan and the spec first. Then look at what the branch already holds, and do not redo work that is finished. Follow the plan's steps and the repository's instructions, run the checks ${task ? "the task names" : "each task names"}, and commit as the plan says. Add no attribution lines to commits.
+
+${guard('submit "blocked" and say what needs the owner\'s decision')}
+
+Submit "done" with one paragraph on what you did and what the checks showed, or "blocked" with the reason when you cannot go on.`;
+
+const runImplementer = function* (payload, name, tier, task, choices) {
+  let result = yield* agent(name, {
+    project: payload.project,
+    ...modelFor(payload, "implementer", tier),
+    brief: implementerBrief(payload, task),
+    returns: Implemented,
+    timeout: "3 hours",
+  });
+  for (let attempt = 1; result.value.status === "blocked"; attempt++) {
+    const reason = result.value.blocked ?? "no reason given";
+    if (attempt > BLOCKED_RETRIES) {
+      return yield* stop(`${name} is still blocked: ${reason.slice(0, 200)}`);
+    }
+    const answer = yield* ask(`blocked-${name}-${attempt}`, {
+      kind: "blocked",
+      title: `${name} is blocked: ${reason.slice(0, 400)}`,
+      choices,
+      data: { step: name, blocked: reason },
+    });
+    const choice = Option.isNone(answer) ? "stop" : answer.value.choice;
+    if (choice === "stop") return yield* stop(`${name} is blocked: ${reason.slice(0, 200)}`);
+    if (choice === "skip") return { skipped: true, summary: reason, thread: result.thread };
+    result = yield* agent(`${name}-retry-${attempt}`, {
+      thread: result.thread,
+      brief: `The owner answered what blocked you: ${answer.value.reason ?? "try again"}\n\nGo on from where you stopped, and submit "done" or "blocked" as before.`,
+      returns: Implemented,
+      timeout: "3 hours",
+    });
+  }
+  return { skipped: false, summary: result.value.summary, thread: result.thread };
+};
+
+const implement = function* (payload, tasks) {
+  const retry = {
+    value: "retry",
+    description: "Try again; give what it needs in the reason",
+    requireReason: true,
+  };
+  const end = { value: "stop", description: "End the run here" };
+  const entry = (id, title, tier, outcome) => ({
+    stage: "implement",
+    id,
+    title,
+    tier,
+    model: payload.model ?? TIER_MODELS[tier],
+    status: outcome.skipped ? "skipped" : "done",
+    summary: outcome.summary,
+  });
+
+  if (payload.execution === "native") {
+    const tier = tasks.length
+      ? TIERS[Math.max(...tasks.map((task) => TIERS.indexOf(task.tier)))]
+      : "integration";
+    const outcome = yield* runImplementer(payload, "implement", tier, null, [retry, end]);
+    return { entries: [entry("plan", "The whole plan", tier, outcome)], thread: outcome.thread, skipped: [] };
+  }
+
+  const first = payload.startAtTask
+    ? tasks.findIndex((task) => task.number === payload.startAtTask)
+    : 0;
+  const entries = [];
+  const skipped = [];
+  for (const task of tasks.slice(first)) {
+    const outcome = yield* runImplementer(payload, `implement-task-${task.number}`, task.tier, task, [
+      retry,
+      { value: "skip", description: "Go on without this task" },
+      end,
+    ]);
+    entries.push(entry(`task-${task.number}`, task.title, task.tier, outcome));
+    if (outcome.skipped) skipped.push(`Task ${task.number}: ${task.title}`);
+  }
+  return { entries, thread: undefined, skipped };
+};
 
 const describe = (findings) =>
   findings
@@ -181,7 +303,7 @@ const fixRound = function* (payload, stage, findings, fixer) {
 
   const fixed = yield* agent(`fix-${stage}`, {
     ...(fixer ? { thread: fixer } : { project: payload.project, ...modelFor(payload, "fixer") }),
-    brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Follow the repository's instructions and add no attribution lines to commits.
+    brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Follow the repository's instructions and add no attribution lines to commits. ${guard('give that finding the ruling "needs-owner"')}
 
 ${workContext(payload)}
 
@@ -265,14 +387,14 @@ const writeLedger = (name, run, payload, entries) =>
   );
 
 workflow(
-  "post-implementation",
+  "development",
   {
-    version: 4,
+    version: 1,
     payload: Payload,
     asks: { ruling: "Rule on a finding", blocked: "Unblock a stage" },
   },
-  Effect.fn(function* (payload, run) {
-    yield* title(`After implementation: ${payload.branch}`);
+  Effect.fn(function* (request, run) {
+    yield* title(`${request.execution ? "Development" : "After implementation"}: ${request.branch}`);
 
     const roles = yield* step(
       "roles",
@@ -287,7 +409,45 @@ workflow(
       ),
     );
 
-    const reviewers = [...(payload.branchReview ? ["branch-reviewer"] : []), ...payload.reviews];
+    let payload = request;
+    let built = { entries: [], thread: undefined, skipped: [] };
+    if (request.execution) {
+      const tasks = yield* step(
+        "plan-tasks",
+        { returns: PlanTasks },
+        Effect.sync(() => planTasks(fs.readFileSync(request.plan, "utf8"))),
+      );
+      const unknown = tasks.find((task) => !TIERS.includes(task.tier));
+      if (unknown) {
+        return yield* stop(
+          `Task ${unknown.number} in ${request.plan} has the tier "${unknown.tier}". Use ${TIERS.join(", ")}.`,
+        );
+      }
+      if (request.execution === "subagent-driven") {
+        if (tasks.length === 0) {
+          return yield* stop(
+            `No task found in ${request.plan}. Each task needs a heading "### Task <n>: <title>".`,
+          );
+        }
+        if (request.startAtTask && !tasks.some((task) => task.number === request.startAtTask)) {
+          return yield* stop(`${request.plan} has no Task ${request.startAtTask} to start at.`);
+        }
+      }
+      built = yield* implement(request, tasks);
+      yield* writeLedger("ledger-implement", run, request, built.entries);
+      if (built.skipped.length > 0) {
+        const note = `These plan tasks were skipped on the owner's decision: ${built.skipped.join("; ")}. Do not implement them and do not report their absence.`;
+        payload = {
+          ...request,
+          instructions: request.instructions ? `${request.instructions}\n\n${note}` : note,
+        };
+      }
+    }
+
+    const reviewers = [
+      ...(payload.branchReview || payload.execution ? ["branch-reviewer"] : []),
+      ...payload.reviews,
+    ];
     const reviews = reviewers.length
       ? yield* Effect.all(
           reviewers.map((role) =>
@@ -308,8 +468,8 @@ workflow(
     const reviewFindings = reviews.flatMap((result, index) =>
       collect("review", reviewers[index], result),
     );
-    const reviewed = yield* fixRound(payload, "review", reviewFindings, undefined);
-    yield* writeLedger("ledger-review", run, payload, reviewed.entries);
+    const reviewed = yield* fixRound(payload, "review", reviewFindings, built.thread);
+    yield* writeLedger("ledger-review", run, payload, [...built.entries, ...reviewed.entries]);
 
     const verifiers = payload.rendered ? VERIFIERS : ["qa-verifier"];
     const verified = [];
@@ -349,12 +509,14 @@ workflow(
       remains: rechecked.get(entry.id)?.remains ?? null,
     }));
     const entries = [...reviewed.entries, ...verifyEntries];
-    const ledger = yield* writeLedger("ledger-verify", run, payload, entries);
+    const ledger = yield* writeLedger("ledger-verify", run, payload, [...built.entries, ...entries]);
 
     const distinct = entries.filter((entry) => !entry.duplicateOf);
     const stages = [...reviewers, ...verifiers];
     const summary = {
       ledger,
+      implemented: built.entries.filter((entry) => entry.status === "done").length,
+      skippedTasks: built.skipped,
       findings: distinct.length,
       duplicates: entries.length - distinct.length,
       fixed: distinct.filter((entry) => wasChanged(entry) && (entry.recheck ?? "closed") === "closed").length,
