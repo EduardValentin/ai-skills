@@ -19,7 +19,6 @@ from scripts.ai_skills_lib.authored_content import (
     find_static_secret_issues,
     find_static_secret_issues_in_bytes,
     read_bounded_authored_bytes,
-    resolve_strict,
     walk_authored_files,
 )
 from scripts.ai_skills_lib.bounded_json import (
@@ -50,27 +49,6 @@ _WINDOWS_PERSONAL_PATH_PATTERN = re.compile(
 _MAX_AUTHORED_VALIDATION_BYTES = 64 * 1024 * 1024
 _MAX_CONTENT_ISSUES_PER_CATEGORY = 128
 _MAX_LOCAL_REFERENCE_TARGETS = 1024
-
-
-def read_authored_text(
-    context: ValidationContext, skill: SkillRecord, source: AuthoredFile
-) -> tuple[str | None, list[ValidationIssue]]:
-    content, issues = read_authored_content(context, skill, source)
-    if content is None:
-        return None, issues
-    try:
-        return content.decode("utf-8"), []
-    except UnicodeDecodeError as error:
-        return None, [
-            ValidationIssue(
-                scope=skill_scope(context, skill),
-                message=(
-                    "cannot read "
-                    f"{render_safe_diagnostic_path(source.logical_path, relative_to=skill.root)}: "
-                    f"{error}"
-                ),
-            )
-        ]
 
 
 def read_authored_content(
@@ -223,10 +201,6 @@ def validate_script_files(
             continue
         issues.extend(_personal_path_issues(context, skill, source.logical_path, text))
     return issues
-
-
-def extract_markdown_destinations(text: str) -> list[str]:
-    return list(_markdown_destinations(text))
 
 
 def _markdown_destinations(text: str) -> Iterator[str]:

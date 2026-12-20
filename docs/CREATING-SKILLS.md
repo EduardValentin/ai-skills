@@ -35,14 +35,11 @@ Group and skill directory names must also avoid the public discovery exclusions
 `workflows` holds skills that coordinate several steps or agents end to end.
 A skill that does one job belongs in `abilities`, `integrations`, or `ui-ux`.
 
-To retire a skill without deleting it, `git mv` its folder to
-`archive/<skill>/`. The skills CLI does not search there, so the skill drops out
-of every install, and validation no longer checks it. Remove the existing
-installs by hand with `npx skills remove <skill> -g`.
-Agents used only by that skill move with it: take their prompts out of
-`agents/` and their entries out of `agents/manifest.toml` so the sync script
-skips them, and keep both inside the archived folder. Its runtime test suite
-moves there too, because the gate would fail without the skill.
+To retire a skill, delete its folder; the git history keeps it. Remove the
+existing installs by hand with `npx skills remove <skill> -g`. Agents used only
+by that skill go with it: delete their prompts from `agents/` and their entries
+from `agents/manifest.toml`, then run the sync script. Delete its runtime test
+suite under `tests/runtime/` as well.
 
 ## Write The Frontmatter
 
