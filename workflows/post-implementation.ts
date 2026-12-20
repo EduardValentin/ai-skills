@@ -1,0 +1,378 @@
+// The development workflow's stages after implementation, as a T3 Code workflow.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const { workflow, step, agent, ask, stop, title, pullRequests } = T3;
+
+const AGENTS_DIR = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
+const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/post-implementation");
+
+const REVIEWERS = ["security-reviewer", "performance-reviewer", "design-system-reviewer"];
+const VERIFIERS = ["qa-verifier", "frontend-auditor"];
+const ROLE_MODELS = {
+  "security-reviewer": "claude-fable-5-2",
+  "performance-reviewer": "claude-opus-5-5",
+  "design-system-reviewer": "claude-sonnet-5-5",
+  "qa-verifier": "claude-sonnet-5-5",
+  "frontend-auditor": "claude-haiku-5-5",
+  fixer: "claude-opus-5-5",
+  "pull-request": "claude-sonnet-5-5",
+};
+const BLOCKED_RETRIES = 3;
+
+const Payload = Schema.Struct({
+  project: Schema.String,
+  checkout: Schema.String,
+  branch: Schema.String,
+  base: Schema.String,
+  spec: Schema.String,
+  plan: Schema.String,
+  reviews: Schema.Array(Schema.Literals(REVIEWERS)),
+  rendered: Schema.Boolean,
+  appStart: Schema.optional(Schema.String),
+  appUrl: Schema.optional(Schema.String),
+  appAccess: Schema.optional(Schema.String),
+  visualSpec: Schema.optional(Schema.String),
+  integration: Schema.Literals(["pull request", "keep the branch"]),
+  instanceId: Schema.optional(Schema.String),
+  instructions: Schema.optional(Schema.String),
+  branchReview: Schema.optional(
+    Schema.Struct({
+      instanceId: Schema.String,
+      model: Schema.String,
+      effort: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+const Finding = Schema.Struct({
+  severity: Schema.Literals(["critical", "high", "medium", "low"]),
+  title: Schema.String,
+  detail: Schema.String,
+  location: Schema.optional(Schema.String),
+  needsOwner: Schema.Boolean,
+});
+
+const Report = Schema.Struct({
+  verdict: Schema.Literals(["clean", "findings", "blocked"]),
+  findings: Schema.Array(Finding),
+  blocked: Schema.optional(Schema.String),
+});
+
+const Rulings = Schema.Struct({
+  rulings: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      ruling: Schema.Literals(["fixed", "rejected", "needs-owner"]),
+      reason: Schema.String,
+      duplicateOf: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
+const REPORT_RULES = `Do not write a report file. Submit your result as data instead:
+- verdict "clean" with no findings, or "findings" with one entry per finding;
+- verdict "blocked" with the reason in "blocked" when you cannot do the job, for example a missing input, a sign-in you cannot complete or an app that will not start. Say exactly what you need to go on;
+- set needsOwner to true only when the fix depends on a decision that belongs to the owner.
+Leave tooling faults out of the findings.`;
+
+const APP_RULES = `Use an app that is already serving at that URL instead of starting a second copy, and leave it running. If you start the app yourself, stop it before you submit your result and delete any log file you created for it.`;
+
+const BRANCH_REVIEWER = `You review a whole branch before it becomes a pull request. Read the spec and the plan, then the diff, and follow the changed code into the code it touches. Report correctness bugs, requirements the branch misses or gets wrong, and changes that leave the code harder to maintain than the repository's own conventions allow. Report only what you are confident is real, and say where it is. Change no file.`;
+
+const withoutFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
+
+const modelFor = (payload, role) => {
+  if (role === "branch-reviewer") {
+    const { instanceId, model, effort } = payload.branchReview;
+    return {
+      model: {
+        instanceId,
+        model,
+        ...(effort ? { options: [{ id: "reasoningEffort", value: effort }] } : {}),
+      },
+    };
+  }
+  return payload.instanceId
+    ? { model: { instanceId: payload.instanceId, model: ROLE_MODELS[role] } }
+    : {};
+};
+
+const workContext = (payload) =>
+  `Checkout: ${payload.checkout}. Work only in this checkout: run every command there, not in the folder you start in.
+Branch: ${payload.branch}, based on ${payload.base}. The diff is \`git diff ${payload.base}...HEAD\`.
+Spec: ${payload.spec}
+Plan: ${payload.plan}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}`;
+
+const appContext = (payload) =>
+  `Start command, run in the checkout: ${payload.appStart ?? "not given"}. Local URL: ${payload.appUrl ?? "not given"}.
+Signing in and test data: ${payload.appAccess ?? "not given; follow the repository's own notes on local sign-in and seeded data"}.
+${APP_RULES}`;
+
+const describe = (findings) =>
+  findings
+    .map(
+      (f) =>
+        `- ${f.id} (${f.severity}, from ${f.role})${f.location ? ` at ${f.location}` : ""}: ${f.title}\n  ${f.detail}${f.ownerRuling ? `\n  The owner's ruling: ${f.ownerRuling}` : ""}`,
+    )
+    .join("\n");
+
+const inspect = function* (payload, roles, role, task) {
+  let result = yield* agent(role, {
+    project: payload.project,
+    ...modelFor(payload, role),
+    brief: `${role === "branch-reviewer" ? BRANCH_REVIEWER : roles[role]}\n\n## This run\n\n${workContext(payload)}\n\n${task}\n\n${REPORT_RULES}`,
+    returns: Report,
+    timeout: "2 hours",
+  });
+
+  for (let attempt = 1; result.value.verdict === "blocked" && attempt <= BLOCKED_RETRIES; attempt++) {
+    const reason = result.value.blocked ?? "no reason given";
+    const answer = yield* ask(`blocked-${role}-${attempt}`, {
+      kind: "blocked",
+      title: `${role} is blocked: ${reason.slice(0, 400)}`,
+      choices: [
+        {
+          value: "retry",
+          description: "Try again; give what it needs in the reason",
+          requireReason: true,
+        },
+        { value: "skip", description: "Go on without this stage" },
+        { value: "stop", description: "End the run here" },
+      ],
+      data: { role, blocked: reason },
+    });
+    const choice = Option.isNone(answer) ? "skip" : answer.value.choice;
+    if (choice === "stop") return yield* stop(`${role} is blocked: ${reason.slice(0, 200)}`);
+    if (choice === "skip") break;
+    result = yield* agent(`${role}-retry-${attempt}`, {
+      thread: result.thread,
+      brief: `The owner answered what blocked you: ${answer.value.reason ?? "try again"}\n\nDo the job again from where you stopped.\n\n${REPORT_RULES}`,
+      returns: Report,
+      timeout: "2 hours",
+    });
+  }
+  return result;
+};
+
+const collect = (stage, role, result) =>
+  result.value.findings.map((finding, index) => ({
+    ...finding,
+    id: `${role}-${index + 1}`,
+    stage,
+    role,
+    thread: result.thread,
+  }));
+
+const fixRound = function* (payload, stage, findings, fixer) {
+  if (findings.length === 0) return { entries: [], fixer };
+
+  const fixed = yield* agent(`fix-${stage}`, {
+    ...(fixer ? { thread: fixer } : { project: payload.project, ...modelFor(payload, "fixer") }),
+    brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Follow the repository's instructions and add no attribution lines to commits.
+
+${workContext(payload)}
+
+For every finding, return one ruling under its id: "fixed" when you fixed it, "rejected" when the finding is wrong or the fix would make the code worse, and "needs-owner" when it depends on a decision that belongs to the owner. Give the reason in one or two plain sentences. When two findings describe the same problem, fix it once, and give the later one "duplicateOf" with the first one's id and the same ruling.
+
+${describe(findings)}`,
+    returns: Rulings,
+    timeout: "3 hours",
+  });
+
+  const byId = new Map(fixed.value.rulings.map((r) => [r.id, r]));
+  const entries = [];
+  const ordered = [];
+  for (const finding of findings) {
+    const ruling = byId.get(finding.id) ?? { ruling: "needs-owner", reason: "The fixer gave no ruling." };
+    const duplicateOf = ruling.duplicateOf && byId.has(ruling.duplicateOf) ? ruling.duplicateOf : null;
+    let owner = null;
+    let ownerReason = null;
+    if (ruling.ruling !== "fixed" && !duplicateOf) {
+      const answer = yield* ask(`rule-${stage}-${finding.id}`, {
+        kind: "ruling",
+        title: `${finding.title} (${finding.severity}, ${finding.role}). Fixer: ${ruling.ruling}. ${ruling.reason}`,
+        choices: [
+          { value: "change-code", description: "Fix it in the code, as the finding describes" },
+          {
+            value: "instruct",
+            description: "Handle it another way; say how in the reason",
+            requireReason: true,
+          },
+          { value: "dismiss", description: "Not a problem; nothing changes" },
+          { value: "defer", description: "Real, but leave it open for later" },
+        ],
+        data: finding,
+      });
+      owner = Option.isNone(answer) ? "defer" : answer.value.choice;
+      ownerReason = Option.isNone(answer) ? null : (answer.value.reason ?? null);
+      if (owner === "change-code" || owner === "instruct") {
+        ordered.push({
+          ...finding,
+          ownerRuling:
+            owner === "change-code"
+              ? `fix it in the code as the finding describes${ownerReason ? `. ${ownerReason}` : ""}`
+              : ownerReason,
+        });
+      }
+    }
+    entries.push({
+      ...finding,
+      ruling: ruling.ruling,
+      reason: ruling.reason,
+      duplicateOf,
+      owner,
+      ownerReason,
+    });
+  }
+
+  if (ordered.length > 0) {
+    yield* agent(`fix-${stage}-ordered`, {
+      thread: fixed.thread,
+      brief: `The owner ruled on these findings. Do what each ruling says, and commit what you change.\n\n${describe(ordered)}`,
+      timeout: "2 hours",
+    });
+  }
+  return { entries, fixer: fixed.thread };
+};
+
+const writeLedger = (name, run, payload, entries) =>
+  step(
+    name,
+    { returns: Schema.String },
+    Effect.sync(() => {
+      fs.mkdirSync(LEDGER_DIR, { recursive: true });
+      const file = path.join(LEDGER_DIR, `${run.id}.jsonl`);
+      const at = new Date().toISOString();
+      const lines = entries.map((entry) =>
+        JSON.stringify({ run: run.id, at, project: payload.project, branch: payload.branch, ...entry }),
+      );
+      fs.writeFileSync(file, lines.join("\n") + (lines.length ? "\n" : ""));
+      return file;
+    }),
+  );
+
+workflow(
+  "post-implementation",
+  {
+    version: 2,
+    payload: Payload,
+    asks: { ruling: "Rule on a finding", blocked: "Unblock a stage" },
+  },
+  Effect.fn(function* (payload, run) {
+    yield* title(`After implementation: ${payload.branch}`);
+
+    const roles = yield* step(
+      "roles",
+      { returns: Schema.Record(Schema.String, Schema.String) },
+      Effect.sync(() =>
+        Object.fromEntries(
+          [...REVIEWERS, ...VERIFIERS].map((role) => [
+            role,
+            withoutFrontmatter(fs.readFileSync(path.join(AGENTS_DIR, `${role}.md`), "utf8")),
+          ]),
+        ),
+      ),
+    );
+
+    const reviewers = [...(payload.branchReview ? ["branch-reviewer"] : []), ...payload.reviews];
+    const reviews = reviewers.length
+      ? yield* Effect.all(
+          reviewers.map((role) =>
+            Effect.gen(function* () {
+              return yield* inspect(
+                payload,
+                roles,
+                role,
+                role === "design-system-reviewer" && payload.visualSpec
+                  ? `Review the whole branch. Visual spec: ${payload.visualSpec}`
+                  : "Review the whole branch.",
+              );
+            }),
+          ),
+          { concurrency: reviewers.length },
+        )
+      : [];
+    const reviewFindings = reviews.flatMap((result, index) =>
+      collect("review", reviewers[index], result),
+    );
+    const reviewed = yield* fixRound(payload, "review", reviewFindings, undefined);
+    yield* writeLedger("ledger-review", run, payload, reviewed.entries);
+
+    const verifiers = payload.rendered ? VERIFIERS : ["qa-verifier"];
+    const verified = [];
+    for (const role of verifiers) {
+      verified.push(
+        yield* inspect(
+          payload,
+          roles,
+          role,
+          `Verify the work against the spec's acceptance criteria, in full.\n\n${appContext(payload)}`,
+        ),
+      );
+    }
+    const verifyFindings = verified.flatMap((result, index) =>
+      collect("verify", verifiers[index], result),
+    );
+    const repaired = yield* fixRound(payload, "verify", verifyFindings, reviewed.fixer);
+
+    const stillOpen = new Set();
+    for (const [index, role] of verifiers.entries()) {
+      const mine = verifyFindings.filter((finding) => finding.role === role);
+      if (mine.length === 0) continue;
+      const recheck = yield* agent(`recheck-${role}`, {
+        thread: verified[index].thread,
+        brief: `The findings below were handled and the fixes are committed on the branch. Check each one again against the running app and return only what is still open, under the same titles.\n\n${describe(mine)}\n\n${APP_RULES}\n\n${REPORT_RULES}`,
+        returns: Report,
+        timeout: "2 hours",
+      });
+      const open = new Set(recheck.value.findings.map((finding) => finding.title));
+      for (const finding of mine) if (open.has(finding.title)) stillOpen.add(finding.id);
+    }
+    const verifyEntries = repaired.entries.map((entry) => ({
+      ...entry,
+      recheck: stillOpen.has(entry.id) ? "open" : "closed",
+    }));
+    const entries = [...reviewed.entries, ...verifyEntries];
+    const ledger = yield* writeLedger("ledger-verify", run, payload, entries);
+
+    const distinct = entries.filter((entry) => !entry.duplicateOf);
+    const stages = [...reviewers, ...verifiers];
+    const summary = {
+      ledger,
+      findings: distinct.length,
+      duplicates: entries.length - distinct.length,
+      fixed: distinct.filter(
+        (entry) =>
+          entry.recheck !== "open" &&
+          (entry.ruling === "fixed" || entry.owner === "change-code" || entry.owner === "instruct"),
+      ).length,
+      dismissed: distinct.filter((entry) => entry.owner === "dismiss").length,
+      open: distinct.filter((entry) => entry.owner === "defer" || entry.recheck === "open").length,
+      skipped: [...reviews, ...verified]
+        .map((result, index) => ({ stage: stages[index], result }))
+        .filter(({ result }) => result.value.verdict === "blocked")
+        .map(({ stage, result }) => `${stage}: ${result.value.blocked ?? "no reason given"}`),
+    };
+    if (payload.integration !== "pull request") return summary;
+
+    const opened = yield* agent("pull-request", {
+      project: payload.project,
+      ...modelFor(payload, "pull-request"),
+      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.\n\n${workContext(payload)}`,
+      returns: Schema.Struct({ url: Schema.String }),
+      timeout: "30 minutes",
+    });
+    const standing = yield* pullRequests.wait(
+      "checks",
+      { project: payload.project, url: opened.value.url },
+      { until: "checks", timeout: "2 hours" },
+    );
+    return {
+      ...summary,
+      pullRequest: opened.value.url,
+      checks: Option.isNone(standing) ? "timed out" : standing.value.checks,
+    };
+  }),
+);

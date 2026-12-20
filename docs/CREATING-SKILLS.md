@@ -22,6 +22,7 @@ skills/<group>/<skill>/
 agents/            native-agent prompts and manifest.toml
 hooks/             Claude Code hooks, registered by hand
 tests/skills/      tests of bundled scripts and hooks
+workflows/         T3 Code workflows that run fixed sequences of agents
 ```
 
 ## Frontmatter
