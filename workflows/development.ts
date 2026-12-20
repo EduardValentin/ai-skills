@@ -127,14 +127,19 @@ const PlanTasks = Schema.Array(
   Schema.Struct({ number: Schema.Number, title: Schema.String, tier: Schema.String }),
 );
 
-const Recheck = Schema.Struct({
-  findings: Schema.Array(
+const RecheckFindings = Schema.Array(
     Schema.Struct({
       id: Schema.String,
       status: Schema.Literals(["closed", "partly", "open"]),
       remains: Schema.optional(Schema.String),
     }),
-  ),
+  );
+
+const Recheck = Schema.Struct({ findings: RecheckFindings });
+
+const ReviewRecheck = Schema.Struct({
+  findings: RecheckFindings,
+  breakage: Schema.Array(TaskFinding),
 });
 
 const Rulings = Schema.Struct({
@@ -180,15 +185,26 @@ const promptOf = (file) => {
     .trim();
 };
 
-const templates = (skills) =>
-  Object.fromEntries(
+const SCRIPTS = ["sdd-workspace", "task-brief", "review-package"];
+
+const templates = (skills) => {
+  const absent = SCRIPTS.filter(
+    (script) => !fs.existsSync(path.join(skills, "subagent-driven-development/scripts", script)),
+  );
+  if (absent.length > 0) {
+    throw new Error(`${skills} has no ${absent.join(", ")} script; this workflow was written against superpowers 7.0.2`);
+  }
+  return Object.fromEntries(
     Object.entries(TEMPLATES).map(([name, [file, placeholders]]) => {
       const text = promptOf(path.join(skills, file));
       const missing = placeholders.filter((placeholder) => !text.includes(placeholder));
-      if (missing.length > 0) throw new Error(`${file} no longer has ${missing.join(", ")}`);
+      if (missing.length > 0) {
+        throw new Error(`${file} no longer has ${missing.join(", ")}; this workflow was written against superpowers 7.0.2`);
+      }
       return [name, text];
     }),
   );
+};
 
 const fill = (text, values) =>
   Object.entries(values).reduce((out, [key, value]) => out.split(key).join(value), text);
@@ -329,7 +345,7 @@ const runImplementer = function* (payload, name, tier, brief, choices) {
 };
 
 const told = (finding) =>
-  `${finding.title}${finding.location ? ` (${finding.location})` : ""}: ${finding.detail}`;
+  `${finding.title}${finding.location ? ` (${finding.location})` : ""}: ${finding.detail}${finding.planMandated ? " The plan asks for this, and the spec is binding: fix it to the spec." : ""}`;
 
 const reviewTask = function* (payload, prompts, task, files, implementer) {
   const n = task.number;
@@ -354,8 +370,7 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
   const serious = review.value.findings.filter((finding) => finding.severity !== "minor");
   outcome.cannotVerify = [...review.value.cannotVerify];
   outcome.minors = review.value.findings.filter((finding) => finding.severity === "minor").map(told);
-  outcome.parked = serious.filter((finding) => finding.planMandated).map((finding) => `plan-mandated: ${told(finding)}`);
-  let open = serious.filter((finding) => !finding.planMandated).map(told);
+  let open = serious.map(told);
 
   let thread = implementer;
   while (open.length > 0 && outcome.fixRounds < TASK_FIX_ROUNDS) {
@@ -590,7 +605,7 @@ const fixRound = function* (payload, stage, findings, fixer) {
 
 ${workContext(payload)}
 
-For every finding, return one ruling under its id: "fixed" when you fixed it, "rejected" when the finding is wrong or the fix would make the code worse, and "needs-owner" when it depends on a decision that belongs to the owner. Give the reason in one or two plain sentences. When two findings describe the same problem, fix it once, and give the later one "duplicateOf" with the first one's id and the same ruling.
+For every finding, return one ruling under its id: "fixed" when you fixed it, "rejected" when the finding is wrong or the fix would make the code worse, and "needs-owner" only when it depends on a decision that belongs to the owner. The owner reads your rejections at the end and is not asked about them. Give the reason in one or two plain sentences. When two findings describe the same problem, fix it once, and give the later one "duplicateOf" with the first one's id and the same ruling.
 
 ${describe(toFix)}`,
     returns: Rulings,
@@ -609,7 +624,7 @@ ${describe(toFix)}`,
     const ruling = byId.get(finding.id) ?? { ruling: "needs-owner", reason: "The fixer gave no ruling." };
     const duplicateOf = ruling.duplicateOf && byId.has(ruling.duplicateOf) ? ruling.duplicateOf : null;
     let late = early ?? { owner: null, ownerReason: null };
-    if (!early && ruling.ruling !== "fixed" && !duplicateOf) {
+    if (!early && ruling.ruling === "needs-owner" && !duplicateOf) {
       late = yield* rule(`rule-${stage}-${finding.id}`, finding, `Fixer: ${ruling.ruling}. ${ruling.reason}`);
       if (acts(late.owner)) afterwards.push(ordered(finding, late));
     }
@@ -631,6 +646,7 @@ const recheckReview = function* (payload, prompts, base, entries) {
   if (changed.length === 0) return entries;
   const fix = yield* facts("package-review-fix", () => reviewPackage(payload, base));
   const verdicts = new Map();
+  const broken = [];
   if (fix.diff) {
     const again = yield* agent("recheck-review", {
       project: payload.project,
@@ -642,18 +658,42 @@ const recheckReview = function* (payload, prompts, base, entries) {
         "[FIX_BASE_SHA]": fix.base,
         "[HEAD_SHA]": fix.head,
         "[DIFF_FILE]": fix.diff,
-      })}\n\nWork from: ${payload.checkout}\n\nSubmit the verdicts as data as well, every finding under its id: "closed" for ADDRESSED, "open" for NOT ADDRESSED, and "partly" when the fault it named is gone but something of it is left. For "partly" and "open", say in "remains" what is left, in one sentence.`,
-      returns: Recheck,
+      })}\n\nWork from: ${payload.checkout}\n\nSubmit the verdicts as data as well, every finding under its id: "closed" for ADDRESSED, "open" for NOT ADDRESSED, and "partly" when the fault it named is gone but something of it is left. For "partly" and "open", say in "remains" what is left, in one sentence. Put new breakage in the fix diff in "breakage".`,
+      returns: ReviewRecheck,
       timeout: "1 hour",
     });
     for (const finding of again.value.findings) verdicts.set(finding.id, finding);
+    broken.push(
+      ...again.value.breakage
+        .filter((finding) => finding.severity !== "minor")
+        .map((finding, index) => ({
+          severity: finding.severity === "critical" ? "critical" : "high",
+          title: finding.title,
+          detail: finding.detail,
+          location: finding.location,
+          needsOwner: false,
+          id: `recheck-review-${index + 1}`,
+          stage: "review",
+          role: "re-reviewer",
+          ruling: null,
+          reason: null,
+          duplicateOf: null,
+          owner: null,
+          ownerReason: null,
+          recheck: "open",
+          remains: "The fix introduced it.",
+        })),
+    );
   }
   const unseen = { status: "open", remains: fix.diff ? "The recheck did not report on it." : "The fixer committed nothing." };
-  return entries.map((entry) => {
-    if (!changed.includes(entry)) return entry;
-    const verdict = verdicts.get(entry.id) ?? unseen;
-    return { ...entry, recheck: verdict.status, remains: verdict.remains ?? null };
-  });
+  return [
+    ...entries.map((entry) => {
+      if (!changed.includes(entry)) return entry;
+      const verdict = verdicts.get(entry.id) ?? unseen;
+      return { ...entry, recheck: verdict.status, remains: verdict.remains ?? null };
+    }),
+    ...broken,
+  ];
 };
 
 const writeLedger = (name, run, payload, entries) =>
@@ -735,10 +775,7 @@ workflow(
       }
     }
 
-    const reviewers = [
-      ...(payload.branchReview || payload.execution ? ["branch-reviewer"] : []),
-      ...payload.reviews,
-    ];
+    const reviewers = ["branch-reviewer", ...payload.reviews];
     const briefs = { ...roles };
     if (reviewers.includes("branch-reviewer")) {
       const whole = yield* facts("package-branch", () =>
@@ -838,6 +875,9 @@ workflow(
         .filter((entry) => entry.recheck === "partly")
         .map((entry) => `${entry.title}: ${entry.remains ?? "no detail given"}`),
       dismissed: distinct.filter((entry) => entry.owner === "dismiss").length,
+      rejected: distinct
+        .filter((entry) => entry.ruling === "rejected" && !entry.owner)
+        .map((entry) => `${entry.title} (${entry.severity}, ${entry.role}): ${entry.reason}`),
       open: distinct.filter((entry) => entry.owner === "defer" || entry.recheck === "open").length,
       skipped: [...reviews, ...verified]
         .map((result, index) => ({ stage: stages[index], result }))

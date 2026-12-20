@@ -70,6 +70,8 @@ of a branch that is already implemented. A `Tier:` line under a task's heading p
 
 ## Documentation
 
+- [The development workflow](docs/DEVELOPMENT-WORKFLOW.md) walks through each
+  step from a request to a pull request, and where superpowers does the work.
 - [Using the skills](docs/USING-SKILLS.md) covers installation, selection,
   updates, removal, and native agents.
 - [Creating skills](docs/CREATING-SKILLS.md) explains how to write, test, and

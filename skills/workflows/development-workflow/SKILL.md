@@ -45,6 +45,8 @@ Write the plan with `superpowers:writing-plans` in the worktree, untracked. Ever
 - `integration`: several files, existing patterns to match, or debugging;
 - `architecture`: decisions about how the code is structured, or broad knowledge of the codebase.
 
+Plan several small edits of the same shape as one task, so they share one review. Before you present the plan, check every task that uses what an earlier task produces against it, and settle each conflict in the plan with the spec as the authority.
+
 Present the plan with the execution approach you recommend: `subagent-driven`, where every task gets a fresh implementer and its own review, for tasks that stand apart, or `native`, where one implementer does the whole plan, for a few closely related tasks. Approval accepts that approach unless the owner names the other, and is the instruction to start.
 
 ## Start The Workflow
@@ -64,7 +66,7 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 | `instanceId` | this session's provider instance |
 | `superpowers` | the superpowers `skills` folder, the parent of the base directory a superpowers skill showed when you loaded it |
 
-Watch the run. Take each question it asks to the owner and answer it with `t3 workflow signal` in their words; never answer a ruling yourself unless the owner told you to. When the run ends, report the pull request, its checks, and what is open, partly fixed or skipped, and move the ticket to its review state when a pull request exists.
+Watch the run. Take each question it asks to the owner and answer it with `t3 workflow signal` in their words; never answer a ruling yourself unless the owner told you to. When the run ends, report the pull request, its checks, what is open, partly fixed or skipped, and every finding the fixer rejected with its reason, and move the ticket to its review state when a pull request exists.
 
 Merge only on the owner's explicit approval, by dispatching `pr-readiness-checker` in `merge` mode with the work branch, the ticket id and the run's ledger file as evidence that must be present. On `PR READY`, move the ticket to its done state.
 
@@ -74,4 +76,4 @@ Before plan approval, find the stage from `packet.md` and show it to the owner w
 
 - stopped in a `subagent-driven` implementation: set `startAtTask` to the task its ledger shows as `blocked`, and name every task the owner skipped in `instructions`;
 - stopped in a `native` implementation: start it the same way again; the implementer does not redo what the branch holds;
-- stopped after the implementation: leave `execution` out, so the run starts at the selected reviews and the verification. Never assume an approval the folder does not record.
+- stopped after the implementation: leave `execution` out, so the run starts at the reviews. Never assume an approval the folder does not record.
