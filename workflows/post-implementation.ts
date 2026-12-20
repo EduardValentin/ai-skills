@@ -30,9 +30,6 @@ const Payload = Schema.Struct({
   plan: Schema.String,
   reviews: Schema.Array(Schema.Literals(REVIEWERS)),
   rendered: Schema.Boolean,
-  appStart: Schema.optional(Schema.String),
-  appUrl: Schema.optional(Schema.String),
-  appAccess: Schema.optional(Schema.String),
   visualSpec: Schema.optional(Schema.String),
   integration: Schema.Literals(["pull request", "keep the branch"]),
   instanceId: Schema.optional(Schema.String),
@@ -77,7 +74,7 @@ const REPORT_RULES = `Do not write a report file. Submit your result as data ins
 - set needsOwner to true only when the fix depends on a decision that belongs to the owner.
 Leave tooling faults out of the findings.`;
 
-const APP_RULES = `Use an app that is already serving at that URL instead of starting a second copy, and leave it running. If you start the app yourself, stop it before you submit your result and delete any log file you created for it.`;
+const APP_RULES = `Get a running app, a sign-in and test data the way the repository's own instructions say, and use nothing else. Stop and remove what you started before you submit your result. If the repository has no such instructions, or following them does not give you a working app, submit "blocked" and say what is missing.`;
 
 const BRANCH_REVIEWER = `You review a whole branch before it becomes a pull request. Read the spec and the plan, then the diff, and follow the changed code into the code it touches. Report correctness bugs, requirements the branch misses or gets wrong, and changes that leave the code harder to maintain than the repository's own conventions allow. Report only what you are confident is real, and say where it is. Change no file.`;
 
@@ -104,11 +101,6 @@ const workContext = (payload) =>
 Branch: ${payload.branch}, based on ${payload.base}. The diff is \`git diff ${payload.base}...HEAD\`.
 Spec: ${payload.spec}
 Plan: ${payload.plan}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}`;
-
-const appContext = (payload) =>
-  `Start command, run in the checkout: ${payload.appStart ?? "not given"}. Local URL: ${payload.appUrl ?? "not given"}.
-Signing in and test data: ${payload.appAccess ?? "not given; follow the repository's own notes on local sign-in and seeded data"}.
-${APP_RULES}`;
 
 const describe = (findings) =>
   findings
@@ -256,7 +248,7 @@ const writeLedger = (name, run, payload, entries) =>
 workflow(
   "post-implementation",
   {
-    version: 2,
+    version: 3,
     payload: Payload,
     asks: { ruling: "Rule on a finding", blocked: "Unblock a stage" },
   },
@@ -308,7 +300,7 @@ workflow(
           payload,
           roles,
           role,
-          `Verify the work against the spec's acceptance criteria, in full.\n\n${appContext(payload)}`,
+          `Verify the work against the spec's acceptance criteria, in full.\n\n${APP_RULES}`,
         ),
       );
     }
