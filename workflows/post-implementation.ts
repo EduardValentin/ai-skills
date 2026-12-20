@@ -57,6 +57,16 @@ const Report = Schema.Struct({
   blocked: Schema.optional(Schema.String),
 });
 
+const Recheck = Schema.Struct({
+  findings: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      status: Schema.Literals(["closed", "partly", "open"]),
+      remains: Schema.optional(Schema.String),
+    }),
+  ),
+});
+
 const Rulings = Schema.Struct({
   rulings: Schema.Array(
     Schema.Struct({
@@ -75,6 +85,15 @@ const REPORT_RULES = `Do not write a report file. Submit your result as data ins
 Leave tooling faults out of the findings.`;
 
 const APP_RULES = `Get a running app, a sign-in and test data the way the repository's own instructions say, and use nothing else. Stop and remove what you started before you submit your result. If the repository has no such instructions, or following them does not give you a working app, submit "blocked" and say what is missing.`;
+
+const VERIFIER_TASKS = {
+  "qa-verifier": "Verify the work against the spec's acceptance criteria, in full.",
+  "frontend-auditor":
+    "Run the validators on what the diff adds or changes, and nothing else. Report one finding per distinct fault: the same rule on the same element is one finding across viewports and pages, and two rules are two findings.",
+};
+
+const wasChanged = (entry) =>
+  entry.ruling === "fixed" || entry.owner === "change-code" || entry.owner === "instruct";
 
 const BRANCH_REVIEWER = `You review a whole branch before it becomes a pull request. Read the spec and the plan, then the diff, and follow the changed code into the code it touches. Report correctness bugs, requirements the branch misses or gets wrong, and changes that leave the code harder to maintain than the repository's own conventions allow. Report only what you are confident is real, and say where it is. Change no file.`;
 
@@ -248,7 +267,7 @@ const writeLedger = (name, run, payload, entries) =>
 workflow(
   "post-implementation",
   {
-    version: 3,
+    version: 4,
     payload: Payload,
     asks: { ruling: "Rule on a finding", blocked: "Unblock a stage" },
   },
@@ -300,7 +319,7 @@ workflow(
           payload,
           roles,
           role,
-          `Verify the work against the spec's acceptance criteria, in full.\n\n${APP_RULES}`,
+          `${VERIFIER_TASKS[role]}\n\n${APP_RULES}`,
         ),
       );
     }
@@ -309,22 +328,25 @@ workflow(
     );
     const repaired = yield* fixRound(payload, "verify", verifyFindings, reviewed.fixer);
 
-    const stillOpen = new Set();
+    const rechecked = new Map();
     for (const [index, role] of verifiers.entries()) {
-      const mine = verifyFindings.filter((finding) => finding.role === role);
+      const mine = repaired.entries.filter((entry) => entry.role === role && wasChanged(entry));
       if (mine.length === 0) continue;
       const recheck = yield* agent(`recheck-${role}`, {
         thread: verified[index].thread,
-        brief: `The findings below were handled and the fixes are committed on the branch. Check each one again against the running app and return only what is still open, under the same titles.\n\n${describe(mine)}\n\n${APP_RULES}\n\n${REPORT_RULES}`,
-        returns: Report,
+        brief: `The findings below were fixed and the fixes are committed on the branch. Check each one again against the running app. Return every one under its id: "closed" when nothing of it is left, "partly" when the fault it named is gone but something of it is left, and "open" when it is unchanged. For "partly" and "open", say in "remains" what is left, in one sentence.\n\n${describe(mine)}\n\n${APP_RULES}`,
+        returns: Recheck,
         timeout: "2 hours",
       });
-      const open = new Set(recheck.value.findings.map((finding) => finding.title));
-      for (const finding of mine) if (open.has(finding.title)) stillOpen.add(finding.id);
+      const byId = new Map(recheck.value.findings.map((finding) => [finding.id, finding]));
+      for (const entry of mine) {
+        rechecked.set(entry.id, byId.get(entry.id) ?? { status: "open", remains: "The recheck did not report on it." });
+      }
     }
     const verifyEntries = repaired.entries.map((entry) => ({
       ...entry,
-      recheck: stillOpen.has(entry.id) ? "open" : "closed",
+      recheck: rechecked.get(entry.id)?.status ?? null,
+      remains: rechecked.get(entry.id)?.remains ?? null,
     }));
     const entries = [...reviewed.entries, ...verifyEntries];
     const ledger = yield* writeLedger("ledger-verify", run, payload, entries);
@@ -335,11 +357,10 @@ workflow(
       ledger,
       findings: distinct.length,
       duplicates: entries.length - distinct.length,
-      fixed: distinct.filter(
-        (entry) =>
-          entry.recheck !== "open" &&
-          (entry.ruling === "fixed" || entry.owner === "change-code" || entry.owner === "instruct"),
-      ).length,
+      fixed: distinct.filter((entry) => wasChanged(entry) && (entry.recheck ?? "closed") === "closed").length,
+      partly: distinct
+        .filter((entry) => entry.recheck === "partly")
+        .map((entry) => `${entry.title}: ${entry.remains ?? "no detail given"}`),
       dismissed: distinct.filter((entry) => entry.owner === "dismiss").length,
       open: distinct.filter((entry) => entry.owner === "defer" || entry.recheck === "open").length,
       skipped: [...reviews, ...verified]
