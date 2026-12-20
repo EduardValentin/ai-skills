@@ -14,9 +14,6 @@ compatibility: >-
   components by inspection. Uses the `frontend-auditor` agent; when absent,
   give its prompt to a fresh generic subagent, or review inline against this
   skill and its validators.
-metadata:
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # UI/UX Guidelines

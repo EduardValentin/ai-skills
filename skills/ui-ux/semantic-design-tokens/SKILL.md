@@ -3,9 +3,6 @@ name: semantic-design-tokens
 description: Use when styling, auditing, or extending frontend UI that needs semantic design tokens for reusable color, spacing, typography, radii, shadows, motion, or clear boundaries between semantic roles and local styling values.
 compatibility: >-
   The optional bundled audit scanner requires Python 3. When Python or the scanner is unavailable, manually review changed UI files and report that fallback.
-metadata:
-  status: experimental
-  allows_tool_references: "true"
 ---
 
 # Semantic Design Tokens

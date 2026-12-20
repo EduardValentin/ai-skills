@@ -3,9 +3,6 @@ name: writing-tests
 description: >-
   Use when writing, configuring, or maintaining backend or frontend tests, or
   choosing between unit, integration, and end-to-end coverage.
-metadata:
-  status: experimental
-  allows_tool_references: "false"
 ---
 
 # Writing Tests

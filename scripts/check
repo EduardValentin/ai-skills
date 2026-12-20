@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+status=0
+for skill in skills/*/*/; do
+  skills-ref validate "$skill" || status=1
+done
+PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests -q -p no:cacheprovider || status=1
+exit "$status"

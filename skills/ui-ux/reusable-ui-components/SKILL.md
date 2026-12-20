@@ -1,9 +1,6 @@
 ---
 name: reusable-ui-components
 description: "Use when creating, refactoring, or reviewing UI components: deciding whether to reuse a component, extend it with variants, compose with slots, or create a new one, and when shaping component APIs or design-system boundaries."
-metadata:
-  status: experimental
-  allows_tool_references: "false"
 ---
 
 # Reusable UI Components

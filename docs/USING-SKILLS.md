@@ -17,18 +17,8 @@ agent to execute bundled scripts or use external tools.
 
 ## Discover And Install
 
-Skill metadata communicates readiness and requirements:
-
-| Status | What to expect |
-| --- | --- |
-| `public-ready` | Portable without special local configuration |
-| `config-required` | Needs the environment or config-path variables named in `compatibility` |
-| `local-required` | Needs the local collaborators or capabilities named in `compatibility` |
-| `experimental` | Installable, but its behavior is still being refined |
-
-Status does not hide a skill from installation. Inspect `compatibility` and
-prefer selecting only the capabilities configured on the target machine.
-Every skill in the current catalog is experimental.
+Inspect a skill's `compatibility` field before installing it, and prefer
+selecting only the skills whose requirements the target machine meets.
 
 List the available skills without installing them:
 
@@ -90,19 +80,6 @@ Use command filters when only selected manifest agents should be synchronized.
 
 The repository copy is canonical. Do not edit an installed skill or generated
 agent copy because a later install or sync can replace it.
-
-## Diagnose A Codex Install
-
-Maintainers can compare this repository with active Codex skill roots using a
-read-only diagnostic:
-
-```bash
-scripts/ai-skills check-local-installs --harness codex
-```
-
-It reports missing, stale, duplicate, malformed, and attributable extra
-repository skills. It never repairs local state. In the contribution workflow,
-run it only after pull-request creation has been explicitly approved.
 
 ## Next Steps
 

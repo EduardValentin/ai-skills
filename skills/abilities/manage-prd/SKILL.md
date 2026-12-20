@@ -1,9 +1,6 @@
 ---
 name: manage-prd
 description: Use when creating, reviewing, rewriting, or maintaining a product requirements document (PRD), especially when product rules are unclear, contradictory, redundant, or mixed with implementation details.
-metadata:
-  status: experimental
-  allows_tool_references: "false"
 ---
 
 # Manage PRD
