@@ -7,7 +7,6 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,11 +17,8 @@ import scripts.ai_skills as cli
 import scripts.ai_skills_lib.authored_content as authored_content
 import scripts.ai_skills_lib.bounded_json as bounded_json
 import scripts.ai_skills_lib.core as core
-import scripts.ai_skills_lib.eval_definitions as eval_definitions
 import scripts.ai_skills_lib.static_checks.conformance as conformance
-import scripts.ai_skills_lib.static_checks.evals as static_eval_checks
 import scripts.ai_skills_lib.static_validation as static_validation
-from scripts.ai_skills_lib.config import build_parser
 from scripts.ai_skills_lib.core import discover_testable_skills
 from scripts.ai_skills_lib.authored_content import (
     AuthoredRepositoryBudget,
@@ -56,8 +52,6 @@ class TemporaryRepository:
         allows_tool_references: str | None = None,
         body: str = "Follow the documented workflow.",
         metadata: dict[str, str] | None = None,
-        with_evals: bool = True,
-        with_triggers: bool = True,
     ) -> Path:
         skill_root = self.root / "skills" / group / (folder or name)
         skill_root.mkdir(parents=True, exist_ok=True)
@@ -80,69 +74,7 @@ class TemporaryRepository:
             )
         lines.extend(["---", body, ""])
         (skill_root / "SKILL.md").write_text("\n".join(lines), encoding="utf-8")
-
-        evals_root = skill_root / "evals"
-        if with_evals or with_triggers:
-            evals_root.mkdir(exist_ok=True)
-        if with_evals:
-            self.write_json(
-                evals_root / "evals.json",
-                {
-                    "skill_name": name,
-                    "evals": [
-                        {
-                            "id": "basic",
-                            "prompt": "Perform the workflow.",
-                            "expected_output": "A complete workflow result.",
-                            "assertions": ["The result completes the requested workflow."],
-                            "checks": [],
-                        }
-                    ],
-                },
-            )
-        if with_triggers:
-            self.write_json(
-                evals_root / "triggers.json",
-                {
-                    "skill_name": name,
-                    "queries": [
-                        {
-                            "id": f"{name}-positive",
-                            "query": f"Perform the {name} workflow.",
-                            "should_trigger": True,
-                        },
-                        {
-                            "id": f"{name}-negative",
-                            "query": "Summarize an unrelated note.",
-                            "should_trigger": False,
-                        },
-                    ]
-                },
-            )
         return skill_root
-
-    @staticmethod
-    def write_json(path: Path, value: object) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(value), encoding="utf-8")
-
-    def exercise_bundled_path(self, skill_root: Path, path: str) -> None:
-        evals_path = skill_root / "evals" / "evals.json"
-        document = json.loads(evals_path.read_text(encoding="utf-8"))
-        document["evals"][0]["assertions"].append(
-            f"The workflow correctly uses `{path}`."
-        )
-        self.write_json(evals_path, document)
-
-    def declare_basic_case_input(self, skill_root: Path, actor_path: str) -> Path:
-        evals_path = skill_root / "evals" / "evals.json"
-        document = json.loads(evals_path.read_text(encoding="utf-8"))
-        case = document["evals"][0]
-        fixture_path = f"fixtures/basic/inputs/{actor_path}"
-        case.setdefault("files", []).append(fixture_path)
-        case["prompt"] += f" Read `{actor_path}`."
-        self.write_json(evals_path, document)
-        return skill_root / "evals" / fixture_path
 
 
 class TemporaryRepositoryTestCase(unittest.TestCase):
@@ -485,7 +417,7 @@ class DiscoveryAndFrontmatterValidationTests(TemporaryRepositoryTestCase):
         retired.parent.mkdir(parents=True)
         retired.write_text("retired source\n", encoding="utf-8")
 
-        issues = static_validation.run_pre_model_validation(self.repository.root)
+        issues = static_validation.run_ci_validation(self.repository.root)
 
         self.assertFalse(
             any("outside the canonical" in issue.message for issue in issues),
@@ -806,71 +738,6 @@ class RepositoryPolicyValidationTests(TemporaryRepositoryTestCase):
         )
         self.assert_no_issues()
 
-    def test_non_experimental_skills_require_both_eval_files(self):
-        self.repository.add_skill("alpha", with_evals=False)
-        self.assert_issue("missing evals/evals.json")
-
-        self.repository.cleanup()
-        self.repository = TemporaryRepository()
-        self.addCleanup(self.repository.cleanup)
-        self.repository.add_skill("alpha", with_triggers=False)
-        self.assert_issue("missing evals/triggers.json")
-
-    def test_experimental_skill_may_omit_eval_directory(self):
-        self.repository.add_skill(
-            "alpha",
-            status="experimental",
-            with_evals=False,
-            with_triggers=False,
-        )
-
-        self.assert_no_issues()
-
-    def test_experimental_eval_directory_must_be_complete(self):
-        self.repository.add_skill(
-            "alpha",
-            status="experimental",
-            with_triggers=False,
-        )
-
-        self.assert_issue("missing evals/triggers.json")
-
-    def test_trigger_schema_requires_positive_and_negative_queries(self):
-        skill_root = self.repository.add_skill("alpha")
-        trigger_path = skill_root / "evals" / "triggers.json"
-
-        for queries, expected in (
-            (
-                [{"id": "positive", "query": "Use alpha.", "should_trigger": True}],
-                "should_trigger: false",
-            ),
-            (
-                [
-                    {
-                        "id": "negative",
-                        "query": "Do something else.",
-                        "should_trigger": False,
-                    }
-                ],
-                "should_trigger: true",
-            ),
-        ):
-            with self.subTest(expected=expected):
-                self.repository.write_json(
-                    trigger_path,
-                    {"skill_name": "alpha", "queries": queries},
-                )
-                self.assert_issue(expected)
-
-    def test_trigger_schema_rejects_runner_repetition_configuration(self):
-        skill_root = self.repository.add_skill("alpha")
-        trigger_path = skill_root / "evals" / "triggers.json"
-        data = json.loads(trigger_path.read_text(encoding="utf-8"))
-        data["runs"] = 3
-        self.repository.write_json(trigger_path, data)
-
-        self.assert_issue("additionalProperties")
-
     def test_references_to_collaborators_require_metadata_opt_in(self):
         bodies = (
             "Use the `beta` skill.",
@@ -1141,7 +1008,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         references = skill_root / "references"
         references.mkdir()
         (references / "guide.md").write_text("Guidance.\n", encoding="utf-8")
-        self.repository.exercise_bundled_path(skill_root, "references/guide.md")
 
         self.assert_no_issues()
 
@@ -1158,7 +1024,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         references.mkdir()
         (references / "guide file.md").write_text("Guidance.\n", encoding="utf-8")
         (references / "appendix(v2).md").write_text("Appendix.\n", encoding="utf-8")
-        self.repository.exercise_bundled_path(skill_root, "references/guide file.md")
 
         self.assert_no_issues()
 
@@ -1213,7 +1078,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         guide = skill_root / "references" / "guide.md"
         guide.parent.mkdir()
         guide.write_text("# Guide\n", encoding="utf-8")
-        self.repository.exercise_bundled_path(skill_root, "references/guide.md")
 
         self.assert_issue("local reference must be skill-relative: file:///tmp/references/guide.md")
         self.assert_issue("local reference must be skill-relative: file:/tmp/references/guide.md")
@@ -1239,7 +1103,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         guide = skill_root / "references" / "guide.md"
         guide.parent.mkdir()
         guide.write_text("# Guide\n", encoding="utf-8")
-        self.repository.exercise_bundled_path(skill_root, "references/guide.md")
 
         messages = self.messages()
 
@@ -1266,8 +1129,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         guide = skill_root / "references" / "guide.md"
         guide.parent.mkdir()
         guide.write_text("# Guide\n", encoding="utf-8")
-        self.repository.exercise_bundled_path(skill_root, "scripts/tool.py")
-        self.repository.exercise_bundled_path(skill_root, "references/guide.md")
 
         messages = self.messages()
 
@@ -1302,8 +1163,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         guide = skill_root / "references" / "guide.md"
         guide.parent.mkdir()
         guide.write_text("# Guide\n", encoding="utf-8")
-        self.repository.exercise_bundled_path(skill_root, "scripts/tool.py")
-        self.repository.exercise_bundled_path(skill_root, "references/guide.md")
 
         messages = self.messages()
 
@@ -1324,7 +1183,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         self.assert_issue("must be executable")
 
         script.chmod(0o755)
-        self.repository.exercise_bundled_path(skill_root, "scripts/prepare.sh")
         self.assert_no_issues()
 
     def test_rejects_personal_absolute_paths_in_authored_content(self):
@@ -1350,7 +1208,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         (assets / "sample.txt").write_text(
             f"{credential_shape}\n/Users/example/not-scanned\n", encoding="utf-8"
         )
-        self.repository.exercise_bundled_path(skill_root, "assets/sample.txt")
 
         messages = self.messages()
         self.assertEqual(
@@ -1372,10 +1229,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
                     asset = skill_root / "assets" / "credential.bin"
                     asset.parent.mkdir()
                     asset.write_bytes(prefix + token.encode(encoding))
-                    repository.exercise_bundled_path(
-                        skill_root,
-                        "assets/credential.bin",
-                    )
 
                     messages = [
                         issue.message
@@ -1403,6 +1256,16 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
             self.assertTrue(any(name in message for message in messages), messages)
         self.assertTrue(any("empty directory" in message for message in messages))
         self.assertTrue(any(".gitkeep placeholders are not allowed" in message for message in messages))
+
+    def test_rejects_an_evals_directory_as_an_unsupported_entry(self):
+        skill_root = self.repository.add_skill("alpha")
+        evals = skill_root / "evals"
+        evals.mkdir()
+        (evals / "evals.json").write_text("{}\n", encoding="utf-8")
+
+        messages = self.messages()
+
+        self.assertTrue(any("evals" in message for message in messages), messages)
 
     def test_rejects_broken_and_escaping_symlinks(self):
         skill_root = self.repository.add_skill("alpha")
@@ -1531,8 +1394,8 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         assets = skill_root / "assets"
         reference_material = assets / "reference-material"
         script_material = assets / "script-material"
-        eval_material = assets / "eval-material"
-        for directory in (reference_material, script_material, eval_material):
+        asset_material = assets / "asset-material"
+        for directory in (reference_material, script_material, asset_material):
             directory.mkdir(parents=True)
 
         github_shape = "gh" + "p_" + ("a" * 36)
@@ -1542,7 +1405,7 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         script = script_material / "authored.txt"
         script.write_text(slack_shape, encoding="utf-8")
         script.chmod(0o755)
-        (eval_material / "authored.txt").write_text(aws_shape, encoding="utf-8")
+        (asset_material / "authored.txt").write_text(aws_shape, encoding="utf-8")
 
         references = skill_root / "references"
         references.mkdir()
@@ -1550,15 +1413,79 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
         scripts = skill_root / "scripts"
         scripts.mkdir()
         (scripts / "linked").symlink_to(script_material, target_is_directory=True)
-        (skill_root / "evals" / "linked").symlink_to(
-            eval_material, target_is_directory=True
-        )
 
         messages = self.messages()
 
         self.assertEqual(sum("github-token" in message for message in messages), 2)
         self.assertEqual(sum("slack-token" in message for message in messages), 2)
-        self.assertEqual(sum("aws-access-key-id" in message for message in messages), 2)
+        self.assertEqual(sum("aws-access-key-id" in message for message in messages), 1)
+
+    def test_duplicate_json_key_errors_do_not_disclose_the_key(self):
+        secret_key = "ghp_" + ("a" * 36)
+        document = (
+            '{"'
+            + secret_key
+            + '":1,"'
+            + secret_key
+            + '":2}'
+        )
+
+        with self.assertRaises(bounded_json.BoundedJsonError) as raised:
+            bounded_json.strict_bounded_json_loads(document)
+
+        self.assertIn("duplicate object key", str(raised.exception))
+        self.assertNotIn(secret_key, str(raised.exception))
+
+    def test_installable_json_scans_escaped_credential_keys(self):
+        skill_root = self.repository.add_skill("alpha")
+        asset = skill_root / "assets" / "credentials.JSON"
+        asset.parent.mkdir()
+        asset.write_text(
+            r'{"api\u005ftoken":"actual-prod-value"}',
+            encoding="utf-8",
+        )
+
+        self.assert_issue(
+            "high-confidence secret after JSON decoding sensitive-assignment"
+        )
+
+    def test_authored_file_swap_to_fifo_is_rejected_without_blocking(self):
+        skill_root = self.repository.add_skill("alpha")
+        reference = skill_root / "references" / "guide.md"
+        reference.parent.mkdir()
+        reference.write_text("guide\n", encoding="utf-8")
+        parked = reference.with_name("guide.parked")
+        real_open = authored_content.os.open
+        replaced = False
+
+        def replace_with_fifo(path, flags, *args, **kwargs):
+            nonlocal replaced
+            if Path(path) == reference.resolve() and not replaced:
+                reference.rename(parked)
+                os.mkfifo(reference)
+                replaced = True
+            return real_open(path, flags, *args, **kwargs)
+
+        source = authored_content.authored_file(reference, skill_root)
+        assert source is not None
+        with (
+            patch.object(
+                authored_content.os,
+                "open",
+                side_effect=replace_with_fifo,
+            ),
+            self.assertRaisesRegex(
+                authored_content.AuthoredContentReadError,
+                "opened safely|changed while it was opened",
+            ),
+        ):
+            authored_content.read_bounded_authored_bytes(
+                source,
+                maximum_bytes=1024,
+                allowed_root=skill_root,
+            )
+
+        self.assertTrue(replaced)
 
     def test_repository_readme_is_not_scanned(self):
         self.repository.add_skill("alpha")
@@ -1634,905 +1561,6 @@ class PathAndDirectoryValidationTests(TemporaryRepositoryTestCase):
             ),
             messages,
         )
-
-
-class EvalValidationTests(TemporaryRepositoryTestCase):
-    def test_rejects_duplicate_keys_in_eval_trigger_and_fixture_json(self):
-        for target in ("evals", "triggers", "fixture"):
-            with self.subTest(target=target):
-                repository = TemporaryRepository()
-                self.addCleanup(repository.cleanup)
-                skill_root = repository.add_skill("alpha")
-                if target == "evals":
-                    path = skill_root / "evals" / "evals.json"
-                    path.write_text(
-                        '{"skill_name":"alpha","skill_name":"alpha","evals":[]}',
-                        encoding="utf-8",
-                    )
-                elif target == "triggers":
-                    path = skill_root / "evals" / "triggers.json"
-                    path.write_text(
-                        '{"skill_name":"alpha","skill_name":"alpha","queries":[]}',
-                        encoding="utf-8",
-                    )
-                else:
-                    path = repository.declare_basic_case_input(
-                        skill_root,
-                        "duplicate.json",
-                    )
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_text('{"value":1,"value":2}', encoding="utf-8")
-
-                messages = [
-                    issue.message for issue in run_static_validation(repository.root)
-                ]
-
-                self.assertTrue(
-                    any("duplicate object key" in message for message in messages),
-                    messages,
-                )
-
-    def test_duplicate_json_key_errors_do_not_disclose_the_key(self):
-        secret_key = "ghp_" + ("a" * 36)
-        document = (
-            '{"'
-            + secret_key
-            + '":1,"'
-            + secret_key
-            + '":2}'
-        )
-
-        with self.assertRaises(bounded_json.BoundedJsonError) as raised:
-            bounded_json.strict_bounded_json_loads(document)
-
-        self.assertIn("duplicate object key", str(raised.exception))
-        self.assertNotIn(secret_key, str(raised.exception))
-
-    def test_rejects_an_eval_tree_replaced_during_validation(self):
-        skill_root = self.repository.add_skill("alpha")
-        real_read = static_eval_checks.read_bounded_authored_bytes
-        replaced = False
-
-        def replace_after_read(source, **kwargs):
-            nonlocal replaced
-            content = real_read(source, **kwargs)
-            if not replaced and source.logical_path.name == "evals.json":
-                replacement = skill_root / "evals" / "triggers.replacement"
-                replacement.write_text(
-                    (skill_root / "evals" / "triggers.json").read_text(
-                        encoding="utf-8"
-                    )
-                    + "\n",
-                    encoding="utf-8",
-                )
-                replacement.replace(skill_root / "evals" / "triggers.json")
-                replaced = True
-            return content
-
-        with patch.object(
-            static_eval_checks,
-            "read_bounded_authored_bytes",
-            side_effect=replace_after_read,
-        ):
-            messages = self.messages()
-
-        self.assertTrue(replaced)
-        self.assertTrue(
-            any("eval definition tree changed during validation" in message for message in messages),
-            messages,
-        )
-
-    def test_required_eval_json_uses_the_bounded_descriptor_reader(self):
-        skill_root = self.repository.add_skill("alpha")
-        evals_path = skill_root / "evals" / "evals.json"
-        original_read_text = Path.read_text
-
-        def reject_unbounded_eval_read(path: Path, *args, **kwargs):
-            if path == evals_path:
-                raise AssertionError("eval JSON must not use Path.read_text")
-            return original_read_text(path, *args, **kwargs)
-
-        with patch.object(Path, "read_text", reject_unbounded_eval_read):
-            messages = self.messages()
-
-        self.assertFalse(
-            any(
-                "evals/evals.json contains invalid JSON" in message
-                for message in messages
-            ),
-            messages,
-        )
-
-    def test_required_eval_json_must_parse_as_objects_with_expected_lists(self):
-        skill_root = self.repository.add_skill("alpha")
-        (skill_root / "evals" / "evals.json").write_text("[]", encoding="utf-8")
-
-        self.assert_issue("evals/evals.json schema error")
-
-        (skill_root / "evals" / "evals.json").write_text("{", encoding="utf-8")
-        self.assert_issue("invalid JSON")
-
-    def test_eval_fixture_paths_are_contained_and_exist(self):
-        skill_root = self.repository.add_skill("alpha")
-        self.repository.write_json(
-            skill_root / "evals" / "evals.json",
-            {
-                "skill_name": "alpha",
-                "evals": [
-                    {
-                        "id": "missing",
-                        "prompt": "Run.",
-                        "expected_output": "A result.",
-                        "assertions": ["The result is complete."],
-                        "files": ["fixtures/missing/inputs/context.txt"],
-                        "checks": [],
-                    },
-                    {
-                        "id": "escape",
-                        "prompt": "Run.",
-                        "expected_output": "A result.",
-                        "assertions": ["The result is complete."],
-                        "files": ["../outside.json"],
-                        "checks": [],
-                    },
-                ]
-            },
-        )
-
-        messages = self.messages()
-
-        self.assertTrue(any("actor input does not exist" in message for message in messages))
-        self.assertTrue(any("schema error" in message for message in messages))
-
-    def test_auto_discovers_every_unsupported_eval_topology_entry(self):
-        bypasses = (
-            (
-                "arbitrary root file",
-                Path("notes.txt"),
-                "unsupported evals entry: notes.txt",
-            ),
-            (
-                "extra root JSON",
-                Path("extra.json"),
-                "unsupported evals entry: extra.json",
-            ),
-            (
-                "arbitrary root directory",
-                Path("unsupported/content.txt"),
-                "unsupported evals entry: unsupported",
-            ),
-            (
-                "fixture-root file",
-                Path("fixtures/orphan.txt"),
-                "eval fixture case entry must be a contained non-symlink directory: "
-                "evals/fixtures/orphan.txt",
-            ),
-            (
-                "undeclared case tree",
-                Path("fixtures/undeclared/context.txt"),
-                "fixture tree belongs to undeclared eval case 'undeclared'",
-            ),
-            (
-                "undeclared case JSON",
-                Path("fixtures/basic/extra.json"),
-                "undeclared eval fixture file: evals/fixtures/basic/extra.json",
-            ),
-        )
-
-        for label, relative_path, expected in bypasses:
-            with self.subTest(label=label):
-                repository = TemporaryRepository()
-                self.addCleanup(repository.cleanup)
-                skill_root = repository.add_skill("alpha")
-                path = skill_root / "evals" / relative_path
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(
-                    "{}" if path.suffix == ".json" else "fixture\n",
-                    encoding="utf-8",
-                )
-
-                messages = [
-                    issue.message for issue in run_static_validation(repository.root)
-                ]
-
-                self.assertTrue(any(expected in message for message in messages), messages)
-
-    def test_rejects_symlinked_required_eval_files(self):
-        for filename in ("evals.json", "triggers.json"):
-            for target_kind in ("contained", "escaping", "broken"):
-                with self.subTest(filename=filename, target_kind=target_kind):
-                    repository = TemporaryRepository()
-                    self.addCleanup(repository.cleanup)
-                    external = tempfile.TemporaryDirectory()
-                    self.addCleanup(external.cleanup)
-                    skill_root = repository.add_skill("alpha")
-                    path = skill_root / "evals" / filename
-                    original = path.read_text(encoding="utf-8")
-                    path.unlink()
-                    if target_kind == "contained":
-                        other_name = (
-                            "triggers.json" if filename == "evals.json" else "evals.json"
-                        )
-                        target = path.with_name(other_name)
-                    elif target_kind == "escaping":
-                        target = Path(external.name) / filename
-                        target.write_text(original, encoding="utf-8")
-                    else:
-                        target = path.with_name(f"missing-{filename}")
-                    path.symlink_to(target)
-                    expected = (
-                        f"evals/{filename} must be a contained non-symlink regular file"
-                    )
-
-                    messages = [
-                        issue.message for issue in run_static_validation(repository.root)
-                    ]
-
-                    self.assertTrue(
-                        any(expected in message for message in messages), messages
-                    )
-
-    def test_rejects_every_symlink_variant_at_eval_directory_boundaries(self):
-        boundaries = {
-            Path("evals"): "evals must be a contained non-symlink directory",
-            Path("evals/fixtures"): (
-                "evals/fixtures must be a contained non-symlink directory"
-            ),
-            Path("evals/fixtures/basic"): (
-                "eval fixture case entry must be a contained non-symlink directory: "
-                "evals/fixtures/basic"
-            ),
-        }
-
-        for boundary, expected in boundaries.items():
-            for target_kind in ("contained", "escaping", "broken"):
-                with self.subTest(boundary=boundary, target_kind=target_kind):
-                    repository = TemporaryRepository()
-                    self.addCleanup(repository.cleanup)
-                    external = tempfile.TemporaryDirectory()
-                    self.addCleanup(external.cleanup)
-                    skill_root = repository.add_skill("alpha")
-                    link = skill_root / boundary
-                    if boundary == Path("evals"):
-                        if target_kind == "contained":
-                            target = skill_root / "assets" / "evals-target"
-                        elif target_kind == "escaping":
-                            target = Path(external.name) / "evals-target"
-                        else:
-                            target = skill_root / "missing-evals-target"
-                        if target_kind == "broken":
-                            shutil.rmtree(link)
-                        else:
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.move(str(link), target)
-                    else:
-                        link.parent.mkdir(parents=True, exist_ok=True)
-                        if target_kind == "contained":
-                            target = skill_root / "assets" / f"{boundary.name}-target"
-                        elif target_kind == "escaping":
-                            target = Path(external.name) / f"{boundary.name}-target"
-                        else:
-                            target = skill_root / f"missing-{boundary.name}-target"
-                        if target_kind != "broken":
-                            target.mkdir(parents=True)
-                            (target / "fixture.txt").write_text(
-                                "fixture\n", encoding="utf-8"
-                            )
-                    link.symlink_to(target, target_is_directory=True)
-
-                    messages = [
-                        issue.message for issue in run_static_validation(repository.root)
-                    ]
-
-                    self.assertTrue(
-                        any(expected in message for message in messages), messages
-                    )
-
-    def test_rejects_empty_eval_fixture_directories_at_every_depth(self):
-        directories = (
-            Path("evals/fixtures"),
-            Path("evals/fixtures/basic"),
-            Path("evals/fixtures/basic/inputs"),
-        )
-
-        for relative_path in directories:
-            with self.subTest(relative_path=relative_path):
-                repository = TemporaryRepository()
-                self.addCleanup(repository.cleanup)
-                skill_root = repository.add_skill("alpha")
-                (skill_root / relative_path).mkdir(parents=True)
-
-                messages = [
-                    issue.message for issue in run_static_validation(repository.root)
-                ]
-
-                expected = f"empty directory is not allowed: {relative_path}"
-                self.assertTrue(any(expected in message for message in messages), messages)
-
-    def test_rejects_broken_and_non_case_fixture_symlinks(self):
-        for target_kind in ("broken", "escaping", "outside-case"):
-            with self.subTest(target_kind=target_kind):
-                repository = TemporaryRepository()
-                self.addCleanup(repository.cleanup)
-                external = tempfile.TemporaryDirectory()
-                self.addCleanup(external.cleanup)
-                skill_root = repository.add_skill("alpha")
-                case_root = skill_root / "evals" / "fixtures" / "basic"
-                case_root.mkdir(parents=True)
-                link = case_root / "linked-fixture.txt"
-                if target_kind == "broken":
-                    target = case_root / "missing.txt"
-                    expected = "broken eval fixture symlink"
-                elif target_kind == "escaping":
-                    target = Path(external.name) / "fixture.txt"
-                    target.write_text("fixture\n", encoding="utf-8")
-                    expected = "eval fixture symlink target must stay inside its case"
-                else:
-                    target = skill_root / "assets" / "fixture.txt"
-                    target.parent.mkdir()
-                    target.write_text("fixture\n", encoding="utf-8")
-                    expected = "eval fixture symlink target must stay inside its case"
-                link.symlink_to(target)
-
-                messages = [
-                    issue.message for issue in run_static_validation(repository.root)
-                ]
-
-                self.assertTrue(any(expected in message for message in messages), messages)
-
-    def test_accepts_declared_case_input_schema_and_mockserver_fixture(self):
-        skill_root = self.repository.add_skill("alpha")
-        actor_input = self.repository.declare_basic_case_input(
-            skill_root, "context.json"
-        )
-        self.repository.write_json(actor_input, {"source": "fixture"})
-        schema_path = (
-            skill_root / "evals" / "fixtures" / "basic" / "result.schema.json"
-        )
-        self.repository.write_json(schema_path, {"type": "object"})
-        evals_path = skill_root / "evals" / "evals.json"
-        document = json.loads(evals_path.read_text(encoding="utf-8"))
-        document["evals"][0]["checks"].append(
-            {
-                "type": "json_schema",
-                "path": "result.json",
-                "schema": "fixtures/basic/result.schema.json",
-            }
-        )
-        self.repository.write_json(evals_path, document)
-        self.repository.write_json(
-            skill_root
-            / "evals"
-            / "fixtures"
-            / "basic"
-            / "mockserverInitialization.json",
-            {
-                "id": "get-resource",
-                "httpRequest": {
-                    "method": "GET",
-                    "path": "/resource",
-                    "headers": {"Host": ["api.example.test"]},
-                },
-                "httpResponse": {"statusCode": 200},
-            },
-        )
-
-        self.assert_no_issues()
-
-    def test_runner_only_schema_aggregate_has_an_exact_byte_limit(self):
-        for difference, should_fail in ((0, False), (-1, True)):
-            with self.subTest(difference=difference):
-                repository = TemporaryRepository()
-                self.addCleanup(repository.cleanup)
-                skill_root = repository.add_skill("alpha")
-                schema_path = (
-                    skill_root
-                    / "evals"
-                    / "fixtures"
-                    / "basic"
-                    / "result.schema.json"
-                )
-                repository.write_json(
-                    schema_path,
-                    {
-                        "type": "object",
-                        "description": "x" * 1024,
-                    },
-                )
-                evals_path = skill_root / "evals" / "evals.json"
-                document = json.loads(evals_path.read_text(encoding="utf-8"))
-                document["evals"][0]["checks"].append(
-                    {
-                        "type": "json_schema",
-                        "path": "result.json",
-                        "schema": "fixtures/basic/result.schema.json",
-                    }
-                )
-                repository.write_json(evals_path, document)
-                byte_limit = schema_path.stat().st_size + difference
-
-                with patch.object(
-                    eval_definitions,
-                    "MAX_CASE_DETERMINISTIC_SCHEMA_BYTES",
-                    byte_limit,
-                ):
-                    messages = [
-                        issue.message
-                        for issue in run_static_validation(repository.root)
-                    ]
-
-                has_limit_issue = any(
-                    "deterministic schemas exceed" in message
-                    for message in messages
-                )
-                self.assertEqual(has_limit_issue, should_fail, messages)
-
-    def test_deep_runner_only_schema_fails_as_a_bounded_validation_issue(self):
-        skill_root = self.repository.add_skill("alpha")
-        schema_path = (
-            skill_root / "evals" / "fixtures" / "basic" / "result.schema.json"
-        )
-        schema_path.parent.mkdir(parents=True)
-        schema_path.write_text(
-            '{"allOf":[' * 80 + '{"type":"object"}' + "]}" * 80,
-            encoding="utf-8",
-        )
-        evals_path = skill_root / "evals" / "evals.json"
-        document = json.loads(evals_path.read_text(encoding="utf-8"))
-        document["evals"][0]["checks"].append(
-            {
-                "type": "json_schema",
-                "path": "result.json",
-                "schema": "fixtures/basic/result.schema.json",
-            }
-        )
-        self.repository.write_json(evals_path, document)
-
-        messages = self.messages()
-
-        self.assertTrue(
-            any(
-                "runner-only schema is not a valid JSON Schema object"
-                in message
-                for message in messages
-            ),
-            messages,
-        )
-
-    def test_runner_only_schema_swap_is_rejected_by_the_stable_reader(self):
-        skill_root = self.repository.add_skill("alpha")
-        schema_path = (
-            skill_root / "evals" / "fixtures" / "basic" / "result.schema.json"
-        )
-        self.repository.write_json(schema_path, {"type": "object"})
-        outside = self.repository.root / "outside-schema.json"
-        self.repository.write_json(outside, {"type": "object"})
-        evals_path = skill_root / "evals" / "evals.json"
-        document = json.loads(evals_path.read_text(encoding="utf-8"))
-        document["evals"][0]["checks"].append(
-            {
-                "type": "json_schema",
-                "path": "result.json",
-                "schema": "fixtures/basic/result.schema.json",
-            }
-        )
-        self.repository.write_json(evals_path, document)
-        stable_authored_file = eval_definitions.authored_file
-        canonical_schema_path = schema_path.resolve()
-
-        def discover_then_swap(path, root):
-            source = stable_authored_file(path, root)
-            if (
-                path == canonical_schema_path
-                and source is not None
-                and not schema_path.is_symlink()
-            ):
-                schema_path.unlink()
-                schema_path.symlink_to(outside)
-            return source
-
-        with patch.object(
-            eval_definitions,
-            "authored_file",
-            side_effect=discover_then_swap,
-        ):
-            messages = self.messages()
-
-        self.assertTrue(
-            any("runner-only schema" in message for message in messages),
-            messages,
-        )
-
-    def test_eval_json_rejects_non_fake_secret_values(self):
-        skill_root = self.repository.add_skill("alpha")
-        unsafe_assignment = "SERVICE_TOKEN=" + "authored" + "-value"
-        self.repository.write_json(
-            skill_root / "evals" / "evals.json",
-            {
-                "skill_name": "alpha",
-                "evals": [
-                    {
-                        "id": "secret",
-                        "prompt": unsafe_assignment,
-                        "expected_output": "A result.",
-                        "assertions": ["The result is complete."],
-                        "checks": [],
-                    }
-                ],
-            },
-        )
-
-        self.assert_issue("sensitive-assignment")
-
-        self.repository.write_json(
-            skill_root / "evals" / "evals.json",
-            {
-                "skill_name": "alpha",
-                "evals": [
-                    {
-                        "id": "fake",
-                        "prompt": "SERVICE_TOKEN=FAKE_authored-value",
-                        "expected_output": "A result.",
-                        "assertions": ["The result is complete."],
-                        "checks": [],
-                    }
-                ],
-            },
-        )
-        self.assert_no_issues()
-
-    def test_eval_json_scans_secrets_revealed_by_unicode_escapes(self):
-        skill_root = self.repository.add_skill("alpha")
-        evals_path = skill_root / "evals" / "evals.json"
-        document = json.loads(evals_path.read_text(encoding="utf-8"))
-        token = "ghp_" + ("a" * 36)
-        document["evals"][0]["prompt"] = token
-        encoded = json.dumps(document, separators=(",", ":")).replace(
-            token,
-            r"ghp_\u0061" + ("a" * 35),
-        )
-        evals_path.write_text(encoded, encoding="utf-8")
-
-        self.assert_issue("after JSON decoding: github-token")
-
-    def test_eval_text_fixtures_reject_non_fake_secret_values(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture = self.repository.declare_basic_case_input(
-            skill_root, "environment.env"
-        )
-        fixture.parent.mkdir(parents=True)
-        fixture.write_text("SERVICE_TOKEN=" + "authored-value\n", encoding="utf-8")
-
-        self.assert_issue("sensitive-assignment")
-
-    def test_eval_binary_fixtures_reject_non_fake_secret_values(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture = self.repository.declare_basic_case_input(skill_root, "sample.bin")
-        fixture.parent.mkdir(parents=True)
-        fixture.write_bytes(b"\x00SERVICE_TOKEN=authored-value\xff")
-
-        self.assert_issue("sensitive-assignment")
-
-    def test_eval_binary_fixtures_scan_utf16_secret_values(self):
-        token = "ghp_" + ("a" * 36)
-        for encoding in ("utf-16-le", "utf-16-be"):
-            for prefix in (b"", b"x"):
-                with self.subTest(encoding=encoding, offset=len(prefix)):
-                    repository = TemporaryRepository()
-                    self.addCleanup(repository.cleanup)
-                    skill_root = repository.add_skill("alpha")
-                    fixture = repository.declare_basic_case_input(
-                        skill_root,
-                        "credential.bin",
-                    )
-                    fixture.parent.mkdir(parents=True)
-                    fixture.write_bytes(prefix + token.encode(encoding))
-
-                    messages = [
-                        issue.message
-                        for issue in run_static_validation(repository.root)
-                    ]
-
-                    self.assertTrue(
-                        any("github-token" in message for message in messages)
-                    )
-
-    def test_eval_json_fixtures_scan_escaped_credential_keys(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture = self.repository.declare_basic_case_input(
-            skill_root,
-            "credentials.JSON",
-        )
-        fixture.parent.mkdir(parents=True)
-        fixture.write_text(
-            r'{"api\u005ftoken":"actual-prod-value"}',
-            encoding="utf-8",
-        )
-
-        self.assert_issue("after JSON decoding: sensitive-assignment")
-
-    def test_eval_json_scans_escaped_service_prefixed_credential_keys(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture = self.repository.declare_basic_case_input(
-            skill_root,
-            "credentials.JSON",
-        )
-        fixture.parent.mkdir(parents=True)
-        fixture.write_text(
-            r'{"github\u0054oken":"actual-prod-value"}',
-            encoding="utf-8",
-        )
-
-        self.assert_issue("after JSON decoding: sensitive-assignment")
-
-    def test_installable_json_scans_escaped_credential_keys(self):
-        skill_root = self.repository.add_skill("alpha")
-        asset = skill_root / "assets" / "credentials.JSON"
-        asset.parent.mkdir()
-        asset.write_text(
-            r'{"api\u005ftoken":"actual-prod-value"}',
-            encoding="utf-8",
-        )
-
-        self.assert_issue(
-            "high-confidence secret after JSON decoding sensitive-assignment"
-        )
-
-    def test_eval_binary_fixtures_detect_known_tokens_beside_high_bytes(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture = self.repository.declare_basic_case_input(skill_root, "sample.bin")
-        fixture.parent.mkdir(parents=True)
-        fixture.write_bytes(b"\xffghp_" + (b"a" * 36) + b"\xfe")
-
-        self.assert_issue("github-token")
-
-    def test_eval_fixtures_scan_common_credential_assignment_keys(self):
-        cases = (
-            (
-                "credentials.json",
-                b'{"api_token":"actual-prod-value"}',
-            ),
-            (
-                "credentials-camel.json",
-                b'{"apiKey":"actual-prod-value"}',
-            ),
-            (
-                "environment.env",
-                b"DATABASE_PASSWORD=actual-prod-value\n",
-            ),
-            (
-                "credentials.bin",
-                b"\xffclient_secret=actual-prod-value\xfe",
-            ),
-        )
-        for filename, content in cases:
-            with self.subTest(filename=filename):
-                repository = TemporaryRepository()
-                self.addCleanup(repository.cleanup)
-                skill_root = repository.add_skill("alpha")
-                fixture = repository.declare_basic_case_input(
-                    skill_root,
-                    filename,
-                )
-                fixture.parent.mkdir(parents=True)
-                fixture.write_bytes(content)
-
-                messages = [
-                    issue.message
-                    for issue in run_static_validation(repository.root)
-                ]
-                self.assertTrue(
-                    any("sensitive-assignment" in message for message in messages),
-                    messages,
-                )
-
-    def test_eval_fixture_limit_matches_runtime_preparation(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture = self.repository.declare_basic_case_input(skill_root, "sample.bin")
-        fixture.parent.mkdir(parents=True)
-        fixture.write_bytes(b"\x00" * (3 * 1024 * 1024))
-
-        self.assert_no_issues()
-
-        fixture.write_bytes(b"\x00" * (4 * 1024 * 1024 + 1))
-        self.assert_issue("4 MiB eval fixture file limit")
-
-    def test_eval_json_is_parsed_and_scanned_from_one_stable_read(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture = self.repository.declare_basic_case_input(
-            skill_root,
-            "context.json",
-        )
-        fixture.parent.mkdir(parents=True)
-        fixture.write_text('{"status":"ok"}\n', encoding="utf-8")
-        schema = (
-            skill_root
-            / "evals"
-            / "fixtures"
-            / "basic"
-            / "result.schema.json"
-        )
-        self.repository.write_json(schema, {"type": "object"})
-        evals_path = skill_root / "evals" / "evals.json"
-        document = json.loads(evals_path.read_text(encoding="utf-8"))
-        document["evals"][0]["checks"].append(
-            {
-                "type": "json_schema",
-                "path": "result.json",
-                "schema": "fixtures/basic/result.schema.json",
-            }
-        )
-        self.repository.write_json(evals_path, document)
-        reads: list[Path] = []
-        real_read = static_eval_checks.read_bounded_authored_bytes
-
-        def recording_read(source, *args, **kwargs):
-            reads.append(source.logical_path)
-            return real_read(source, *args, **kwargs)
-
-        with patch.object(
-            static_eval_checks,
-            "read_bounded_authored_bytes",
-            side_effect=recording_read,
-        ):
-            self.messages()
-
-        expected_paths = (
-            skill_root / "evals" / "evals.json",
-            skill_root / "evals" / "triggers.json",
-            fixture,
-            schema,
-        )
-        for path in expected_paths:
-            self.assertEqual(
-                reads.count(path.resolve()),
-                1,
-                f"{path} must be parsed and scanned from one read",
-            )
-
-    def test_authored_file_swap_to_fifo_is_rejected_without_blocking(self):
-        skill_root = self.repository.add_skill("alpha")
-        reference = skill_root / "references" / "guide.md"
-        reference.parent.mkdir()
-        reference.write_text("guide\n", encoding="utf-8")
-        parked = reference.with_name("guide.parked")
-        real_open = authored_content.os.open
-        replaced = False
-
-        def replace_with_fifo(path, flags, *args, **kwargs):
-            nonlocal replaced
-            if Path(path) == reference.resolve() and not replaced:
-                reference.rename(parked)
-                os.mkfifo(reference)
-                replaced = True
-            return real_open(path, flags, *args, **kwargs)
-
-        source = authored_content.authored_file(reference, skill_root)
-        assert source is not None
-        with (
-            patch.object(
-                authored_content.os,
-                "open",
-                side_effect=replace_with_fifo,
-            ),
-            self.assertRaisesRegex(
-                authored_content.AuthoredContentReadError,
-                "opened safely|changed while it was opened",
-            ),
-        ):
-            authored_content.read_bounded_authored_bytes(
-                source,
-                maximum_bytes=1024,
-                allowed_root=skill_root,
-            )
-
-        self.assertTrue(replaced)
-
-    def test_deep_eval_and_fixture_json_fail_as_bounded_validation_issues(self):
-        skill_root = self.repository.add_skill("alpha")
-        deep_json = "[" * 100 + "0" + "]" * 100
-        evals_path = skill_root / "evals" / "evals.json"
-        evals_path.write_text(deep_json, encoding="utf-8")
-
-        self.assert_issue("JSON input exceeds the depth limit")
-
-        self.repository.write_json(
-            evals_path,
-            {
-                "skill_name": "alpha",
-                "evals": [
-                    {
-                        "id": "basic",
-                        "prompt": "Perform the workflow.",
-                        "expected_output": "A complete workflow result.",
-                        "assertions": ["The result is complete."],
-                        "files": ["fixtures/basic/inputs/deep.json"],
-                        "checks": [],
-                    }
-                ],
-            },
-        )
-        fixture = skill_root / "evals" / "fixtures" / "basic" / "inputs" / "deep.json"
-        fixture.parent.mkdir(parents=True)
-        fixture.write_text(deep_json, encoding="utf-8")
-
-        self.assert_issue("JSON input exceeds the depth limit")
-
-    def test_logical_eval_aliases_keep_json_specific_validation(self):
-        skill_root = self.repository.add_skill("alpha")
-        assets = skill_root / "assets"
-        assets.mkdir()
-        target = assets / "shared-eval.txt"
-        target.write_text("{", encoding="utf-8")
-        evals = skill_root / "evals"
-        (evals / "z.txt").symlink_to(target)
-        (evals / "a.json").symlink_to(target)
-
-        self.assert_issue("evals/a.json contains invalid JSON")
-
-    def test_mockserver_initialization_uses_the_strict_fixture_policy(self):
-        skill_root = self.repository.add_skill("alpha")
-        initialization = (
-            skill_root
-            / "evals"
-            / "fixtures"
-            / "basic"
-            / "mockserverInitialization.json"
-        )
-        self.repository.write_json(
-            initialization,
-            {
-                "id": "get-resource",
-                "httpRequest": {
-                    "method": "GET",
-                    "path": "/resource",
-                    "headers": {"Host": ["api.example.test"]},
-                },
-                "httpResponse": {"statusCode": 200},
-            },
-        )
-        self.assert_no_issues()
-
-        self.repository.write_json(
-            initialization,
-            {
-                "id": "unsafe-forward",
-                "httpRequest": {
-                    "method": "GET",
-                    "path": "/resource",
-                    "headers": {"Host": ["api.example.test"]},
-                },
-                "httpForward": {"host": "production.example.test", "port": 443},
-            },
-        )
-
-        self.assert_issue("MockServer fixture is invalid")
-
-    def test_mockserver_initialization_rejects_symlinks(self):
-        skill_root = self.repository.add_skill("alpha")
-        fixture_root = skill_root / "evals" / "fixtures" / "basic"
-        fixture_root.mkdir(parents=True)
-        target = fixture_root / "expectations.json"
-        self.repository.write_json(
-            target,
-            {
-                "id": "get-resource",
-                "httpRequest": {
-                    "method": "GET",
-                    "path": "/resource",
-                    "headers": {"Host": ["api.example.test"]},
-                },
-                "httpResponse": {"statusCode": 200},
-            },
-        )
-        initialization = fixture_root / "mockserverInitialization.json"
-        initialization.write_text("[]", encoding="utf-8")
-        self.assert_issue("MockServer fixture is invalid")
-
-        initialization.unlink()
-        initialization.symlink_to(target)
-
-        self.assert_issue("MockServer fixture must be a non-symlink regular file")
 
 
 class SecretPatternTests(unittest.TestCase):
@@ -3592,11 +2620,11 @@ class ReferenceConformanceTests(TemporaryRepositoryTestCase):
             (skill_root / "SKILL.md").read_text(encoding="utf-8"),
         )
 
-    def test_pre_model_gate_runs_static_then_reference_from_one_context(self):
+    def test_ci_gate_runs_static_then_reference_from_one_context(self):
         self.repository.add_skill("alpha")
         order: list[str] = []
-        gate = getattr(static_validation, "run_pre_model_validation", None)
-        self.assertIsNotNone(gate, "shared pre-model validation gate is missing")
+        gate = getattr(static_validation, "run_ci_validation", None)
+        self.assertIsNotNone(gate, "shared validation gate is missing")
 
         with (
             patch.object(
@@ -3624,7 +2652,7 @@ class ReferenceConformanceTests(TemporaryRepositoryTestCase):
             budget=ANY,
         )
 
-    def test_pre_model_gate_rechecks_skill_source_after_reference_conformance(self):
+    def test_ci_gate_rechecks_skill_source_after_reference_conformance(self):
         skill_root = self.repository.add_skill("alpha")
         skill_path = skill_root / "SKILL.md"
 
@@ -3639,7 +2667,7 @@ class ReferenceConformanceTests(TemporaryRepositoryTestCase):
             "validate_reference_conformance",
             side_effect=replace_source,
         ):
-            issues = static_validation.run_pre_model_validation(
+            issues = static_validation.run_ci_validation(
                 self.repository.root
             )
 
@@ -3648,7 +2676,7 @@ class ReferenceConformanceTests(TemporaryRepositoryTestCase):
             issues,
         )
 
-    def test_pre_model_gate_rechecks_out_of_tree_skills_after_conformance(self):
+    def test_ci_gate_rechecks_out_of_tree_skills_after_conformance(self):
         self.repository.add_skill("alpha")
         alternate = self.repository.root / "alternate" / "alpha" / "SKILL.md"
         alternate.parent.mkdir(parents=True)
@@ -3664,7 +2692,7 @@ class ReferenceConformanceTests(TemporaryRepositoryTestCase):
             "validate_reference_conformance",
             side_effect=restore_out_of_tree_skill,
         ):
-            issues = static_validation.run_pre_model_validation(
+            issues = static_validation.run_ci_validation(
                 self.repository.root
             )
 
@@ -3679,27 +2707,6 @@ class ReferenceConformanceTests(TemporaryRepositoryTestCase):
 
 
 class CliValidationTests(TemporaryRepositoryTestCase):
-    def test_validate_runs_default_once_and_accepts_uniform_supported_counts(self):
-        parser = build_parser()
-
-        self.assertEqual(
-            parser.parse_args(["validate", "triggers", "--harness", "codex"]).runs,
-            1,
-        )
-        for runs in (1, 2, 3):
-            with self.subTest(runs=runs):
-                args = parser.parse_args(
-                    [
-                        "validate",
-                        "triggers",
-                        "--harness",
-                        "codex",
-                        "--runs",
-                        str(runs),
-                    ]
-                )
-                self.assertEqual(args.runs, runs)
-
     def test_validate_static_uses_a_controlled_repository_root(self):
         self.repository.add_skill("alpha")
         output = StringIO()

@@ -29,7 +29,6 @@ from scripts.ai_skills_lib.static_checks.context import (
     validate_canonical_skills_tree_unchanged,
     validate_skill_sources_unchanged,
 )
-from scripts.ai_skills_lib.static_checks.evals import validate_eval_files
 from scripts.ai_skills_lib.static_checks.policy import validate_skill_policy
 from scripts.ai_skills_lib.static_checks.topology import (
     validate_discovered_layout,
@@ -91,8 +90,8 @@ def run_reference_conformance(root: Path) -> list[ValidationIssue]:
     return deduplicate_issues(issues)
 
 
-def run_pre_model_validation(root: Path) -> list[ValidationIssue]:
-    """Run the complete deterministic trust gate before model-backed setup."""
+def run_ci_validation(root: Path) -> list[ValidationIssue]:
+    """Run the complete deterministic trust gate."""
     resolved_root = root.resolve()
     budget = AuthoredRepositoryBudget()
     repository_issues: list[ValidationIssue] = []
@@ -121,11 +120,6 @@ def run_pre_model_validation(root: Path) -> list[ValidationIssue]:
     return deduplicate_issues(repository_issues)
 
 
-def run_ci_validation(root: Path) -> list[ValidationIssue]:
-    """Use the same deterministic trust gate as model-backed commands."""
-    return run_pre_model_validation(root)
-
-
 def _run_static_context(
     context: ValidationContext, repository_issues: list[ValidationIssue]
 ) -> list[ValidationIssue]:
@@ -138,7 +132,6 @@ def _run_static_context(
         issues.extend(validate_reference_files(context, skill))
         issues.extend(validate_script_files(context, skill))
         issues.extend(validate_asset_files(context, skill))
-        issues.extend(validate_eval_files(context, skill))
     issues.extend(validate_skill_sources_unchanged(context))
     issues.extend(validate_canonical_skills_tree_unchanged(context))
     issues.extend(
@@ -156,7 +149,6 @@ __all__ = [
     "find_static_secret_issues",
     "preflight_reference_conformance",
     "run_ci_validation",
-    "run_pre_model_validation",
     "run_reference_conformance",
     "run_static_validation",
 ]

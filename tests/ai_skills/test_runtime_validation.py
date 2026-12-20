@@ -848,13 +848,12 @@ class RuntimeValidationRunnerTests(unittest.TestCase):
 
 
 class RuntimeTestDependencyTests(unittest.TestCase):
-    def test_pytest_and_http_mock_dependencies_are_exactly_pinned(self) -> None:
+    def test_pytest_dependency_is_exactly_pinned(self) -> None:
         requirements = (REPOSITORY_ROOT / "requirements-test.txt").read_text(
             encoding="utf-8"
         )
 
         self.assertIn("pytest==9.1.1", requirements.splitlines())
-        self.assertIn("responses==0.26.2", requirements.splitlines())
 
 
 if __name__ == "__main__":

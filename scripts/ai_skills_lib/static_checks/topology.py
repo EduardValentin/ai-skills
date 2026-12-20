@@ -30,7 +30,7 @@ from scripts.ai_skills_lib.static_checks.context import (
 
 
 _ALLOWED_SKILL_ROOT_ENTRIES = frozenset(
-    {"SKILL.md", "scripts", "references", "assets", "evals"}
+    {"SKILL.md", "scripts", "references", "assets"}
 )
 _DIRECTORY_ENTRIES = _ALLOWED_SKILL_ROOT_ENTRIES - {"SKILL.md"}
 
