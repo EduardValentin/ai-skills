@@ -12,7 +12,7 @@ Look for what would hurt someone using or maintaining this code: wrong behaviour
 
 On a re-review, use the previous round's material to record in `earlier` whether each previously posted finding is now `resolved` or `standing`; do not repeat one that still stands unless the new commits changed it. When you are told the previous round was not posted, carry forward every earlier finding that still stands as one of your own, with its reference pointing at the new head.
 
-Write `findings.json` and `reading-map.json` in the round folder. Before writing each, run `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to existing code with references such as `[[src/auth/session.ts:42-57]]`, never by quoting it. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
+Write `findings.json` and `reading-guide.json` in the round folder. Before writing each, run `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to existing code with references such as `[[src/auth/session.ts:42-57]]`, never by quoting it. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
 
 **`findings.json`.** One entry per finding, with its id (`F1`, `F2`, ...), severity, placement, a short title and its location. The placement is `inline` when the line is part of the diff and `main comment` otherwise; a finding about the PR as a whole has no location. The severity is `blocking`, `should fix` or `nit`.
 
@@ -25,10 +25,12 @@ A `blocking` or `should fix` finding is explained in four parts, in this order. 
 
 A `nit` carries only a `note` saying what to change. When a finding relates to another, set `related` to that finding's id with one line saying how. End with the proposed `verdict`, `approve`, `request changes` or `comment`, and why.
 
-**`reading-map.json`.**
+**`reading-guide.json`.** The owner reads the pull request from this guide, so it holds the core of the implementation and no more: the changes someone must read to understand how the change works. Leave out wiring, configuration, documentation, renames and tests, and whatever only follows from the core, unless that is where the behaviour is decided.
 
-- `files`: only the files that matter for understanding the implementation, in the order you would read them. Each has a reference and a summary of what its changes do and, when it helps, how it ties to the other files.
-- `appendix`: lower-priority background that no file summary or finding already gives, such as what an enum or constant the PR uses means and where it is normally used, and code outside the PR that explains the engineer's choices, each with a reference when it points at code.
+- `items`: at most eight steps, in the order you would read them. Each has a short `title` naming what that step of the implementation does, and one to three `excerpts`.
+- An excerpt is a `ref` to the lines it shows, such as `src/auth/session.ts:42-57`, and an `explanation`. The script cuts those lines out of the diff, with the added and removed lines the diff has there, so never type code into the guide. Give the narrowest range that shows the change: it must hold an added or removed line and come to at most 30 lines of diff. The lines are the head's; for code the PR only removes, set `side` to `base` and give the base's lines.
+- The `explanation` says what the excerpt does and why, as one chain of thought: each sentence follows from the one before, and an item's later excerpts carry on from its earlier ones instead of starting over.
+- `appendix`: lower-priority background that no explanation or finding already gives, such as what an enum or constant the PR uses means and where it is normally used, and code outside the PR that explains the engineer's choices, each with a reference when it points at code.
 
 ## Inputs You May Receive
 
@@ -40,9 +42,9 @@ A `nit` carries only a `note` saying what to change. When a finding relates to a
 
 ## Output Format
 
-The first line is `REVIEWED` or `BLOCKED`, alone. For `REVIEWED`, follow it with the paths of `findings.json` and `reading-map.json`. For `BLOCKED`, say what you could not read and what you need.
+The first line is `REVIEWED` or `BLOCKED`, alone. For `REVIEWED`, follow it with the paths of `findings.json` and `reading-guide.json`. For `BLOCKED`, say what you could not read and what you need.
 
 ## Boundaries
 
-- Write only `findings.json` and `reading-map.json`.
+- Write only `findings.json` and `reading-guide.json`.
 - Never post, comment on, or change the pull request.

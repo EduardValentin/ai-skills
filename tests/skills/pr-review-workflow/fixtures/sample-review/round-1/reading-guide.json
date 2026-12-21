@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "title": "A capture step fails fast when its selector matches nothing",
+      "excerpts": [
+        {"ref": "skills/ui-ux/visual-parity-verification/scripts/capture-snapshots.mjs:521-540", "explanation": "Each step used to wait out the full timeout on a selector that was never going to match. The step now checks for a match first and fails with the selector's name, so a broken fixture costs seconds instead of minutes."},
+        {"ref": "skills/ui-ux/visual-parity-verification/scripts/capture-snapshots.mjs:560-578", "explanation": "That check needs a still page to be trusted, so the capture waits until two layout readings agree before it looks for the selector."}
+      ]
+    },
+    {
+      "title": "Unmeasurable contrast on both sides becomes one shared item",
+      "excerpts": [
+        {"ref": "skills/ui-ux/visual-parity-verification/scripts/parity_diff/findings.py:86-96", "explanation": "Text whose contrast cannot be measured on either side, with the same colours, is folded into a single accessibility item. The counts leave it out, because it is not a difference between the two sides."}
+      ]
+    },
+    {
+      "title": "The ledger header can be filled from the command line",
+      "excerpts": [
+        {"ref": "skills/ui-ux/visual-parity-verification/scripts/write_ledger.py:191-205", "side": "base", "explanation": "The old header writer is removed in favour of `--set-header`, which fills the session, viewport set and theme lines that the new header check complains about."}
+      ]
+    }
+  ],
+  "appendix": [
+    {"title": "Who fills the ledger header", "text": "One added clause in the workflow skill tells implementers to fill the ledger's header lines, so the new check fails only when an implementer skips that step."},
+    {"title": "Shared prototype", "text": "Rows that share a prototype root capture it once and copy it to the others, so a failed share is now logged once per row."}
+  ]
+}

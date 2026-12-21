@@ -62,9 +62,10 @@ def word(value: str, kind: str = "") -> str:
     return f'<span class="{classes}">{esc(value)}</span>' if classes else f"<span>{esc(value)}</span>"
 
 
-def code_ref(location: str, link) -> str:
+def code_ref(location: str, link, full_path: bool = False) -> str:
     ref = parse_ref(location)
-    return f'<a class="ref" href="{esc(link(ref))}" title="{esc(ref.location)}">{esc(ref.text)}</a>'
+    text = ref.location if full_path else ref.text
+    return f'<a class="ref" href="{esc(link(ref))}" title="{esc(ref.location)}">{esc(text)}</a>'
 
 
 def per_round(entries: list[tuple[int, str]]) -> list[str]:

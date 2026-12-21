@@ -17,6 +17,8 @@
   --title-size: 2.5rem;
   --thumb-width: 132px;
   --veil: rgb(252 252 250 / 0.96);
+  --diff-added: #d7ecd5;
+  --diff-removed: #f7d9d4;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,6 +32,8 @@
     --accent: #f29d8a;
     --focus: #8ab4ff;
     --veil: rgb(21 22 24 / 0.96);
+    --diff-added: #1b3a26;
+    --diff-removed: #4a2320;
   }
 }
 
@@ -102,7 +106,7 @@ a:focus-visible, summary:focus-visible, pre:focus-visible {
   outline-offset: 3px;
 }
 main a:focus-visible { outline-offset: 1px; }
-ol.reading > li > a.ref:focus-visible, .finding .location a.ref:focus-visible, ol.checks a.shot:focus-visible {
+.diff-file a.ref:focus-visible, .finding .location a.ref:focus-visible, ol.checks a.shot:focus-visible {
   outline-offset: 3px;
 }
 
@@ -134,7 +138,7 @@ ol.reading > li > a.ref:focus-visible, .finding .location a.ref:focus-visible, o
 .muted { color: var(--text-muted); }
 .small { font-family: var(--font-ui); font-size: var(--small-size); line-height: 1.5; }
 
-ol.reading > li > a.ref, .finding .location a.ref, .meta a {
+.diff-file a.ref, .finding .location a.ref, .meta a {
   display: inline-block;
   min-height: 24px;
   line-height: 1.6;
@@ -204,12 +208,30 @@ ol.reading > li > a.ref, .finding .location a.ref, .meta a {
   .contents { margin-top: 0; }
 }
 
-/* Reading map */
+/* Reading guide */
 
 ol.reading { padding-left: 1.5em; }
 ol.reading > li + li { margin-top: 20px; }
 ol.reading > li::marker { font-family: var(--font-ui); font-size: var(--small-size); color: var(--text-muted); }
 ol.reading > li > p { margin-top: 2px; }
+ol.guide > li + li { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--rule); }
+ol.guide summary { min-height: 24px; cursor: pointer; }
+ol.guide summary h3 { display: inline; }
+ol.guide details:not([open]) { color: var(--text-muted); }
+.excerpt { margin-top: 20px; }
+.excerpt + .excerpt { margin-top: 32px; }
+.excerpt figcaption { margin-top: 12px; }
+.diff { border: 1px solid var(--rule-strong); border-radius: 4px; background: var(--code-bg); overflow: hidden; }
+.diff-file { padding: 6px 16px; border-bottom: 1px solid var(--rule-strong); line-height: 1.4; }
+.diff-file a.ref { font-size: var(--small-size); overflow-wrap: anywhere; }
+.diff pre { margin: 0; padding: 8px 0; border: 0; border-radius: 0; }
+.diff pre:focus-visible { outline-offset: -2px; }
+.diff pre code { display: inline-block; min-width: 100%; }
+.diff pre code > * { display: block; padding: 0 16px; color: var(--text); text-decoration: none; }
+.diff pre ins { background: var(--diff-added); }
+.diff pre del { background: var(--diff-removed); }
+.diff pre .hunk { color: var(--text-muted); }
+.diff .quiet-line { padding: 8px 16px; font-family: var(--font-ui); font-size: var(--small-size); }
 h3.label { margin: 48px 0 16px; }
 ol.appendix { font-size: 1.0625rem; color: var(--text-muted); }
 ol.appendix h4 { font-size: 1.0625rem; color: var(--text); }

@@ -234,7 +234,7 @@ def with_second_round(work, standing, resolved):
 def test_the_sample_renders_every_section_in_order(tmp_path):
     page = render(copy_sample(tmp_path))
     assert [s["id"] for s in page.sections()] == [
-        "reading-map", "findings", "your-findings", "qa", "questions", "details"]
+        "reading-guide", "findings", "your-findings", "qa", "questions", "details"]
     assert page.contents_links() == ["#" + s["id"] for s in page.sections()]
     assert all(not item.classes() for item in page.all("nav")[0].walk() if item.tag == "li")
 
@@ -282,7 +282,7 @@ def test_a_partial_work_folder_renders_what_exists(tmp_path):
     for name in ["findings.json", "answers.json", "qa.json"]:
         (work / "round-1" / name).unlink()
     page = render(work)
-    assert [s["id"] for s in page.sections()] == ["reading-map", "qa", "details"]
+    assert [s["id"] for s in page.sections()] == ["reading-guide", "qa", "details"]
     assert page.text_of("qa").strip().endswith("QA is still running.")
 
 
@@ -298,7 +298,7 @@ def test_findings_without_their_optional_lists_still_render(tmp_path):
 
     edit(work / "round-1" / "answers.json", strip_optional)
     assert [s["id"] for s in render(work).sections()] == [
-        "reading-map", "findings", "your-findings", "qa", "questions", "details"]
+        "reading-guide", "findings", "your-findings", "qa", "questions", "details"]
 
 
 def test_qa_is_still_running_until_its_results_arrive_when_qa_is_on(tmp_path):
@@ -398,7 +398,7 @@ def test_each_screenshot_is_a_thumbnail_inside_its_check_that_links_to_the_file(
         assert shot.attrs["href"] == image.attrs["src"] == quote(f"round-1/{check['screenshot']}")
         assert image.attrs["alt"] == f"Screenshot of check {number}"
         assert shot.text() == ""
-    assert page.all("figcaption") == [] and "carousel" not in page.text_of("qa")
+    assert not any(n.tag == "figcaption" for n in page.by_id("qa").walk()) and "carousel" not in page.text_of("qa")
     assert not any(n.attrs.get("id", "").startswith("screenshot-") for n in page.root.walk())
 
 
