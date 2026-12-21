@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
+JAVA = ".java"
 LOCATION = re.compile(r"^(?P<path>.+?):(?P<line>\d+)(?:-(?P<end>\d+))?$")
 
 
@@ -44,6 +45,18 @@ def parse_ref(token: str) -> Ref:
     return Ref(path, line, end_line, label.strip() if bar else None)
 
 
+def editor_url(root: Path, ref: Ref) -> str:
+    """Java opens in IntelliJ IDEA and everything else in VS Code; the page lets the reader choose otherwise."""
+    return idea_url(root, ref) if ref.path.endswith(JAVA) else vscode_url(root, ref)
+
+
 def vscode_url(root: Path, ref: Ref) -> str:
-    absolute = os.path.join(os.path.abspath(root), ref.path)
-    return f"vscode://file{quote(absolute)}:{ref.line}"
+    return f"vscode://file{quote(_absolute(root, ref))}:{ref.line}"
+
+
+def idea_url(root: Path, ref: Ref) -> str:
+    return f"idea://open?file={quote(_absolute(root, ref), safe='')}&line={ref.line}"
+
+
+def _absolute(root: Path, ref: Ref) -> str:
+    return os.path.join(os.path.abspath(root), ref.path)

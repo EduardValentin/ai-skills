@@ -486,3 +486,11 @@ dl.facts dd { margin: 0; font-family: var(--font-mono); font-size: var(--small-s
   details::details-content { content-visibility: visible; display: block; }
   dialog.viewer { display: none; }
 }
+
+/* Editor choice */
+
+form.editors { margin-top: 24px; font-family: var(--font-ui); font-size: var(--small-size); color: var(--text-muted); }
+form.editors fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+form.editors legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+form.editors label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+form.editors select { font: inherit; color: var(--text); }

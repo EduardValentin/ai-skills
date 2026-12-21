@@ -39,7 +39,15 @@ def render_page(review: loading.Review) -> str:
 
 def _contents(present) -> str:
     rows = "".join(f'<li><a href="#{key}">{esc(title)}</a></li>' for key, title, _ in present)
-    return f'<nav class="contents"><details open><summary>On this page</summary><ol>{rows}</ol></details></nav>'
+    return f'<nav class="contents"><details open><summary>On this page</summary><ol>{rows}</ol></details>{EDITORS}</nav>'
+
+
+EDITORS = """<form class="editors" hidden><fieldset><legend>Open code links in</legend>
+<label>Java files <select name="java">
+<option value="idea" selected>IntelliJ IDEA</option><option value="vscode">VS Code</option></select></label>
+<label>Other files <select name="other">
+<option value="vscode" selected>VS Code</option><option value="idea">IntelliJ IDEA</option></select></label>
+</fieldset></form>"""
 
 
 PAGE = """<!doctype html>
