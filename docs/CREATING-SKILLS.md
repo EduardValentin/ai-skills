@@ -20,8 +20,7 @@ skills/<group>/<skill>/
 ├── references/    optional pages the agent reads when they apply
 └── assets/        optional templates and other resources
 agents/            native-agent prompts and manifest.toml
-hooks/             Claude Code hooks, registered by hand
-tests/skills/      tests of bundled scripts and hooks
+tests/skills/      tests of bundled scripts
 workflows/         T3 Code workflows that run fixed sequences of agents
 ```
 
@@ -57,7 +56,7 @@ Scripts in `scripts/` should run without prompts, document their dependencies,
 and give useful `--help` and error messages. Never put credentials or personal
 paths in a skill.
 
-Tests for a script bundled in a skill, or for a hook, go in
+Tests for a script bundled in a skill go in
 `tests/skills/<skill>/`. Tests cover scripts only. Never write a test that reads
 skill prose, a reference page, or an agent prompt.
 

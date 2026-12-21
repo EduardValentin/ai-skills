@@ -43,21 +43,30 @@ scripts that run a fixed sequence of agents and leave only the judgement to
 them. Copy a workflow into T3 Code's folder to install it:
 
 ```bash
-cp workflows/post-implementation.ts ~/.t3/workflows/
+cp workflows/development.ts ~/.t3/workflows/
 ```
 
-`post-implementation` takes a branch with finished work through review, fixes,
+`development` takes an approved plan through implementation, review, fixes,
 your rulings, verification of the running app and, when asked, a pull request.
 It reads the role prompts from the synced agents in `~/.claude/agents`, and
-writes one line per finding to `~/.t3/ledger/post-implementation/`. Its payload
-is the `Payload` schema at the top of the file. Start it with:
+writes one line per task and per finding to `~/.t3/ledger/development/`. Its
+payload is the `Payload` schema at the top of the file. Start it with:
 
 ```bash
-t3 workflow start post-implementation --key <ticket-or-slug> --input '<json>'
+t3 workflow start development --key <ticket-or-slug> --input '<json>'
 ```
+
+The method is superpowers' own; the workflow only fixes who runs when. A
+`Tier:` line under a task's heading picks its model: `mechanical` (Sonnet),
+`integration` (Opus, the default) or `architecture` (Fable). The
+[guide](docs/DEVELOPMENT-WORKFLOW.md) walks through every step.
 
 ## Documentation
 
+- [The development workflow](docs/DEVELOPMENT-WORKFLOW.md) walks through each
+  step from a request to a pull request, and where superpowers does the work.
+- [What changed](docs/WHAT-CHANGED.md) explains how the workflow moved from
+  a prose-driven session to a scripted one, and why.
 - [Using the skills](docs/USING-SKILLS.md) covers installation, selection,
   updates, removal, and native agents.
 - [Creating skills](docs/CREATING-SKILLS.md) explains how to write, test, and

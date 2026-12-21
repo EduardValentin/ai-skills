@@ -128,25 +128,10 @@ effort = "medium"
 disallowedTools = ["Edit", "NotebookEdit"]
 
 [[agent]]
-id = "spec-plan-writer"
-tier = "top"
-source = "spec-plan-writer.md"
-description = "Writer of the design spec and the implementation plan for one piece of work, who holds the design conversation through the session and returns open questions instead of guessing."
-groups = ["development-workflow"]
-
-[agent.codex]
-model_reasoning_effort = "high"
-sandbox_mode = "workspace-write"
-
-[agent.claude]
-effort = "high"
-experimental = { cacheTtl = "1h" }
-
-[[agent]]
 id = "pr-readiness-checker"
 tier = "small"
 source = "pr-readiness-checker.md"
-description = "Readiness checker that reports, from live provider state, whether an open pull request is ready: it waits for checks, reads review threads and the required evidence, and reports ready, not ready with findings, or blocked."
+description = "Readiness checker that reports, from live provider state, whether an open pull request is ready: it waits for checks, reads review threads, and reports ready, not ready with findings, or blocked."
 groups = ["development-workflow"]
 preload_skills = ["raising-a-pull-request"]
 
