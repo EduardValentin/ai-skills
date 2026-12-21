@@ -65,7 +65,7 @@ When the owner has nothing more to ask or add, ask whether the findings are fixe
 
 Otherwise dispatch `fix-implementer` with the findings to leave out, `pr-<number>-review-fixes` as the local branch and `reports/fixes-<n>.md` as its report path. It commits in the PR worktree and never pushes. On `BLOCKED`, relay what it needs.
 
-Then have the fixes checked, never the whole pull request again. Start a round with `round`, taking the fixes' head as the head and the head before them as the base, and record it under `## Request`. Dispatch `pr-reviewer` for a fix check with that range, the previous round's `findings.json` and the implementer's report, saying the previous round was not posted. Tell the owner which findings are resolved, which still stand and what the fixes introduced.
+Then have the fixes checked, never the whole pull request again. Start a round with `round`, taking the fixes' head as the head and keeping the pull request's base, so the reading guide covers the whole pull request after the fixes, and record it under `## Request`. Dispatch `pr-reviewer` for a fix check with the range from the head before the fixes to the fixes' head, the previous round's `findings.json` and the implementer's report, saying the previous round was not posted. Tell the owner which findings are resolved, which still stand and what the fixes introduced.
 
 Send the findings that stand or are new back to `fix-implementer` under the pause rule and check again in a new round, until none is left or the owner stops the loop. A finding the implementer left goes to the owner with its reason, and the owner decides whether it is dropped, fixed another way or kept as a comment.
 
