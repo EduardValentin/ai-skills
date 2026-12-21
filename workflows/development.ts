@@ -371,7 +371,19 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
   const n = task.number;
   const outcome = { fixRounds: 0, parked: [], minors: [], cannotVerify: [] };
   let range = yield* facts(`package-${n}`, () => reviewPackage(payload, files.base));
-  if (!range.diff) return outcome;
+  if (!range.diff) {
+    const nudged = yield* agent(`commit-task-${n}`, {
+      thread: implementer,
+      brief: `You reported Task ${n} done, but the branch has no new commit. Commit your work now, or submit "blocked" and say why the task needed no change.`,
+      returns: Implemented,
+      timeout: "30 minutes",
+    });
+    range = yield* facts(`package-${n}-again`, () => reviewPackage(payload, files.base));
+    if (!range.diff) {
+      outcome.parked.push(`Task ${n} committed nothing: ${(nudged.value.blocked ?? nudged.value.summary).slice(0, 300)}`);
+      return outcome;
+    }
+  }
 
   const review = yield* agent(`review-task-${n}`, {
     project: payload.project,
@@ -547,7 +559,7 @@ const RULING_CHOICES = [
   { value: "defer", description: "Real, but leave it open for later" },
 ];
 
-const rule = function* (name, finding, said) {
+const rule = function* (payload, name, finding, said) {
   const answer = yield* ask(name, {
     kind: "ruling",
     title: `${finding.title} (${finding.severity}, ${finding.role}). ${said}`,
@@ -556,6 +568,9 @@ const rule = function* (name, finding, said) {
   });
   const owner = Option.isNone(answer) ? "defer" : answer.value.choice;
   const ownerReason = Option.isNone(answer) ? null : (answer.value.reason ?? null);
+  if (!Option.isNone(answer)) {
+    payload.answers.push(`Finding "${finding.title}": the owner chose ${owner}${ownerReason ? `. ${ownerReason}` : ""}`);
+  }
   return { owner, ownerReason };
 };
 
@@ -576,6 +591,7 @@ const fixRound = function* (payload, stage, findings, fixer) {
       continue;
     }
     const ruling = yield* rule(
+      payload,
       `owner-${stage}-${finding.id}`,
       finding,
       "The reviewer says the fix depends on your decision.",
@@ -616,7 +632,7 @@ ${describe(toFix)}`,
     const duplicateOf = ruling.duplicateOf && byId.has(ruling.duplicateOf) ? ruling.duplicateOf : null;
     let late = early ?? { owner: null, ownerReason: null };
     if (!early && ruling.ruling === "needs-owner" && !duplicateOf) {
-      late = yield* rule(`rule-${stage}-${finding.id}`, finding, `Fixer: ${ruling.ruling}. ${ruling.reason}`);
+      late = yield* rule(payload, `rule-${stage}-${finding.id}`, finding, `Fixer: ${ruling.ruling}. ${ruling.reason}`);
       if (acts(late.owner)) afterwards.push(ordered(finding, late));
     }
     entries.push({ ...finding, ruling: ruling.ruling, reason: ruling.reason, duplicateOf, ...late });
