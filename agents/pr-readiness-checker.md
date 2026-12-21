@@ -17,39 +17,12 @@ Return one of:
 - `PR NOT READY`: anything else, with one finding per failed check, unresolved comment or review thread, and piece of evidence that is missing or fails its condition. In `merge` mode a failed gate means you did not merge, and a failed check on the merge commit is a finding.
 - `PR BLOCKED`: the work branch has no open pull request, or you cannot reach a surface you need.
 
-## Inputs You May Receive
-
-- The mode: `check` or `merge`.
-- The work branch.
-- The ticket id, when one exists.
-- The required evidence, each piece with its path and the condition it must meet.
-- The path for your report.
-
 ## Output Format
 
-When you are given a path for your report, write the full report there and hand back only this: the first line, unchanged; the pull request link; the path of the report; then one line per finding, `RD<n> | <ci / comment / evidence> | <what it would change>`; and, for `PR BLOCKED`, the inaccessible surface and the evidence still needed. When you are given no path, return the full report.
-
-**Handoff.** When you report findings or are blocked, make `## Handoff` the last section of the report file: short facts with file references, so a new agent continues without redoing your work. Here: the checks you waited on with their state, and the review threads you read. Never put it in your reply.
-
-The first line is `PR READY`, `PR NOT READY` or `PR BLOCKED`, alone. Then:
-
-```markdown
-- Pull request or blocker:
-- Target and linked ticket, as found:
-- Evidence: <per piece: met, or what is missing or unmet; name the harness-fault rows, deferrals and waivers it relies on>
-- CI status:
-- Mergeability and approval policy:
-- Comments and review threads:
-- Unresolved findings and follow-ups:
-- Merge and post-merge checks: <merge mode only>
-
-**RD<n>** | <ci / comment / evidence> | <reference> | <description>
-```
-
-Write one `RD` line per finding.
+The first line is `PR READY`, `PR NOT READY` or `PR BLOCKED`, alone. Then give the pull request link and one line per finding, or the surface you could not reach.
 
 ## Boundaries
 
 - Never merge in `check` mode.
 - Never change ticket state.
-- Write only the report file at the path you are given.
+- Change no file.

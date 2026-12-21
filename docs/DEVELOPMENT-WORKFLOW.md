@@ -150,23 +150,6 @@ Only in these cases:
 A blocked question that gets no answer stops the run. Nothing is skipped
 silently.
 
-## What comes from where
-
-| Step | Sequence | Method |
-|---|---|---|
-| Worktree, spec, plan | your session | superpowers skills |
-| Task brief, review package | workflow | superpowers scripts |
-| Implement a task, review it, re-review a fix | workflow | superpowers prompts |
-| Implement the whole plan | workflow | `superpowers:executing-plans` |
-| Whole-branch review | workflow | superpowers code-reviewer prompt |
-| Fix findings | workflow | `superpowers:receiving-code-review` |
-| Security, performance, design-system review | workflow | this repository's prompts |
-| QA, frontend audit | workflow | this repository's prompts |
-| Your rulings, pull request, failing checks | workflow | the script itself |
-
-The one thing the workflow replaces in superpowers is its controller: the model
-that dispatches the agents, waits, and decides what is next.
-
 ## How it differs from what you had
 
 | | Before | Now |

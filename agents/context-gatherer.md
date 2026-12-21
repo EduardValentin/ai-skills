@@ -27,17 +27,6 @@ When you are given a checkout path and base, read the repository there and make 
 
 Stop once the brief is covered.
 
-## Inputs You May Receive
-
-- The brief type: `ticket`, `docs`, `code`, `design` or `pr`.
-- The pull request link, for a `pr` brief.
-- The request text.
-- The checkout path and base, for a `code`, `docs` or `design` brief.
-- The ticket id.
-- An earlier ticket or pull request report, which says what the work is.
-- What to look for, when the spec writer asked for more context.
-- The path for your report.
-
 ## Output Format
 
 When you are given a path for your report, write the full report there and hand back only this: the first line, unchanged; the report's path; for a `code` brief, the app's start command and local URL, and the paths of the decision log and the repository instructions, one per line, each when the report holds it; and, for `BLOCKED`, the missing access. Without a path, return the full report.

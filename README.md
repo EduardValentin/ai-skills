@@ -56,17 +56,10 @@ payload is the `Payload` schema at the top of the file. Start it with:
 t3 workflow start development --key <ticket-or-slug> --input '<json>'
 ```
 
-The method is superpowers' own; the workflow only fixes who runs when.
-`superpowers` is the plugin's `skills` folder, and the workflow reads the
-implementer, task-review, re-review and code-review prompts from it and runs
-its `task-brief` and `review-package` scripts. `execution` chooses how the plan
-is implemented: `native` runs one agent under `superpowers:executing-plans`,
-`subagent-driven` runs, per `### Task <n>: <title>` heading, an implementer, a
-task review and up to five fix rounds. Left out, the run starts at the review
-of a branch that is already implemented. A `Tier:` line under a task's heading picks its model:
-`mechanical` (Sonnet), `integration` (Opus, the default) or `architecture`
-(Fable). `startAtTask` continues a per-task run that stopped partway, and
-`model` overrides every role's model for a dry run.
+The method is superpowers' own; the workflow only fixes who runs when. A
+`Tier:` line under a task's heading picks its model: `mechanical` (Sonnet),
+`integration` (Opus, the default) or `architecture` (Fable). The
+[guide](docs/DEVELOPMENT-WORKFLOW.md) walks through every step.
 
 ## Documentation
 

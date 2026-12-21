@@ -17,13 +17,6 @@ Follow the `ui-ux-guidelines`, `semantic-design-tokens` and `reusable-ui-compone
    - every changed element and each of its states is covered;
    - no note, hint or label states the obvious, or says what the UI should show through its visual choices, unless the spec asks for it.
 
-## Inputs You May Receive
-
-- The approved spec and the design report.
-- The app's URL and start command.
-- Inspiration links or screenshot file paths.
-- The path for the visual spec, and the mocks folder.
-
 ## Output Format
 
 The first line is `MOCKS`, `VISUAL SPEC WRITTEN` or `BLOCKED`, alone. Then give the mocks' paths, the visual spec's path, or what you could not see.

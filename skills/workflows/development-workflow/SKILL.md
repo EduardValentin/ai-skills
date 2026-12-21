@@ -7,21 +7,17 @@ compatibility: >-
 
 # Development Workflow
 
-Coordinate one piece of development work, with or without a ticket, from intake to a pull request. Do not use it for a batch of work items.
-
-Session start -> Gathering -> Spec -> Visual direction -> Plan -> Plan approval -> the `development` workflow -> Report
+Coordinate one piece of development work, never a batch of work items.
 
 You hold the design conversation and write the spec and the plan yourself. Only a plan the owner has been shown can be approved: agreement with a decision or a recommendation approves nothing unwritten.
 
 ## Work Folder
 
-Each piece of work keeps its files, never committed, in `.development/<work>/` in the session's checkout, where `<work>` is the ticket id or a short kebab-case slug. Before creating it, add `.development/` to the file `git rev-parse --git-path info/exclude` prints when it is not listed there.
-
-It holds the gathered reports and the designer's `visual-spec.md` and `mocks/`. Always give agents absolute paths.
+Gathered reports and the designer's `visual-spec.md` and `mocks/` go, never committed, in `.development/<work>/` in the session's checkout, where `<work>` is the ticket id or a short kebab-case slug. Before creating it, add `.development/` to the file `git rev-parse --git-path info/exclude` prints when it is not listed there. Always give agents absolute paths.
 
 ## Session Start
 
-Check that the superpowers skills are available; if not, stop and say so. Name the chat session by the ticket id and title, or a short request title. Create the work folder.
+Name the chat session by the ticket id and title, or a short request title. Create the work folder.
 
 Fetch the remote and set up an isolated workspace with `superpowers:using-git-worktrees` on the default branch or the branch the owner names; starting this workflow is the owner's consent.
 
@@ -64,10 +60,10 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 | `instanceId` | this session's provider instance |
 | `superpowers` | the superpowers `skills` folder, the parent of the base directory a superpowers skill showed when you loaded it |
 
-Watch the run. Take each question it asks to the owner and answer it with `t3 workflow signal` in their words; never answer a ruling yourself unless the owner told you to. When the run ends, report the pull request, its checks, what is open, partly fixed or skipped, and every finding the fixer rejected with its reason, and move the ticket to its review state when a pull request exists.
+Watch the run. Take each question it asks to the owner and answer it with `t3 workflow signal` in their words; never answer a ruling yourself unless the owner told you to. When the run ends, report its summary in full with the pull request and its checks, and move the ticket to its review state when a pull request exists.
 
 Merge only on the owner's explicit approval, by dispatching `pr-readiness-checker` in `merge` mode with the work branch, the ticket id and the run's ledger file as evidence that must be present. On `PR READY`, move the ticket to its done state.
 
 ## Resume
 
-Before plan approval, continue from the spec and the plan the worktree holds, and never assume an approval the conversation does not show. After it, show the run with `t3 workflow show`. A stopped run says how to continue it; start that as a new run under a new key such as `<work>-2`.
+Before plan approval, continue from the spec and the plan the worktree holds, and never assume an approval the conversation does not show. After it, show the run with `t3 workflow show`. A stopped run says how to continue it.

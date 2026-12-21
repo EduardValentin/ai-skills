@@ -171,8 +171,9 @@ const VERIFIER_TASKS = {
     "Run the validators on what the diff adds or changes, and nothing else. Report one finding per distinct fault: the same rule on the same element is one finding across viewports and pages, and two rules are two findings.",
 };
 
-const wasChanged = (entry) =>
-  entry.ruling === "fixed" || entry.owner === "change-code" || entry.owner === "instruct";
+const acts = (owner) => owner === "change-code" || owner === "instruct";
+
+const wasChanged = (entry) => entry.ruling === "fixed" || acts(entry.owner);
 
 const promptOf = (file) => {
   const fenced = fs.readFileSync(file, "utf8").match(/^```\n([\s\S]*?)\n```$/m)?.[1] ?? "";
@@ -294,9 +295,7 @@ ${guard('submit "blocked" and say what needs the owner\'s decision')} Add no att
 ${IMPLEMENTED_RULES}`;
 
 const nativeBrief = (payload) =>
-  `You implement an approved plan, every task of it, in order.
-
-Load the skill superpowers:executing-plans and follow it for this plan, with two changes: do not run its final whole-branch review, and do not use superpowers:finishing-a-development-branch. This workflow does both after you. Look first at what the branch already holds, and do not redo finished work. If you cannot load the skill, submit "blocked".
+  `Load the skill superpowers:executing-plans and follow it for this plan, with two changes: do not run its final whole-branch review, and do not use superpowers:finishing-a-development-branch. This workflow does both after you. Look first at what the branch already holds, and do not redo finished work. If you cannot load the skill, submit "blocked".
 
 ${contract(payload)} End the summary with every "Ruling:" line from your ledger.`;
 
@@ -304,25 +303,24 @@ const taskBrief = (payload, prompts, task, files) =>
   `${fill(prompts.implementer, {
     "Task N: [task name]": `Task ${task.number}: ${task.title}`,
     "[BRIEF_FILE]": files.brief,
-    "[Scene-setting: where this fits, dependencies, architectural context]": `This is one task of an approved plan. Earlier tasks are committed on the branch; \`git log ${payload.base}..HEAD\` shows what they built.`,
+    "[Scene-setting: where this fits, dependencies, architectural context]": `Earlier tasks are committed on the branch; \`git log ${payload.base}..HEAD\` shows what they built.`,
     "[directory]": payload.checkout,
     "[REPORT_FILE]": files.report,
   })}
 
 ${contract(payload)}`;
 
-const runImplementer = function* (payload, name, tier, brief, choices) {
-  let result = yield* agent(name, {
-    project: payload.project,
-    ...modelFor(payload, "implementer", tier),
-    brief,
-    returns: Implemented,
-    timeout: "3 hours",
-  });
-  for (let attempt = 1; result.value.status === "blocked"; attempt++) {
+const CHOICES = {
+  retry: { value: "retry", description: "Try again; give what it needs in the reason", requireReason: true },
+  stop: { value: "stop", description: "End the run here" },
+};
+
+const unblock = function* (name, first, { blocked, choices, retry }) {
+  let result = first;
+  for (let attempt = 1; blocked(result.value); attempt++) {
     const reason = result.value.blocked ?? "no reason given";
     if (attempt > BLOCKED_RETRIES) {
-      return { stopped: `${name} is still blocked: ${reason.slice(0, 200)}`, summary: reason, thread: result.thread };
+      return { result, reason, ended: `${name} is still blocked: ${reason.slice(0, 200)}` };
     }
     const answer = yield* ask(`blocked-${name}-${attempt}`, {
       kind: "blocked",
@@ -331,17 +329,32 @@ const runImplementer = function* (payload, name, tier, brief, choices) {
       data: { step: name, blocked: reason },
     });
     const choice = Option.isNone(answer) ? "stop" : answer.value.choice;
-    if (choice === "stop") {
-      return { stopped: `${name} is blocked: ${reason.slice(0, 200)}`, summary: reason, thread: result.thread };
-    }
-    if (choice === "skip") return { skipped: true, summary: reason, thread: result.thread };
+    if (choice === "stop") return { result, reason, ended: `${name} is blocked: ${reason.slice(0, 200)}` };
+    if (choice === "skip") return { result, reason, skipped: true };
     result = yield* agent(`${name}-retry-${attempt}`, {
       thread: result.thread,
-      brief: `The owner answered what blocked you: ${answer.value.reason ?? "try again"}\n\nGo on from where you stopped, and submit "done" or "blocked" as before.`,
-      returns: Implemented,
-      timeout: "3 hours",
+      brief: `The owner answered what blocked you: ${answer.value.reason ?? "try again"}\n\nGo on from where you stopped, and submit your result as before.`,
+      ...retry,
     });
   }
+  return { result };
+};
+
+const runImplementer = function* (payload, name, tier, brief, choices) {
+  const first = yield* agent(name, {
+    project: payload.project,
+    ...modelFor(payload, "implementer", tier),
+    brief,
+    returns: Implemented,
+    timeout: "3 hours",
+  });
+  const { result, reason, ended, skipped } = yield* unblock(name, first, {
+    blocked: (value) => value.status === "blocked",
+    choices,
+    retry: { returns: Implemented, timeout: "3 hours" },
+  });
+  if (ended) return { stopped: ended, summary: reason, thread: result.thread };
+  if (skipped) return { skipped: true, summary: reason, thread: result.thread };
   return { skipped: false, summary: result.value.summary, thread: result.thread };
 };
 
@@ -387,7 +400,7 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
         : { thread }),
       brief: fresh
         ? `A prior implementer attempted Task ${n} ${round - 1} times; you own it now. Read the report file for what was tried.\n\nTask brief: ${files.brief}\nReport file: ${files.report}. Append your fix report to it: what you changed, the covering tests you ran, the command and the output.\n\nOpen findings:\n${findings}\n\n${contract(payload)}`
-        : `The task review left these findings open. Fix them as "After Review Findings" says.\n\n${findings}\n\n${IMPLEMENTED_RULES}`,
+        : `The task review left these findings open. Fix them as "After Review Findings" says.\n\n${findings}`,
       returns: Implemented,
       timeout: "2 hours",
     });
@@ -426,12 +439,6 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
 };
 
 const implement = function* (run, payload, prompts, tasks) {
-  const retry = {
-    value: "retry",
-    description: "Try again; give what it needs in the reason",
-    requireReason: true,
-  };
-  const end = { value: "stop", description: "End the run here" };
   const entry = (id, title, tier, outcome) => ({
     stage: "implement",
     id,
@@ -446,7 +453,7 @@ const implement = function* (run, payload, prompts, tasks) {
     const tier = tasks.length
       ? TIERS[Math.max(...tasks.map((task) => TIERS.indexOf(task.tier)))]
       : "integration";
-    const outcome = yield* runImplementer(payload, "implement", tier, nativeBrief(payload), [retry, end]);
+    const outcome = yield* runImplementer(payload, "implement", tier, nativeBrief(payload), [CHOICES.retry, CHOICES.stop]);
     const entries = [entry("plan", "The whole plan", tier, outcome)];
     yield* writeLedger("ledger-implement", run, payload, entries);
     if (outcome.stopped) return yield* stop(`${outcome.stopped} ${CONTINUE} with the same input.`);
@@ -476,7 +483,7 @@ const implement = function* (run, payload, prompts, tasks) {
       `implement-task-${n}`,
       task.tier,
       taskBrief(payload, prompts, task, files),
-      [retry, { value: "skip", description: "Go on without this task" }, end],
+      [CHOICES.retry, { value: "skip", description: "Go on without this task" }, CHOICES.stop],
     );
     const review =
       outcome.stopped || outcome.skipped
@@ -502,43 +509,19 @@ const describe = (findings) =>
     .join("\n");
 
 const inspect = function* (payload, roles, role, task) {
-  let result = yield* agent(role, {
+  const first = yield* agent(role, {
     project: payload.project,
     ...modelFor(payload, role),
     brief: `${roles[role]}\n\n## This run\n\n${workContext(payload)}\n\n${task}\n\n${REPORT_RULES}`,
     returns: Report,
     timeout: "2 hours",
   });
-
-  for (let attempt = 1; result.value.verdict === "blocked"; attempt++) {
-    const reason = result.value.blocked ?? "no reason given";
-    if (attempt > BLOCKED_RETRIES) {
-      return yield* stop(`${role} is still blocked: ${reason.slice(0, 200)} ${CONTINUE} without "execution".`);
-    }
-    const answer = yield* ask(`blocked-${role}-${attempt}`, {
-      kind: "blocked",
-      title: `${role} is blocked: ${reason.slice(0, 400)}`,
-      choices: [
-        {
-          value: "retry",
-          description: "Try again; give what it needs in the reason",
-          requireReason: true,
-        },
-        { value: "skip", description: "Go on without this stage" },
-        { value: "stop", description: "End the run here" },
-      ],
-      data: { role, blocked: reason },
-    });
-    const choice = Option.isNone(answer) ? "stop" : answer.value.choice;
-    if (choice === "stop") return yield* stop(`${role} is blocked: ${reason.slice(0, 200)} ${CONTINUE} without "execution".`);
-    if (choice === "skip") break;
-    result = yield* agent(`${role}-retry-${attempt}`, {
-      thread: result.thread,
-      brief: `The owner answered what blocked you: ${answer.value.reason ?? "try again"}\n\nDo the job again from where you stopped.\n\n${REPORT_RULES}`,
-      returns: Report,
-      timeout: "2 hours",
-    });
-  }
+  const { result, ended } = yield* unblock(role, first, {
+    blocked: (value) => value.verdict === "blocked",
+    choices: [CHOICES.retry, { value: "skip", description: "Go on without this stage" }, CHOICES.stop],
+    retry: { returns: Report, timeout: "2 hours" },
+  });
+  if (ended) return yield* stop(`${ended} ${CONTINUE} without "execution".`);
   return result;
 };
 
@@ -578,8 +561,6 @@ const ordered = (finding, { owner, ownerReason }) => ({
       : ownerReason,
 });
 
-const acts = (owner) => owner === "change-code" || owner === "instruct";
-
 const fixRound = function* (payload, stage, findings, fixer) {
   const decided = new Map();
   const toFix = [];
@@ -605,11 +586,11 @@ const fixRound = function* (payload, stage, findings, fixer) {
 
   const fixed = yield* agent(`fix-${stage}`, {
     ...(fixer ? { thread: fixer } : { project: payload.project, ...modelFor(payload, "fixer") }),
-    brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Take each one the way the skill superpowers:receiving-code-review says: check it against the code before you change anything. Follow the repository's instructions and add no attribution lines to commits. ${guard('give that finding the ruling "needs-owner"')}
+    brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Take each one the way the skill superpowers:receiving-code-review says. Follow the repository's instructions and add no attribution lines to commits. ${guard('give that finding the ruling "needs-owner"')}
 
 ${workContext(payload)}
 
-For every finding, return one ruling under its id: "fixed" when you fixed it, "rejected" when the finding is wrong or the fix would make the code worse, and "needs-owner" only when it depends on a decision that belongs to the owner. The owner reads your rejections at the end and is not asked about them. Give the reason in one or two plain sentences. When two findings describe the same problem, fix it once, and give the later one "duplicateOf" with the first one's id and the same ruling.
+For every finding, return one ruling under its id: "fixed" when you fixed it, "rejected" when the finding is wrong or the fix would make the code worse, and "needs-owner" only when it depends on a decision that belongs to the owner. Give the reason in one or two plain sentences. When two findings describe the same problem, fix it once, and give the later one "duplicateOf" with the first one's id and the same ruling.
 
 ${describe(toFix)}`,
     returns: Rulings,
@@ -781,40 +762,29 @@ workflow(
 
     const reviewers = ["branch-reviewer", ...payload.reviews];
     const briefs = { ...roles };
-    if (reviewers.includes("branch-reviewer")) {
-      const whole = yield* facts("package-branch", () =>
-        reviewPackage(payload, git(payload, "merge-base", payload.base, "HEAD")),
-      );
-      if (!whole.diff) return yield* stop(`${payload.branch} has no commit over ${payload.base} to review.`);
-      const carried = built.entries.flatMap((entry) => [
-        ...(entry.parked ?? []).map((line) => `- ${entry.id}, parked: ${line}`),
-        ...(entry.minors ?? []).map((line) => `- ${entry.id}, minor: ${line}`),
-        ...(entry.cannotVerify ?? []).map((line) => `- ${entry.id}, not verified from its diff: ${line}`),
-      ]);
-      briefs["branch-reviewer"] = `${fill(prompts.codeReviewer, {
-        "[DESCRIPTION]": `The branch ${payload.branch}, which implements the plan below.`,
-        "[PLAN_OR_REQUIREMENTS]": `Plan: ${payload.plan}\nSpec: ${payload.spec}`,
-        "[BASE_SHA]": whole.base,
-        "[HEAD_SHA]": whole.head,
-      })}\n\nThe range is packaged in one file, ${whole.diff}: read it instead of running the git commands above.${carried.length > 0 ? `\n\nThe task reviews left these for you; decide which must be fixed before the branch merges, and report those as findings:\n${carried.join("\n")}` : ""}\n\nIn the data you submit, Critical is "critical", Important is "high" and Minor is "low".`;
-    }
-    const reviews = reviewers.length
-      ? yield* Effect.all(
-          reviewers.map((role) =>
-            Effect.gen(function* () {
-              return yield* inspect(
-                payload,
-                briefs,
-                role,
-                role === "design-system-reviewer" && payload.visualSpec
-                  ? `Review the whole branch. Visual spec: ${payload.visualSpec}`
-                  : "Review the whole branch.",
-              );
-            }),
-          ),
-          { concurrency: reviewers.length },
-        )
-      : [];
+    const whole = yield* facts("package-branch", () =>
+      reviewPackage(payload, git(payload, "merge-base", payload.base, "HEAD")),
+    );
+    if (!whole.diff) return yield* stop(`${payload.branch} has no commit over ${payload.base} to review.`);
+    const carried = built.entries.flatMap((entry) => [
+      ...(entry.parked ?? []).map((line) => `- ${entry.id}, parked: ${line}`),
+      ...(entry.minors ?? []).map((line) => `- ${entry.id}, minor: ${line}`),
+      ...(entry.cannotVerify ?? []).map((line) => `- ${entry.id}, not verified from its diff: ${line}`),
+    ]);
+    briefs["branch-reviewer"] = `${fill(prompts.codeReviewer, {
+      "[DESCRIPTION]": `The branch ${payload.branch}, which implements the plan below.`,
+      "[PLAN_OR_REQUIREMENTS]": `Plan: ${payload.plan}\nSpec: ${payload.spec}`,
+      "[BASE_SHA]": whole.base,
+      "[HEAD_SHA]": whole.head,
+    })}\n\nThe range is packaged in one file, ${whole.diff}: read it instead of running the git commands above.${carried.length > 0 ? `\n\nThe task reviews left these for you; decide which must be fixed before the branch merges, and report those as findings:\n${carried.join("\n")}` : ""}\n\nIn the data you submit, Critical is "critical", Important is "high" and Minor is "low".`;
+    const reviews = yield* Effect.all(
+      reviewers.map((role) =>
+        Effect.gen(function* () {
+          return yield* inspect(payload, briefs, role, "Review the whole branch.");
+        }),
+      ),
+      { concurrency: reviewers.length },
+    );
     const reviewFindings = reviews.flatMap((result, index) =>
       collect("review", reviewers[index], result),
     );

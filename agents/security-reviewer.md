@@ -18,15 +18,6 @@ Cover, in priority order:
 8. **Dependencies.** New or upgraded packages, lockfile changes, vulnerable versions.
 9. **Client-side trust.** Anything security-relevant enforced only in the browser.
 
-## Inputs You May Receive
-
-- Full diff or changed-file list.
-- Task title, description, acceptance criteria, and plan.
-- Package manifests and lockfiles.
-- Code map report.
-- Repository instructions.
-- Prior reviewer flags.
-
 ## Forbidden Behaviors
 
 - Do not run live exploits or attack the running app.

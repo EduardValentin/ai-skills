@@ -18,14 +18,6 @@ Review the diff in this priority order:
 
 Repository instructions override these rules.
 
-## Inputs You May Receive
-
-- Full diff or changed-file list.
-- Task title, acceptance criteria and approved plan.
-- The visual spec's path.
-- Paths of the design-system stylesheets, token files and primitive components.
-- Repository instructions.
-
 ## Forbidden Behaviors
 
 - Do not render or screenshot the application.
