@@ -7,6 +7,7 @@ import path from "node:path";
 const { workflow, step, agent, ask, stop, title, pullRequests } = T3;
 
 const AGENTS_DIR = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
+const CONTINUE = "\nTo continue, start a new run under a new key";
 const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/development");
 
 const REVIEWERS = ["security-reviewer", "performance-reviewer", "design-system-reviewer"];
@@ -448,7 +449,7 @@ const implement = function* (run, payload, prompts, tasks) {
     const outcome = yield* runImplementer(payload, "implement", tier, nativeBrief(payload), [retry, end]);
     const entries = [entry("plan", "The whole plan", tier, outcome)];
     yield* writeLedger("ledger-implement", run, payload, entries);
-    if (outcome.stopped) return yield* stop(outcome.stopped);
+    if (outcome.stopped) return yield* stop(`${outcome.stopped} ${CONTINUE} with the same input.`);
     return { entries, thread: outcome.thread, skipped: [] };
   }
 
@@ -483,7 +484,10 @@ const implement = function* (run, payload, prompts, tasks) {
         : yield* reviewTask(payload, prompts, task, files, outcome.thread);
     entries.push({ ...entry(`task-${n}`, task.title, task.tier, outcome), ...review });
     yield* writeLedger(`ledger-implement-${n}`, run, payload, entries);
-    if (outcome.stopped) return yield* stop(outcome.stopped);
+    if (outcome.stopped) {
+      const note = skipped.length ? `, and "instructions" naming the skipped ${skipped.join("; ")}` : "";
+      return yield* stop(`${outcome.stopped} ${CONTINUE} with "startAtTask": ${n}${note}.`);
+    }
     if (outcome.skipped) skipped.push(`Task ${n}: ${task.title}`);
   }
   return { entries, thread: undefined, skipped };
@@ -509,7 +513,7 @@ const inspect = function* (payload, roles, role, task) {
   for (let attempt = 1; result.value.verdict === "blocked"; attempt++) {
     const reason = result.value.blocked ?? "no reason given";
     if (attempt > BLOCKED_RETRIES) {
-      return yield* stop(`${role} is still blocked: ${reason.slice(0, 200)}`);
+      return yield* stop(`${role} is still blocked: ${reason.slice(0, 200)} ${CONTINUE} without "execution".`);
     }
     const answer = yield* ask(`blocked-${role}-${attempt}`, {
       kind: "blocked",
@@ -526,7 +530,7 @@ const inspect = function* (payload, roles, role, task) {
       data: { role, blocked: reason },
     });
     const choice = Option.isNone(answer) ? "stop" : answer.value.choice;
-    if (choice === "stop") return yield* stop(`${role} is blocked: ${reason.slice(0, 200)}`);
+    if (choice === "stop") return yield* stop(`${role} is blocked: ${reason.slice(0, 200)} ${CONTINUE} without "execution".`);
     if (choice === "skip") break;
     result = yield* agent(`${role}-retry-${attempt}`, {
       thread: result.thread,

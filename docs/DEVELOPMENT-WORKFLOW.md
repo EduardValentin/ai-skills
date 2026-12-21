@@ -28,11 +28,11 @@ Three parts, each with one job:
 
 ## Part 1: your session, up to plan approval
 
-You start a session on a top model and work with it directly. The skill keeps
-the session's notes in `.development/<work>/packet.md`, never committed.
+You start a session on a top model and work with it directly. Gathered reports
+and the visual spec go in `.development/<work>/`, never committed.
 
 1. **Session start.** The session creates a worktree with
-   `superpowers:using-git-worktrees` and records the base.
+   `superpowers:using-git-worktrees`.
 2. **Gathering.** With a ticket, it dispatches `context-gatherer` for the
    ticket, then for docs and code in parallel.
 3. **Spec.** It holds the design conversation with `superpowers:brainstorming`
@@ -42,8 +42,8 @@ the session's notes in `.development/<work>/packet.md`, never committed.
 4. **Visual direction.** Only when the spec decides how the UI looks:
    `frontend-designer` writes a visual spec and mocks.
 5. **Plan.** It writes the plan with `superpowers:writing-plans`. Every task
-   has a `### Task <n>: <title>` heading and a `Tier:` line under it. The
-   session checks the tasks against each other and recommends how to execute.
+   has a `### Task <n>: <title>` heading and a `Tier:` line under it. When
+   superpowers asks how to execute the plan, your choice becomes `execution`.
 6. **Plan approval.** Your approval is the instruction to start the workflow.
 
 ## Part 2: the workflow
@@ -199,9 +199,8 @@ The session starts the run with a payload. The fields that matter:
 | `startAtTask`, `instructions`, `model` | Continue at a task, pass a note to every agent, override every model |
 
 Watch a run with `t3 workflow show <run id>` and answer with
-`t3 workflow signal`. A stopped run continues as a new run under a new key:
-with `startAtTask` for a per-task run, the same payload for a native one, and
-without `execution` when the implementation finished.
+`t3 workflow signal`. A stopped run continues as a new run under a new key,
+and its stop message says what to change in the input.
 
 ## What is not proven yet
 
