@@ -65,6 +65,8 @@ The method is superpowers' own; the workflow only fixes who runs when. A
 
 - [The development workflow](docs/DEVELOPMENT-WORKFLOW.md) walks through each
   step from a request to a pull request, and where superpowers does the work.
+- [What changed](docs/WHAT-CHANGED.md) explains how the workflow moved from
+  a prose-driven session to a scripted one, and why.
 - [Using the skills](docs/USING-SKILLS.md) covers installation, selection,
   updates, removal, and native agents.
 - [Creating skills](docs/CREATING-SKILLS.md) explains how to write, test, and

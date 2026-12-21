@@ -150,20 +150,8 @@ Only in these cases:
 A blocked question that gets no answer stops the run. Nothing is skipped
 silently.
 
-## How it differs from what you had
-
-| | Before | Now |
-|---|---|---|
-| Who sequences the work | The session's model, following the skill and superpowers' own instructions | A script |
-| Main session | A cheaper model, so the planner lived in a separate `spec-plan-writer` agent | A top model that brainstorms and plans with you directly |
-| Spec and plan | Written by `spec-plan-writer`, guarded by a resume hook | Written by your session; the agent and the hook are gone |
-| Implementation | Superpowers' loop, run by the session's model as its controller | The same loop, with the script as its controller |
-| Implementer model | Chosen by the controller's judgement at each dispatch | Picked per task by the tier the plan gives it |
-| Reviews and QA | Dispatched and tracked by the session, each writing a report file, with a reference file of rules for what comes after implementation | Fixed steps that return data; one ledger per run |
-| Running the app | Part of the workflow's instructions | The target repository's own instructions |
-| Your decisions | Mixed into the session's conversation | A fixed set of questions |
-| Skill size | 110 lines, about 720 with its references, scripts and tests | About 50 lines |
-| Evaluation runtime, `archive/`, proposals | In the repository | Removed |
+How this differs from the earlier setup, and why, is in
+[What changed](WHAT-CHANGED.md).
 
 ## Starting and continuing a run
 
