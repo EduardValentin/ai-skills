@@ -206,6 +206,21 @@ tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
 color = "yellow"
 
 [[agent]]
+id = "fix-implementer"
+tier = "high"
+source = "fix-implementer.md"
+description = "Implementer that fixes the findings of a pull request review in the PR worktree with small local commits, never pushing, and reports per finding what was fixed, fixed by another fix or left."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+color = "orange"
+
+[[agent]]
 id = "review-comment-drafter"
 tier = "mid"
 source = "review-comment-drafter.md"
