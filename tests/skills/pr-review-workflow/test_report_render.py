@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -653,3 +654,20 @@ def test_a_code_block_in_prose_is_a_focusable_pre_set_off_from_its_paragraphs(tm
     assert blocks[0].text() == "<script>alert(1)</script> **x** F1"
     assert "alert(1)" not in page.script_text()
     assert page.external_urls() == [SAMPLE_PR_URL]
+
+
+def test_an_excerpt_links_the_findings_that_point_into_its_lines(tmp_path):
+    html = (copy_sample(tmp_path) / "report.html")
+    render(html.parent)
+    marks = re.findall(r'<p class="diff-findings">(.*?)</p>', html.read_text())
+    assert len(marks) == 1
+    assert re.findall(r'<a href="#([^"]+)"[^>]*>(\w+)</a>', marks[0]) == [("F2", "F2"), ("F4", "F4")]
+
+
+def test_an_excerpt_links_the_findings_the_guide_names_for_it(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "reading-guide.json",
+         lambda guide: guide["items"][0]["excerpts"][0].update(findings=["F3", "F99"]))
+    render(work)
+    marks = re.findall(r'<p class="diff-findings">(.*?)</p>', (work / "report.html").read_text())
+    assert re.findall(r">(\w+)</a>", marks[0]) == ["F3"]
