@@ -235,6 +235,7 @@ ol.guide details:not([open]) { color: var(--text-muted); }
 h3.label { margin: 48px 0 16px; }
 ol.appendix { font-size: 1.0625rem; color: var(--text-muted); }
 ol.appendix h4 { font-size: 1.0625rem; color: var(--text); }
+code a, .diff pre a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 
 /* Findings */
 

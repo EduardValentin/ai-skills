@@ -182,7 +182,8 @@ SCHEMAS = {
                 min=1,
                 max=LIMITS["guide.items"],
             ),
-            "appendix": Seq(Shape({"title": Plain(), "text": Text(blocks=True)})),
+            "appendix": Seq(Shape(
+                {"title": Plain(), "term": Plain(), "text": Text(blocks=True)}, optional=frozenset({"term"}))),
         },
         rule="reading-guide",
     ),
@@ -290,7 +291,11 @@ EXAMPLES = {
                 ],
             },
         ],
-        "appendix": [{"title": "Token lifetime", "text": "Tokens last one hour; the cache keeps them in memory only."}],
+        "appendix": [
+            {"title": "Token lifetime", "text": "Tokens last one hour; the cache keeps them in memory only."},
+            {"title": "The token cache", "term": "TokenCache",
+             "text": "An in-memory map from session id to token that every request reads."},
+        ],
     },
     "findings": {
         "findings": [
