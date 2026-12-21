@@ -130,9 +130,9 @@ its own fixed findings.
 ### 6. Integrate
 
 The summary lists what was implemented, fixed, partly fixed, rejected, left
-open and skipped. If anything is open or skipped, the workflow asks you before
-it opens a pull request and says what is missing. Otherwise it follows
-`integration`: open a pull request, keep the branch, or ask.
+open and skipped. The workflow then opens a pull request, unless the input
+says `integration: keep the branch`. Anything open, partly fixed or skipped is
+listed in the description under "Not verified".
 
 For a pull request, an agent pushes and opens it, the workflow waits for the
 checks, and failing checks get up to two fix rounds. Nothing merges: you
@@ -143,9 +143,7 @@ approve the merge in your session, which dispatches `pr-readiness-checker`.
 Only in these cases:
 
 - an implementer, reviewer or verifier is blocked;
-- a reviewer or the fixer says a fix depends on your decision;
-- the run is incomplete and would open a pull request;
-- `integration` is `ask`.
+- a reviewer or the fixer says a fix depends on your decision.
 
 A blocked question that gets no answer stops the run. Nothing is skipped
 silently.
@@ -165,7 +163,7 @@ The session starts the run with a payload. The fields that matter:
 | `execution` | `native` or `subagent-driven`; left out, the run starts at the reviews |
 | `reviews` | The optional reviewers to run |
 | `rendered` | Whether the work changes a rendered surface |
-| `integration` | `pull request`, `keep the branch` or `ask` |
+| `integration` | `keep the branch` when you want no pull request |
 | `instanceId` | The provider instance the agents run on |
 | `startAtTask`, `instructions`, `model` | Continue at a task, pass a note to every agent, override every model |
 

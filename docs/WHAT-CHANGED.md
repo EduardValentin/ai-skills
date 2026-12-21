@@ -80,8 +80,8 @@ session can be the best model you have, and it holds the design conversation
 and writes the spec and the plan itself. Cheaper models do the mechanical
 tasks, picked by the `Tier:` line the plan gives each task.
 
-**5. You are asked a fixed set of questions.** A blocked agent, a finding that
-needs your decision, and how to integrate when something is unverified. A
+**5. You are asked a fixed set of questions.** A blocked agent, and a finding
+that needs your decision. A
 finding the fixer rejects is not asked; you read it at the end.
 
 ## Before and after

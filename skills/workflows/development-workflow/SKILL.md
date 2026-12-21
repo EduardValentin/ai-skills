@@ -55,7 +55,7 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 | `reviews` | the selection, plus `design-system-reviewer` when `visual-spec.md` exists |
 | `rendered` | whether the work changes a rendered surface |
 | `visualSpec` | its path, when it exists |
-| `integration` | `pull request` or `keep the branch` when the owner said which, otherwise `ask` |
+| `integration` | `keep the branch`, only when the owner asked for no pull request |
 | `execution` | `subagent-driven`, or `native` when the owner chose inline execution |
 | `instanceId` | this session's provider instance |
 | `superpowers` | the superpowers `skills` folder, the parent of the base directory a superpowers skill showed when you loaded it |

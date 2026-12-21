@@ -71,7 +71,7 @@ const Payload = Schema.Struct({
   superpowers: Schema.String,
   model: Schema.optional(Schema.String),
   visualSpec: Schema.optional(Schema.String),
-  integration: Schema.Literals(["pull request", "keep the branch", "ask"]),
+  integration: Schema.optional(Schema.Literals(["pull request", "keep the branch"])),
   instanceId: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
   branchReview: Schema.optional(
@@ -711,7 +711,6 @@ workflow(
     asks: {
       ruling: "Rule on a finding",
       blocked: "Unblock a stage",
-      integration: "Choose how the branch is integrated",
     },
   },
   Effect.fn(function* (input, run) {
@@ -870,28 +869,12 @@ workflow(
       ...(summary.open > 0 ? [`${summary.open} finding(s) open`] : []),
       ...summary.partly.map((finding) => `partly fixed: ${finding}`),
     ];
-    let integration = gaps.length > 0 && payload.integration === "pull request" ? "ask" : payload.integration;
-    if (integration === "ask") {
-      const answer = yield* ask("integration", {
-        kind: "integration",
-        title: `The work on ${payload.branch} is ${gaps.length > 0 ? `not fully verified (${gaps.join("; ").slice(0, 300)})` : "verified"}. How should it be integrated?`,
-        choices: [
-          { value: "pull-request", description: "Push the branch and open a pull request" },
-          { value: "keep", description: "Leave the branch as it is" },
-        ],
-        data: summary,
-      });
-      integration =
-        !Option.isNone(answer) && answer.value.choice === "pull-request"
-          ? "pull request"
-          : "keep the branch";
-    }
-    if (integration !== "pull request") return summary;
+    if (payload.integration === "keep the branch") return summary;
 
     const opened = yield* agent("pull-request", {
       project: payload.project,
       ...modelFor(payload, "pull-request"),
-      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.\n\n${workContext(payload)}`,
+      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}\n\n${workContext(payload)}`,
       returns: Schema.Struct({ url: Schema.String }),
       timeout: "30 minutes",
     });
