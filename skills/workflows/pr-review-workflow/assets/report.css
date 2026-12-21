@@ -91,7 +91,7 @@ pre {
 pre code { padding: 0; border-radius: 0; background: none; font-size: inherit; overflow-wrap: normal; }
 pre:last-child { margin-bottom: 0; }
 
-a[href^="vscode:"], a.ref {
+a[href^="vscode:"], a[href^="idea:"], a.ref {
   font-family: var(--font-mono);
   font-size: max(0.84em, var(--small-size));
   color: var(--text);
@@ -99,7 +99,7 @@ a[href^="vscode:"], a.ref {
   text-underline-offset: 3px;
   overflow-wrap: break-word;
 }
-a[href^="vscode:"]:hover, a.ref:hover { text-decoration: underline 2px var(--text); }
+a[href^="vscode:"]:hover, a[href^="idea:"]:hover, a.ref:hover { text-decoration: underline 2px var(--text); }
 
 a:focus-visible, summary:focus-visible, pre:focus-visible {
   outline: 2px solid var(--focus);
@@ -273,7 +273,7 @@ dl.parts dd:last-child { margin-bottom: 0; }
   cursor: pointer;
 }
 .group, .group .label, .group .related, .group .objection, .group .location,
-.group a, .group a[href^="vscode:"], .group a.ref, .group dt { color: var(--text-muted); }
+.group a, .group a[href^="vscode:"], .group a[href^="idea:"], .group a.ref, .group dt { color: var(--text-muted); }
 .group .attention { color: var(--text-muted); font-weight: 600; }
 .group, .earlier-round { font-size: 1.0625rem; }
 .group .finding h3, .earlier-round h3, .earlier-round h4 { font-size: 1.0625rem; font-weight: 700; }
@@ -490,7 +490,5 @@ dl.facts dd { margin: 0; font-family: var(--font-mono); font-size: var(--small-s
 /* Editor choice */
 
 form.editors { margin-top: 24px; font-family: var(--font-ui); font-size: var(--small-size); color: var(--text-muted); }
-form.editors fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-form.editors legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 form.editors label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 form.editors select { font: inherit; color: var(--text); }

@@ -100,7 +100,7 @@
 (() => {
   const form = document.querySelector("form.editors");
   if (!form) return;
-  const STORED = "pr-review.editors";
+  const STORED = "pr-review.editor";
   const target = (href) => {
     const vscode = href.match(/^vscode:\/\/file(.+):(\d+)$/);
     if (vscode) return { path: decodeURIComponent(vscode[1]), line: vscode[2] };
@@ -115,20 +115,16 @@
   const links = [...document.querySelectorAll("a[href^='vscode://file'], a[href^='idea://open?']")]
     .map((anchor) => ({ anchor, to: target(anchor.getAttribute("href")) }))
     .filter((link) => link.to);
-  const apply = () => links.forEach(({ anchor, to }) => {
-    const editor = form.elements[to.path.endsWith(".java") ? "java" : "other"].value;
-    anchor.href = urls[editor](to);
-  });
+  const choice = form.elements.editor;
+  const apply = () => links.forEach(({ anchor, to }) => { anchor.href = urls[choice.value](to); });
   try {
-    const stored = JSON.parse(localStorage.getItem(STORED) || "{}");
-    ["java", "other"].forEach((name) => {
-      if (stored[name] in urls) form.elements[name].value = stored[name];
-    });
-  } catch (error) { /* the defaults stand when storage is unavailable */ }
+    const stored = localStorage.getItem(STORED);
+    if (stored in urls) choice.value = stored;
+  } catch (error) { /* the default stands when storage is unavailable */ }
   form.addEventListener("change", () => {
     apply();
     try {
-      localStorage.setItem(STORED, JSON.stringify({ java: form.elements.java.value, other: form.elements.other.value }));
+      localStorage.setItem(STORED, choice.value);
     } catch (error) { /* the choice lasts for this page only */ }
   });
   form.addEventListener("submit", (event) => event.preventDefault());
