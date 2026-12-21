@@ -277,11 +277,16 @@ const modelFor = (payload, role, tier) => {
   return { model: { instanceId: payload.instanceId, model } };
 };
 
+const decided = (payload) =>
+  payload.answers.length > 0
+    ? `\n\nThe owner decided these during this run, and they stand beside the spec:\n${payload.answers.map((line) => `- ${line}`).join("\n")}`
+    : "";
+
 const workContext = (payload) =>
   `Checkout: ${payload.checkout}. Work only in this checkout: run every command there, not in the folder you start in.
 Branch: ${payload.branch}, based on ${payload.base}. The diff is \`git diff ${payload.base}...HEAD\`.
 Spec: ${payload.spec}
-Plan: ${payload.plan}${payload.visualSpec ? `\nVisual spec: ${payload.visualSpec}` : ""}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}`;
+Plan: ${payload.plan}${payload.visualSpec ? `\nVisual spec: ${payload.visualSpec}` : ""}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}${decided(payload)}`;
 
 const IMPLEMENTED_RULES = `Your reply is data: submit "done" with the short report as "summary", concerns included, or "blocked" with the specifics in "blocked" where you would report BLOCKED or NEEDS_CONTEXT. Nobody answers a question mid-task here, so a question you need answered is "blocked".`;
 
@@ -315,7 +320,7 @@ const CHOICES = {
   stop: { value: "stop", description: "End the run here" },
 };
 
-const unblock = function* (name, first, { blocked, choices, retry }) {
+const unblock = function* (payload, name, first, { blocked, choices, retry }) {
   let result = first;
   for (let attempt = 1; blocked(result.value); attempt++) {
     const reason = result.value.blocked ?? "no reason given";
@@ -331,6 +336,7 @@ const unblock = function* (name, first, { blocked, choices, retry }) {
     const choice = Option.isNone(answer) ? "stop" : answer.value.choice;
     if (choice === "stop") return { result, reason, ended: `${name} is blocked: ${reason.slice(0, 200)}` };
     if (choice === "skip") return { result, reason, skipped: true };
+    if (answer.value.reason) payload.answers.push(`Asked by ${name}: ${reason.slice(0, 300)} Answer: ${answer.value.reason}`);
     result = yield* agent(`${name}-retry-${attempt}`, {
       thread: result.thread,
       brief: `The owner answered what blocked you: ${answer.value.reason ?? "try again"}\n\nGo on from where you stopped, and submit your result as before.`,
@@ -348,7 +354,7 @@ const runImplementer = function* (payload, name, tier, brief, choices) {
     returns: Implemented,
     timeout: "3 hours",
   });
-  const { result, reason, ended, skipped } = yield* unblock(name, first, {
+  const { result, reason, ended, skipped } = yield* unblock(payload, name, first, {
     blocked: (value) => value.status === "blocked",
     choices,
     retry: { returns: Implemented, timeout: "3 hours" },
@@ -377,7 +383,7 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
       "[BASE_SHA]": range.base,
       "[HEAD_SHA]": range.head,
       "[DIFF_FILE]": range.diff,
-    })}\n\nWork from: ${payload.checkout}\n\nSubmit the report as data as well: one entry per issue, a spec gap included, with "planMandated" true when the plan or the brief explicitly requires what you flag, and each "Cannot verify from diff" item in "cannotVerify".`,
+    })}\n\nWork from: ${payload.checkout}${decided(payload)}\n\nSubmit the report as data as well: one entry per issue, a spec gap included, with "planMandated" true when the plan or the brief explicitly requires what you flag, and each "Cannot verify from diff" item in "cannotVerify".`,
     returns: TaskReview,
     timeout: "1 hour",
   });
@@ -422,7 +428,7 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
         "[FIX_BASE_SHA]": fix.base,
         "[HEAD_SHA]": fix.head,
         "[DIFF_FILE]": fix.diff,
-      })}\n\nWork from: ${payload.checkout}\n\nSubmit the report as data as well: in "open" every finding that is NOT ADDRESSED, word for word as listed; new breakage in "breakage"; out-of-scope observations in "outOfScope".`,
+      })}\n\nWork from: ${payload.checkout}${decided(payload)}\n\nSubmit the report as data as well: in "open" every finding that is NOT ADDRESSED, word for word as listed; new breakage in "breakage"; out-of-scope observations in "outOfScope".`,
       returns: ReReview,
       timeout: "1 hour",
     });
@@ -516,7 +522,7 @@ const inspect = function* (payload, roles, role, task) {
     returns: Report,
     timeout: "2 hours",
   });
-  const { result, ended } = yield* unblock(role, first, {
+  const { result, ended } = yield* unblock(payload, role, first, {
     blocked: (value) => value.verdict === "blocked",
     choices: [CHOICES.retry, { value: "skip", description: "Go on without this stage" }, CHOICES.stop],
     retry: { returns: Report, timeout: "2 hours" },
@@ -643,7 +649,7 @@ const recheckReview = function* (payload, prompts, base, entries) {
         "[FIX_BASE_SHA]": fix.base,
         "[HEAD_SHA]": fix.head,
         "[DIFF_FILE]": fix.diff,
-      })}\n\nWork from: ${payload.checkout}\n\nSubmit the verdicts as data as well, every finding under its id: "closed" for ADDRESSED, "open" for NOT ADDRESSED, and "partly" when the fault it named is gone but something of it is left. For "partly" and "open", say in "remains" what is left, in one sentence. Put new breakage in the fix diff in "breakage".`,
+      })}\n\nWork from: ${payload.checkout}${decided(payload)}\n\nSubmit the verdicts as data as well, every finding under its id: "closed" for ADDRESSED, "open" for NOT ADDRESSED, and "partly" when the fault it named is gone but something of it is left. For "partly" and "open", say in "remains" what is left, in one sentence. Put new breakage in the fix diff in "breakage".`,
       returns: ReviewRecheck,
       timeout: "1 hour",
     });
@@ -708,7 +714,8 @@ workflow(
       integration: "Choose how the branch is integrated",
     },
   },
-  Effect.fn(function* (request, run) {
+  Effect.fn(function* (input, run) {
+    const request = { ...input, answers: [] };
     yield* title(`${request.execution ? "Development" : "After implementation"}: ${request.branch}`);
 
     const roles = yield* step(
