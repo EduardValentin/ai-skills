@@ -58,15 +58,10 @@ t3 workflow start development --key <ticket-or-slug> --input '<json>'
 
 The method is superpowers' own; the workflow only fixes who runs when. A
 `Tier:` line under a task's heading picks its model: `mechanical` (Sonnet),
-`integration` (Opus, the default) or `architecture` (Fable). The
-[guide](docs/DEVELOPMENT-WORKFLOW.md) walks through every step.
+`integration` (Opus, the default) or `architecture` (Fable).
 
 ## Documentation
 
-- [The development workflow](docs/DEVELOPMENT-WORKFLOW.md) walks through each
-  step from a request to a pull request, and where superpowers does the work.
-- [What changed](docs/WHAT-CHANGED.md) explains how the workflow moved from
-  a prose-driven session to a scripted one, and why.
 - [Using the skills](docs/USING-SKILLS.md) covers installation, selection,
   updates, removal, and native agents.
 - [Creating skills](docs/CREATING-SKILLS.md) explains how to write, test, and
