@@ -62,7 +62,7 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 
 Watch the run. Take each question it asks to the owner and answer it with `t3 workflow signal` in their words; never answer a ruling yourself unless the owner told you to. When the run ends, report its summary in full with the pull request and its checks, and move the ticket to its review state when a pull request exists.
 
-Merge only on the owner's explicit approval, by dispatching `pr-readiness-checker` in `merge` mode with the work branch, the ticket id and the run's ledger file as evidence that must be present. On `PR READY`, move the ticket to its done state.
+Merge only on the owner's explicit approval, by dispatching `pr-readiness-checker` in `merge` mode with the work branch. On `PR READY`, move the ticket to its done state.
 
 ## Resume
 
