@@ -1,9 +1,11 @@
-"""The header with the verdict and counts, and the reading map."""
+"""The header with the verdict and counts, and the reading guide."""
 
 from __future__ import annotations
 
 from ..loading import SEVERITY_ORDER, Review
 from .common import code_ref, esc, marked, paragraphs, quiet_line, word
+
+DIFF_TAGS = {" ": "span", "+": "ins", "-": "del"}
 
 
 def header(review: Review, link) -> str:
@@ -39,19 +41,36 @@ def _counts(review: Review) -> str:
                       for severity, count in totals if count)
 
 
-def reading_map(review: Review, link) -> str | None:
+def reading_guide(review: Review, link) -> str | None:
     latest = review.latest
-    if latest is not None and "reading-map" in latest.broken:
-        return quiet_line("The reading map is being corrected.")
-    if latest is None or latest.reading_map is None:
+    if latest is not None and "reading-guide" in latest.broken:
+        return quiet_line("The reading guide is being corrected.")
+    if latest is None or latest.reading_guide is None:
         return None
-    files = "".join(
-        f"<li>{code_ref(entry['ref'], link)}{paragraphs(entry['summary'], link)}</li>"
-        for entry in latest.reading_map["files"])
-    body = f'<ol class="reading">{files}</ol>'
-    appendix = latest.reading_map["appendix"]
+    items = "".join(_guide_item(item, link) for item in latest.reading_guide["items"])
+    body = f'<ol class="reading guide">{items}</ol>'
+    appendix = latest.reading_guide["appendix"]
     if appendix:
-        items = "".join(
+        entries = "".join(
             f"<li><h4>{esc(entry['title'])}</h4>{paragraphs(entry['text'], link)}</li>" for entry in appendix)
-        body += f'<h3 class="label">Appendix</h3><ol class="reading appendix">{items}</ol>'
+        body += f'<h3 class="label">Appendix</h3><ol class="reading appendix">{entries}</ol>'
     return body
+
+
+def _guide_item(item: dict, link) -> str:
+    excerpts = "".join(_excerpt(entry, link) for entry in item["excerpts"])
+    return f"<li><details open><summary><h3>{marked(item['title'], link)}</h3></summary>{excerpts}</details></li>"
+
+
+def _excerpt(entry: dict, link) -> str:
+    file = f'<p class="diff-file">{code_ref(entry["ref"], link, full_path=True)}</p>'
+    explanation = f"<figcaption>{marked(entry['explanation'], link)}</figcaption>"
+    return f'<figure class="excerpt"><div class="diff">{file}{_diff(entry.get("diff"))}</div>{explanation}</figure>'
+
+
+def _diff(excerpt) -> str:
+    if excerpt is None:
+        return quiet_line("The diff could not be read from the repository.")
+    rows = [f'<span class="hunk">{esc(excerpt.header)}</span>']
+    rows += [f"<{DIFF_TAGS[line.mark]}>{esc(line.mark + line.text)}</{DIFF_TAGS[line.mark]}>" for line in excerpt.lines]
+    return f'<pre role="group" aria-label="Diff" tabindex="0"><code>{"".join(rows)}</code></pre>'

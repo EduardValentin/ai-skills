@@ -207,7 +207,7 @@ class _Walker:
         if not value.get("caption"):
             self.add(_join(path, "caption"), "required when there is a screenshot")
 
-    def rule_reading_map(self, value, path):
+    def rule_reading_guide(self, value, path):
         appendix = value.get("appendix")
         if not isinstance(appendix, list):
             return

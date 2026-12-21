@@ -34,8 +34,23 @@ def command_validate(args):
         return fail(f"{args.file} is not valid JSON: {error}")
     base_dir = Path(args.file).parent if args.files else None
     problems = validation.validate(args.kind, document, base_dir)
+    if args.kind == "reading-guide" and not problems:
+        problems = guide_excerpt_problems(Path(args.file), document)
     print("\n".join(problems) if problems else "OK")
     return 1 if problems else 0
+
+
+def guide_excerpt_problems(file, guide):
+    """Check the excerpts against the diff of the round the file sits in; outside a work folder there is none."""
+    folder = file.resolve().parent
+    numbered = loading.ROUND_FOLDER.fullmatch(folder.name)
+    try:
+        review = loading.read_json(folder.parent / "review.json")
+    except loading.LoadError:
+        return []
+    if not numbered or validation.validate("review", review):
+        return []
+    return loading.excerpt_problems(guide, loading.round_diff(folder.parent, review, int(numbered[1])))
 
 
 def command_example(args):

@@ -161,7 +161,7 @@ effort = "medium"
 id = "pr-reviewer"
 tier = "top"
 source = "pr-reviewer.md"
-description = "Reviewer of a colleague's pull request that writes structured findings with placement and severity, a proposed verdict, and a structured reading map with an appendix for the owner's own reading."
+description = "Reviewer of a colleague's pull request that writes structured findings with placement and severity, a proposed verdict, and a reading guide of diff excerpts with an appendix for the owner's own reading."
 groups = ["pr-review-workflow"]
 
 [agent.codex]
