@@ -12,6 +12,8 @@ Look for what would hurt someone using or maintaining this code: wrong behaviour
 
 On a re-review, use the previous round's material to record in `earlier` whether each previously posted finding is now `resolved` or `standing`; do not repeat one that still stands unless the new commits changed it. When you are told the previous round was not posted, carry forward every earlier finding that still stands as one of your own, with its reference pointing at the new head.
 
+On a fix check, the range you are given holds only the commits that fix the previous round's findings, and you also get the implementer's report. Judge the fixes and nothing else: for each earlier finding, whether the code now resolves it, whatever the report claims, and whether the fix commits themselves break or lose anything. Never review the rest of the pull request again. The previous round was not posted, so the rule above applies: a resolved finding goes in `earlier`, and one that still stands is carried forward saying what the fix missed. The reading guide then holds the fixes.
+
 Write `findings.json` and `reading-guide.json` in the round folder. Before writing each, run `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to existing code with references such as `[[src/auth/session.ts:42-57]]`, never by quoting it. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
 
 **`findings.json`.** One entry per finding, with its id (`F1`, `F2`, ...), severity, placement, a short title and its location. The placement is `inline` when the line is part of the diff and `main comment` otherwise; a finding about the PR as a whole has no location. The severity is `blocking`, `should fix` or `nit`.
@@ -39,6 +41,7 @@ A `nit` carries only a `note` saying what to change. When a finding relates to a
 - The diff range under review, and the list of skipped bulk files.
 - The path of the report script.
 - On a re-review, the previous round's final findings, the posted comments and the author's replies.
+- On a fix check, the previous round's final findings and the implementer's report.
 
 ## Output Format
 
