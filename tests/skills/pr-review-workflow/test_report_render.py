@@ -114,7 +114,7 @@ class Page:
         return "".join(c for n in self.all("script") for c in n.children if isinstance(c, str))
 
     def code_links(self):
-        return [href for href in self.root.links() if href.startswith("vscode:")]
+        return [href for href in self.root.links() if href.startswith(("vscode:", "idea:"))]
 
     def external_urls(self):
         values = [v for n in self.root.walk() for k, v in n.attrs.items() if k in ("href", "src") and v]
@@ -255,6 +255,15 @@ def test_links_open_the_worktree_and_fall_back_to_the_checkout(tmp_path):
     (tmp_path / "tree").rmdir()
     links = render(work).code_links()
     assert links and all(quote(str(tmp_path / "main")) in href for href in links)
+
+
+def test_the_reader_chooses_an_editor_for_java_and_for_everything_else(tmp_path):
+    form = next(n for n in render(copy_sample(tmp_path)).all("form") if "editors" in n.attrs.get("class", ""))
+    chosen = {
+        select.attrs["name"]: next(o.attrs["value"] for o in select.elements() if "selected" in o.attrs)
+        for select in form.walk() if select.tag == "select"}
+    assert chosen == {"java": "idea", "other": "vscode"}
+    assert "hidden" in form.attrs
 
 
 def test_relative_folders_resolve_against_the_work_folder_from_any_directory(tmp_path):
@@ -496,7 +505,7 @@ def test_markup_characters_in_titles_criteria_and_captions_stay_text(tmp_path):
     names = {name for node in page.root.walk() for name in node.attrs}
     assert names <= {"lang", "charset", "name", "content", "class", "id", "href", "title", "open",
                      "role", "aria-label", "aria-labelledby", "tabindex", "src", "alt", "loading",
-                     "width", "height", "type", "target", "hidden"}
+                     "width", "height", "type", "target", "hidden", "value", "selected"}
 
 
 def test_decisions_change_what_is_shown(tmp_path):

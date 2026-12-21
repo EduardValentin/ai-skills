@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .. import prose
 from ..loading import Review
-from ..refs import Ref, parse_ref, vscode_url
+from ..refs import Ref, editor_url, parse_ref
 
 QA_CHECK = "QA check "
 ATTENTION = {"blocking", "should fix", "request changes", "BUGS FOUND", "QA cannot proceed", "failed"}
@@ -21,7 +21,7 @@ class Links:
     review: Review
 
     def __call__(self, ref: Ref) -> str:
-        return vscode_url(self.root, ref)
+        return editor_url(self.root, ref)
 
     @cached_property
     def anchor(self) -> prose.Names:
