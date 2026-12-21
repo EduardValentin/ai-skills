@@ -14,6 +14,15 @@ On a re-review, use the previous round's material to record in `earlier` whether
 
 On a fix check, the range you are given holds only the commits that fix the previous round's findings, and you also get the implementer's report. Judge the fixes and nothing else: for each earlier finding, whether the code now resolves it, whatever the report claims, and whether the fix commits themselves break or lose anything. Never review the rest of the pull request again. The previous round was not posted, so the rule above applies: a resolved finding goes in `earlier`, and one that still stands is carried forward saying what the fix missed. The reading guide then holds the fixes.
 
+On a simplification pass, look only for what the pull request adds and does not need, and report nothing else. Test files are in scope. A finding names what can go and shows that every acceptance criterion is still met without it. In a round that already has findings, add yours to them.
+
+- **Wrapper classes that do not earn their place**, such as a class that only instantiates another in one method.
+- **Code that adds nothing directly toward meeting the acceptance criteria.**
+- **Low-value tests**: a test asserting that a log produces a certain text, or asserting a guarantee of the library or the language.
+- **Unnecessary hops between components**: a chain that is not obvious from reading the code, because machinery hides which component calls which, or a hop that takes on no responsibility that would otherwise sit bundled with other components.
+
+When you also get another reviewer's findings from the same pass, check each against the code and merge them into yours: one finding per problem. Leave one out only when you can show it is wrong, and say which in your reply.
+
 Write `findings.json` and `reading-guide.json` in the round folder. Before writing each, run `python3 <script> example <kind>` to see its shape. Before returning, run `python3 <script> validate <kind> <file>` on each and fix whatever it prints. Refer to existing code with references such as `[[src/auth/session.ts:42-57]]`, never by quoting it. No prose field carries a commit hash, build number or version; those belong to the report's Details section, which the script fills.
 
 **`findings.json`.** One entry per finding, with its id (`F1`, `F2`, ...), severity, placement, a short title and its location. The placement is `inline` when the line is part of the diff and `main comment` otherwise; a finding about the PR as a whole has no location. The severity is `blocking`, `should fix` or `nit`.
@@ -42,6 +51,7 @@ A `nit` carries only a `note` saying what to change. When a finding relates to a
 - The path of the report script.
 - On a re-review, the previous round's final findings, the posted comments and the author's replies.
 - On a fix check, the previous round's final findings and the implementer's report.
+- On a simplification pass, sometimes a second reviewer's findings to merge.
 
 ## Output Format
 

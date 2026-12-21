@@ -49,6 +49,12 @@ Invite the owner to read the PR from the reading guide, ask questions in batches
 
 Whenever the owner drops an agent finding or changes a severity or the verdict, record it with `decide` as given; it is judged only when the owner asks. Drop the owner's own findings through `findings-judge`, as `references/owner-findings.md` says.
 
+## Simplification Pass
+
+Run this only when the owner asks for it. Dispatch `pr-reviewer` for a simplification pass with the diff range, keeping the test files in.
+
+For a second opinion, dispatch another `pr-reviewer` in the same message, on another provider when the harness has one, with a folder under `reports/` as its round folder and only `findings.json` to write. Then continue the first under the pause rule with that file to merge, and tell the owner what it left out and why.
+
 ## Findings Judgement
 
 Whenever a reply leaves proposals in `rectifications.json`, whatever the batch or result word, run this stage before going on, so the owner reads current findings: copy `findings.json` to `findings-<k>.json` and dispatch `findings-judge`. Relay the judge's line for each proposal with the report link. On `JUDGED`, rename `rectifications.json` to `rectifications-<k>.json`. On `OWNER FINDING REJECTED`, follow `references/owner-findings.md` first. When the owner overrules a judgement, continue `findings-judge` under the pause rule with their instruction.
