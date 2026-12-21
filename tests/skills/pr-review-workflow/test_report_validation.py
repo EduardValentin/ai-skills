@@ -79,7 +79,7 @@ def test_markup_other_than_bold_code_and_references_is_rejected():
 def test_reference_urls_survive_awkward_paths():
     ref = refs.parse_ref("src/my file#1.ts:42-57|the guard")
     assert (ref.path, ref.line, ref.end_line, ref.label) == ("src/my file#1.ts", 42, 57, "the guard")
-    assert refs.vscode_url(Path("/work/tree"), ref) == "vscode://file/work/tree/src/my%20file%231.ts:42"
+    assert refs.editor_url(Path("/work/tree"), ref) == "idea://open?file=%2Fwork%2Ftree%2Fsrc%2Fmy%20file%231.ts&line=42"
 
 
 def test_prose_is_escaped_before_it_is_marked_up():
@@ -93,6 +93,26 @@ def test_finding_ids_and_qa_checks_link_only_where_an_anchor_exists():
     html = prose.to_html("F1, **O2**, QA check 2 and F9 but not `F1`, OF1 or QA check 7", lambda ref: "vscode://x", anchors)
     assert html == ('<a href="#F1">F1</a>, <strong><a href="#round-1-O2">O2</a></strong>, '
                     '<a href="#check-2">QA check 2</a> and F9 but not <code>F1</code>, OF1 or QA check 7')
+
+
+def test_an_appendix_term_links_as_a_whole_word_in_prose_and_inside_code():
+    names = prose.Names({"F1": "F1"}.get, {"log": "term-1", "log.info": "term-2"})
+    html = prose.to_html("F1 calls log, never logger: `x = log.info(a<b)`", lambda ref: "vscode://x", names)
+    assert html == ('<a href="#F1">F1</a> calls <a href="#term-1">log</a>, never logger: '
+                    '<code>x = <a href="#term-2">log.info</a>(a&lt;b)</code>')
+
+
+def test_code_links_appendix_terms_but_never_finding_ids():
+    names = prose.Names({"F1": "F1"}.get, {"log": "term-1"})
+    assert prose.code_to_html("+    log(F1)", names) == '+    <a href="#term-1">log</a>(F1)'
+    assert prose.code_to_html("log(a<b)", {"F1": "F1"}.get) == "log(a&lt;b)"
+
+
+def test_a_term_has_one_appendix_entry():
+    doc = copy.deepcopy(schemas.EXAMPLES["reading-guide"])
+    assert validation.validate("reading-guide", doc) == []
+    doc["appendix"].append({"title": "The cache again", "term": "TokenCache", "text": "The same map."})
+    assert validation.validate("reading-guide", doc) == ["appendix: the term TokenCache has more than one entry"]
 
 
 def test_a_judgement_names_the_action_and_target_it_decided():

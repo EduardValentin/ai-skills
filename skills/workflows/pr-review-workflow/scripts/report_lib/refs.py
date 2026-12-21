@@ -44,6 +44,10 @@ def parse_ref(token: str) -> Ref:
     return Ref(path, line, end_line, label.strip() if bar else None)
 
 
-def vscode_url(root: Path, ref: Ref) -> str:
-    absolute = os.path.join(os.path.abspath(root), ref.path)
-    return f"vscode://file{quote(absolute)}:{ref.line}"
+def editor_url(root: Path, ref: Ref) -> str:
+    """Links open in IntelliJ IDEA; the page lets the reader choose VS Code instead."""
+    return f"idea://open?file={quote(_absolute(root, ref), safe='')}&line={ref.line}"
+
+
+def _absolute(root: Path, ref: Ref) -> str:
+    return os.path.join(os.path.abspath(root), ref.path)

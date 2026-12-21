@@ -146,7 +146,7 @@ effort = "medium"
 id = "pr-reviewer"
 tier = "top"
 source = "pr-reviewer.md"
-description = "Reviewer of a colleague's pull request that writes structured findings with placement and severity, a proposed verdict, and a structured reading map with an appendix for the owner's own reading."
+description = "Reviewer of a colleague's pull request that writes structured findings with placement and severity, a proposed verdict, and a reading guide of diff excerpts with an appendix for the owner's own reading."
 groups = ["pr-review-workflow"]
 
 [agent.codex]
@@ -189,6 +189,21 @@ sandbox_mode = "workspace-write"
 effort = "medium"
 tools = ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]
 color = "yellow"
+
+[[agent]]
+id = "fix-implementer"
+tier = "high"
+source = "fix-implementer.md"
+description = "Implementer that fixes the findings of a pull request review in the PR worktree with small local commits, never pushing, and reports per finding what was fixed, fixed by another fix or left."
+groups = ["pr-review-workflow"]
+
+[agent.codex]
+model_reasoning_effort = "medium"
+sandbox_mode = "workspace-write"
+
+[agent.claude]
+effort = "medium"
+color = "orange"
 
 [[agent]]
 id = "review-comment-drafter"

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import html
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from .. import prose
 from ..loading import Review
-from ..refs import Ref, parse_ref, vscode_url
+from ..refs import Ref, editor_url, parse_ref
 
 QA_CHECK = "QA check "
 ATTENTION = {"blocking", "should fix", "request changes", "BUGS FOUND", "QA cannot proceed", "failed"}
@@ -20,9 +21,13 @@ class Links:
     review: Review
 
     def __call__(self, ref: Ref) -> str:
-        return vscode_url(self.root, ref)
+        return editor_url(self.root, ref)
 
-    def anchor(self, name: str) -> str | None:
+    @cached_property
+    def anchor(self) -> prose.Names:
+        return prose.Names(self._id_anchor, self.review.term_anchors())
+
+    def _id_anchor(self, name: str) -> str | None:
         if name.startswith(QA_CHECK):
             return self.review.check_anchor(int(name.removeprefix(QA_CHECK)))
         return self.review.anchor_of(name)
@@ -36,9 +41,10 @@ def marked(text: str, link: Links) -> str:
     return prose.to_html(text, link, link.anchor)
 
 
-def paragraphs(text: str, link: Links, lead: str = "", trail: str = "") -> str:
+def paragraphs(text: str, link: Links, lead: str = "", trail: str = "", names: prose.Names | None = None) -> str:
+    names = names or link.anchor
     blocks = [
-        (s.is_code, prose.code_block_html(s.text) if s.is_code else prose.inline_html(s.text, link, link.anchor))
+        (s.is_code, prose.code_block_html(s.text) if s.is_code else prose.inline_html(s.text, link, names))
         for s in prose.lenient_segments(text)]
     if lead:
         starts_with_prose = blocks and not blocks[0][0]
@@ -62,9 +68,10 @@ def word(value: str, kind: str = "") -> str:
     return f'<span class="{classes}">{esc(value)}</span>' if classes else f"<span>{esc(value)}</span>"
 
 
-def code_ref(location: str, link) -> str:
+def code_ref(location: str, link, full_path: bool = False) -> str:
     ref = parse_ref(location)
-    return f'<a class="ref" href="{esc(link(ref))}" title="{esc(ref.location)}">{esc(ref.text)}</a>'
+    text = ref.location if full_path else ref.text
+    return f'<a class="ref" href="{esc(link(ref))}" title="{esc(ref.location)}">{esc(text)}</a>'
 
 
 def per_round(entries: list[tuple[int, str]]) -> list[str]:

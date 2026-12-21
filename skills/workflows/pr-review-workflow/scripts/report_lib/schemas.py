@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-KINDS = ("review", "reading-map", "findings", "answers", "rectifications", "qa")
+KINDS = ("review", "reading-guide", "findings", "answers", "rectifications", "qa")
 SEVERITIES = ("blocking", "should fix", "nit")
 VERDICTS = ("approve", "request changes", "comment")
 
@@ -18,7 +18,10 @@ LIMITS = {
     "related.how": 25,
     "objection": 30,
     "verdict.reason": 30,
-    "reading-map.summary": 45,
+    "guide.title": 10,
+    "guide.items": 8,
+    "guide.excerpts": 3,
+    "guide.explanation": 70,
     "appendix.total": 300,
     "lead": 35,
     "body": 80,
@@ -158,12 +161,32 @@ SCHEMAS = {
             "date": Plain(),
         }, rule="decision")),
     }, optional=frozenset({"qa"})),
-    "reading-map": Shape(
+    "reading-guide": Shape(
         {
-            "files": Seq(Shape({"ref": Reference(), "summary": _text_with_blocks("reading-map.summary")})),
-            "appendix": Seq(Shape({"title": Plain(), "text": Text(blocks=True)})),
+            "items": Seq(
+                Shape({
+                    "title": _inline(LIMITS["guide.title"]),
+                    "excerpts": Seq(
+                        Shape(
+                            {
+                                "ref": Reference(),
+                                "side": Choice(("head", "base")),
+                                "explanation": _text("guide.explanation"),
+                                "findings": Seq(Plain()),
+                            },
+                            optional=frozenset({"side", "findings"}),
+                        ),
+                        min=1,
+                        max=LIMITS["guide.excerpts"],
+                    ),
+                }),
+                min=1,
+                max=LIMITS["guide.items"],
+            ),
+            "appendix": Seq(Shape(
+                {"title": Plain(), "term": Plain(), "text": Text(blocks=True)}, optional=frozenset({"term"}))),
         },
-        rule="reading-map",
+        rule="reading-guide",
     ),
     "findings": Shape(
         {
@@ -249,12 +272,31 @@ EXAMPLES = {
         "rounds": [{"n": 1, "head": "3fa9c01", "base": "main", "skipped": ["package-lock.json"]}],
         "decisions": [{"round": 1, "kind": "severity", "finding": "F2", "value": "nit", "date": "2026-12-14"}],
     },
-    "reading-map": {
-        "files": [
-            {"ref": "src/auth/session.ts:1", "summary": "Holds the token cache and the **refresh** entry point."},
-            {"ref": "src/auth/login.ts:1", "summary": "Signs the user in and stores the first token."},
+    "reading-guide": {
+        "items": [
+            {
+                "title": "Refresh answers from the cache",
+                "excerpts": [
+                    {
+                        "ref": "src/auth/session.ts:42-49",
+                        "explanation": "`refreshSession` used to ask the server every time. It now returns the "
+                                       "cached token when there is one, which is why the expiry has to be checked "
+                                       "somewhere else.",
+                    },
+                    {
+                        "ref": "src/auth/login.ts:14-18",
+                        "side": "base",
+                        "explanation": "That somewhere is only the login path: the comparison that ran on every "
+                                       "refresh is removed here and kept in `login` alone.",
+                    },
+                ],
+            },
         ],
-        "appendix": [{"title": "Token lifetime", "text": "Tokens last one hour; the cache keeps them in memory only."}],
+        "appendix": [
+            {"title": "Token lifetime", "text": "Tokens last one hour; the cache keeps them in memory only."},
+            {"title": "The token cache", "term": "TokenCache",
+             "text": "An in-memory map from session id to token that every request reads."},
+        ],
     },
     "findings": {
         "findings": [

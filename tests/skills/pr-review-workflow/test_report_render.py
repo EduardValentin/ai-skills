@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -114,7 +115,7 @@ class Page:
         return "".join(c for n in self.all("script") for c in n.children if isinstance(c, str))
 
     def code_links(self):
-        return [href for href in self.root.links() if href.startswith("vscode:")]
+        return [href for href in self.root.links() if href.startswith(("vscode:", "idea:"))]
 
     def external_urls(self):
         values = [v for n in self.root.walk() for k, v in n.attrs.items() if k in ("href", "src") and v]
@@ -234,7 +235,7 @@ def with_second_round(work, standing, resolved):
 def test_the_sample_renders_every_section_in_order(tmp_path):
     page = render(copy_sample(tmp_path))
     assert [s["id"] for s in page.sections()] == [
-        "reading-map", "findings", "your-findings", "qa", "questions", "details"]
+        "reading-guide", "findings", "your-findings", "qa", "questions", "details"]
     assert page.contents_links() == ["#" + s["id"] for s in page.sections()]
     assert all(not item.classes() for item in page.all("nav")[0].walk() if item.tag == "li")
 
@@ -251,10 +252,19 @@ def test_links_open_the_worktree_and_fall_back_to_the_checkout(tmp_path):
     work = copy_sample(tmp_path, worktree=tmp_path / "tree", checkout=tmp_path / "main")
     (tmp_path / "tree").mkdir()
     links = render(work).code_links()
-    assert links and all(href.startswith("vscode://file" + quote(str(tmp_path / "tree"))) for href in links)
+    assert links and all(href.startswith("idea://open?file=" + quote(str(tmp_path / "tree"), safe="")) for href in links)
     (tmp_path / "tree").rmdir()
     links = render(work).code_links()
-    assert links and all(quote(str(tmp_path / "main")) in href for href in links)
+    assert links and all(quote(str(tmp_path / "main"), safe="") in href for href in links)
+
+
+def test_the_reader_chooses_one_editor_for_every_link(tmp_path):
+    form = next(n for n in render(copy_sample(tmp_path)).all("form") if "editors" in n.attrs.get("class", ""))
+    chosen = {
+        select.attrs["name"]: next(o.attrs["value"] for o in select.elements() if "selected" in o.attrs)
+        for select in form.walk() if select.tag == "select"}
+    assert chosen == {"editor": "idea"}
+    assert "hidden" in form.attrs
 
 
 def test_relative_folders_resolve_against_the_work_folder_from_any_directory(tmp_path):
@@ -267,12 +277,12 @@ def test_relative_folders_resolve_against_the_work_folder_from_any_directory(tmp
         result = run("render", argument, cwd=cwd)
         assert result.returncode == 0, result.stderr
         links = Page((work / "report.html").read_text()).code_links()
-        assert links and all(href.startswith("vscode://file" + quote(str(tmp_path / "tree") + "/")) for href in links)
+        assert links and all(href.startswith("idea://open?file=" + quote(str(tmp_path / "tree") + "/", safe="")) for href in links)
 
 
 def test_code_references_in_prose_carry_their_full_path(tmp_path):
     page = render(copy_sample(tmp_path))
-    titles = [n.attrs.get("title") for n in page.all("a") if n.attrs.get("href", "").startswith("vscode:")]
+    titles = [n.attrs.get("title") for n in page.all("a") if n.attrs.get("href", "").startswith("idea:")]
     assert "skills/ui-ux/visual-parity-verification/scripts/parity_diff/findings.py:86-96" in titles
     assert all(titles)
 
@@ -282,7 +292,7 @@ def test_a_partial_work_folder_renders_what_exists(tmp_path):
     for name in ["findings.json", "answers.json", "qa.json"]:
         (work / "round-1" / name).unlink()
     page = render(work)
-    assert [s["id"] for s in page.sections()] == ["reading-map", "qa", "details"]
+    assert [s["id"] for s in page.sections()] == ["reading-guide", "qa", "details"]
     assert page.text_of("qa").strip().endswith("QA is still running.")
 
 
@@ -298,7 +308,7 @@ def test_findings_without_their_optional_lists_still_render(tmp_path):
 
     edit(work / "round-1" / "answers.json", strip_optional)
     assert [s["id"] for s in render(work).sections()] == [
-        "reading-map", "findings", "your-findings", "qa", "questions", "details"]
+        "reading-guide", "findings", "your-findings", "qa", "questions", "details"]
 
 
 def test_qa_is_still_running_until_its_results_arrive_when_qa_is_on(tmp_path):
@@ -398,7 +408,7 @@ def test_each_screenshot_is_a_thumbnail_inside_its_check_that_links_to_the_file(
         assert shot.attrs["href"] == image.attrs["src"] == quote(f"round-1/{check['screenshot']}")
         assert image.attrs["alt"] == f"Screenshot of check {number}"
         assert shot.text() == ""
-    assert page.all("figcaption") == [] and "carousel" not in page.text_of("qa")
+    assert not any(n.tag == "figcaption" for n in page.by_id("qa").walk()) and "carousel" not in page.text_of("qa")
     assert not any(n.attrs.get("id", "").startswith("screenshot-") for n in page.root.walk())
 
 
@@ -496,7 +506,7 @@ def test_markup_characters_in_titles_criteria_and_captions_stay_text(tmp_path):
     names = {name for node in page.root.walk() for name in node.attrs}
     assert names <= {"lang", "charset", "name", "content", "class", "id", "href", "title", "open",
                      "role", "aria-label", "aria-labelledby", "tabindex", "src", "alt", "loading",
-                     "width", "height", "type", "target", "hidden"}
+                     "width", "height", "type", "target", "hidden", "value", "selected"}
 
 
 def test_decisions_change_what_is_shown(tmp_path):
@@ -644,3 +654,20 @@ def test_a_code_block_in_prose_is_a_focusable_pre_set_off_from_its_paragraphs(tm
     assert blocks[0].text() == "<script>alert(1)</script> **x** F1"
     assert "alert(1)" not in page.script_text()
     assert page.external_urls() == [SAMPLE_PR_URL]
+
+
+def test_an_excerpt_links_the_findings_that_point_into_its_lines(tmp_path):
+    html = (copy_sample(tmp_path) / "report.html")
+    render(html.parent)
+    marks = re.findall(r'<p class="diff-findings">(.*?)</p>', html.read_text())
+    assert len(marks) == 1
+    assert re.findall(r'<a href="#([^"]+)"[^>]*>(\w+)</a>', marks[0]) == [("F2", "F2"), ("F4", "F4")]
+
+
+def test_an_excerpt_links_the_findings_the_guide_names_for_it(tmp_path):
+    work = copy_sample(tmp_path)
+    edit(work / "round-1" / "reading-guide.json",
+         lambda guide: guide["items"][0]["excerpts"][0].update(findings=["F3", "F99"]))
+    render(work)
+    marks = re.findall(r'<p class="diff-findings">(.*?)</p>', (work / "report.html").read_text())
+    assert re.findall(r">(\w+)</a>", marks[0]) == ["F3"]

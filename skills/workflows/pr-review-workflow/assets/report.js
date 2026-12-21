@@ -96,3 +96,38 @@
     leaving = false;
   });
 })();
+
+(() => {
+  const form = document.querySelector("form.editors");
+  if (!form) return;
+  const STORED = "pr-review.editor";
+  const target = (href) => {
+    const vscode = href.match(/^vscode:\/\/file(.+):(\d+)$/);
+    if (vscode) return { path: decodeURIComponent(vscode[1]), line: vscode[2] };
+    if (!href.startsWith("idea://open?")) return null;
+    const query = new URLSearchParams(href.slice(href.indexOf("?") + 1));
+    return query.get("file") ? { path: query.get("file"), line: query.get("line") || "1" } : null;
+  };
+  const urls = {
+    vscode: ({ path, line }) => `vscode://file${encodeURI(path).replace(/[#?]/g, encodeURIComponent)}:${line}`,
+    idea: ({ path, line }) => `idea://open?file=${encodeURIComponent(path)}&line=${line}`,
+  };
+  const links = [...document.querySelectorAll("a[href^='vscode://file'], a[href^='idea://open?']")]
+    .map((anchor) => ({ anchor, to: target(anchor.getAttribute("href")) }))
+    .filter((link) => link.to);
+  const choice = form.elements.editor;
+  const apply = () => links.forEach(({ anchor, to }) => { anchor.href = urls[choice.value](to); });
+  try {
+    const stored = localStorage.getItem(STORED);
+    if (stored in urls) choice.value = stored;
+  } catch (error) { /* the default stands when storage is unavailable */ }
+  form.addEventListener("change", () => {
+    apply();
+    try {
+      localStorage.setItem(STORED, choice.value);
+    } catch (error) { /* the choice lasts for this page only */ }
+  });
+  form.addEventListener("submit", (event) => event.preventDefault());
+  form.hidden = false;
+  apply();
+})();

@@ -1,24 +1,27 @@
 """Read a review's work folder into one object that the report sections draw from.
 
 A round file that cannot be read or is invalid is left out, and its problems are kept in `Review.problems`.
+The reading guide's excerpts are cut from the round's diff here, so a guide whose excerpts do not match the
+diff is invalid like any other.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import prose, schemas, validation
+from . import excerpts, prose, schemas, validation
 
 ROUND_FOLDER = re.compile(r"round-(\d+)")
 ROUND_KINDS = tuple(kind for kind in schemas.KINDS if kind != "review")
-SHOWN_KINDS = ("reading-map", "findings", "answers", "qa")
+SHOWN_KINDS = ("reading-guide", "findings", "answers", "qa")
 SEVERITY_ORDER = schemas.SEVERITIES
 DEFAULTS = {
     "review": {"rounds": list, "decisions": list},
-    "reading-map": {"appendix": list},
+    "reading-guide": {"appendix": list},
     "findings": {"earlier": list, "judgement": list},
     "qa": {"checks": list, "environment": dict},
 }
@@ -34,7 +37,7 @@ class LoadError(Exception):
 class Round:
     n: int
     folder: Path
-    reading_map: dict | None = None
+    reading_guide: dict | None = None
     findings: dict | None = None
     answers: dict | None = None
     qa: dict | None = None
@@ -106,6 +109,13 @@ class Review:
         shown += self.earlier_findings("standing") + self.earlier_findings("resolved")
         return next((s.anchor for s in shown if s.finding["id"] == finding_id), None)
 
+    def term_anchors(self) -> dict[str, str]:
+        latest = self.latest
+        if latest is None or latest.reading_guide is None:
+            return {}
+        appendix = latest.reading_guide["appendix"]
+        return {entry["term"]: f"term-{n}" for n, entry in enumerate(appendix, 1) if entry.get("term")}
+
     def check_anchor(self, number: int) -> str | None:
         latest = self.latest
         if latest is None or latest.qa is None or not 1 <= number <= len(latest.qa["checks"]):
@@ -164,8 +174,32 @@ def round_numbers(work: Path, review: dict) -> list[int]:
 def load(work: Path) -> Review:
     review = _review_file(work)
     problems = []
-    rounds = [_round(work, n, problems) for n in round_numbers(work, review)]
+    rounds = [_round(work, review, n, problems) for n in round_numbers(work, review)]
     return Review(work, review, rounds, problems)
+
+
+def repository(work: Path, review: dict) -> Path:
+    worktree = _from_work_folder(work, review["worktree"])
+    return worktree if worktree.is_dir() else _from_work_folder(work, review["checkout"])
+
+
+def _from_work_folder(work: Path, folder: str) -> Path:
+    return Path(os.path.abspath(Path(work).absolute() / folder))
+
+
+def round_diff(work: Path, review: dict, n: int) -> excerpts.Diff | None:
+    recorded = next((r for r in review["rounds"] if r["n"] == n), None)
+    return excerpts.Diff(repository(work, review), recorded["base"], recorded["head"]) if recorded else None
+
+
+def excerpt_problems(guide: dict, diff: excerpts.Diff | None) -> list[str]:
+    """Cut the guide's excerpts from the diff; a diff that cannot be read leaves them without lines."""
+    if diff is None:
+        return []
+    try:
+        return excerpts.attach(guide, diff)
+    except excerpts.DiffUnavailable:
+        return []
 
 
 def _review_file(work: Path) -> dict:
@@ -184,7 +218,7 @@ def _review_file(work: Path) -> dict:
     return review
 
 
-def _round(work: Path, n: int, problems: list[str]) -> Round:
+def _round(work: Path, review: dict, n: int, problems: list[str]) -> Round:
     folder = work / f"round-{n}"
     shown, broken = {}, set()
     for kind in ROUND_KINDS:
@@ -194,6 +228,8 @@ def _round(work: Path, n: int, problems: list[str]) -> Round:
         try:
             document = read_json(path)
             found = validation.validate(kind, document)
+            if kind == "reading-guide" and not found:
+                found = excerpt_problems(document, round_diff(work, review, n))
         except LoadError as error:
             found = [str(error)]
         if found:

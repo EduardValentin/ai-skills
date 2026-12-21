@@ -2,14 +2,14 @@
 name: pr-review-workflow
 description: Use when reviewing a colleague's pull request end to end, from gathering its context to posting approved review comments in the owner's voice, or resuming or re-reviewing a pull request whose work folder already exists.
 compatibility: >-
-  Requires code-host access and tracker access when the PR links a ticket, Python 3, and the agents `context-gatherer`, `pr-reviewer`, `pr-question-answerer`, `findings-judge` and `review-comment-drafter`; without one of them, stop at its stage and name it. Without `qa-verifier`, QA is skipped and the final report says so. Uses `writing-in-owner-voice` through the drafter; without it, stop at drafting.
+  Requires code-host access and tracker access when the PR links a ticket, Python 3, and the agents `context-gatherer`, `pr-reviewer`, `pr-question-answerer`, `findings-judge` and `review-comment-drafter`; without one of them, stop at its stage and name it. Without `fix-implementer`, the findings are only drafted as comments. Without `qa-verifier`, QA is skipped and the final report says so. Uses `writing-in-owner-voice` through the drafter; without it, stop at drafting.
 ---
 
 # PR Review Workflow
 
 ## Scope
 
-Review one pull request written by a colleague, ending with review comments and a verdict posted from the owner's account once approved.
+Review one pull request written by a colleague, ending with review comments and a verdict posted from the owner's account once approved. When the owner asks for it, the findings are fixed in the code first, and only what still stands is drafted.
 
 ## Orchestrator Rules
 
@@ -45,13 +45,31 @@ Show a `QA cannot proceed` result to the owner, who supplies what is missing or 
 
 ## Reading, Questions And Your Findings
 
-Invite the owner to read the PR from the reading map, ask questions in batches and state findings of their own. Send each question batch, numbered, to `pr-question-answerer` under the pause rule, naming the earlier question's id for any the owner calls a follow-up. For the owner's own findings, follow `references/owner-findings.md`. The loop ends when the owner has nothing more to ask or add.
+Invite the owner to read the PR from the reading guide, ask questions in batches and state findings of their own. Send each question batch, numbered, to `pr-question-answerer` under the pause rule, naming the earlier question's id for any the owner calls a follow-up. The owner reads the answers in the report: when the answerer replies, render and link the report, naming the question ids it answered, and never repeat or summarise an answer in the conversation. When the owner asks what a name in the code means, such as a library's class or an enum constant, send it to `pr-reviewer` under the pause rule to add to the reading guide's appendix as a term, so the report links every mention of the name to its explanation. For the owner's own findings, follow `references/owner-findings.md`. The loop ends when the owner has nothing more to ask or add.
 
 Whenever the owner drops an agent finding or changes a severity or the verdict, record it with `decide` as given; it is judged only when the owner asks. Drop the owner's own findings through `findings-judge`, as `references/owner-findings.md` says.
+
+## Simplification Pass
+
+Run this only when the owner asks for it. Dispatch `pr-reviewer` for a simplification pass with the diff range, keeping the test files in.
+
+For a second opinion, dispatch another `pr-reviewer` in the same message, on another provider when the harness has one, with a folder under `reports/` as its round folder and only `findings.json` to write. Then continue the first under the pause rule with that file to merge, and tell the owner what it left out and why.
 
 ## Findings Judgement
 
 Whenever a reply leaves proposals in `rectifications.json`, whatever the batch or result word, run this stage before going on, so the owner reads current findings: copy `findings.json` to `findings-<k>.json` and dispatch `findings-judge`. Relay the judge's line for each proposal with the report link. On `JUDGED`, rename `rectifications.json` to `rectifications-<k>.json`. On `OWNER FINDING REJECTED`, follow `references/owner-findings.md` first. When the owner overrules a judgement, continue `findings-judge` under the pause rule with their instruction.
+
+## Fixes
+
+When the owner has nothing more to ask or add, ask whether the findings are fixed in the code or only drafted as comments, and which findings the fixing leaves out. For comments only, go to drafting.
+
+Otherwise dispatch `fix-implementer` with the findings to leave out, `pr-<number>-review-fixes` as the local branch and `reports/fixes-<n>.md` as its report path. It commits in the PR worktree and never pushes. On `BLOCKED`, relay what it needs.
+
+Then have the fixes checked, never the whole pull request again. Start a round with `round`, taking the fixes' head as the head and keeping the pull request's base, so the reading guide covers the whole pull request after the fixes, and record it under `## Request`. Dispatch `pr-reviewer` for a fix check with the range from the head before the fixes to the fixes' head, the previous round's `findings.json` and the implementer's report, saying the previous round was not posted. Tell the owner which findings are resolved, which still stand and what the fixes introduced.
+
+Send the findings that stand or are new back to `fix-implementer` under the pause rule and check again in a new round, until none is left or the owner stops the loop. A finding the implementer left goes to the owner with its reason, and the owner decides whether it is dropped, fixed another way or kept as a comment.
+
+The commits stay local until the owner says whether to push them and where. Drafting then covers only the findings that still stand; when none does, the review ends there.
 
 ## Drafting
 
