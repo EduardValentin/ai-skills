@@ -79,13 +79,7 @@ def test_markup_other_than_bold_code_and_references_is_rejected():
 def test_reference_urls_survive_awkward_paths():
     ref = refs.parse_ref("src/my file#1.ts:42-57|the guard")
     assert (ref.path, ref.line, ref.end_line, ref.label) == ("src/my file#1.ts", 42, 57, "the guard")
-    assert refs.editor_url(Path("/work/tree"), ref) == "vscode://file/work/tree/src/my%20file%231.ts:42"
-
-
-def test_java_opens_in_intellij_and_everything_else_in_vs_code():
-    java = refs.parse_ref("src/main/My Store.java:7-9")
-    assert refs.editor_url(Path("/work/tree"), java) == "idea://open?file=%2Fwork%2Ftree%2Fsrc%2Fmain%2FMy%20Store.java&line=7"
-    assert refs.editor_url(Path("/work/tree"), refs.parse_ref("pom.xml:3")) == "vscode://file/work/tree/pom.xml:3"
+    assert refs.editor_url(Path("/work/tree"), ref) == "idea://open?file=%2Fwork%2Ftree%2Fsrc%2Fmy%20file%231.ts&line=42"
 
 
 def test_prose_is_escaped_before_it_is_marked_up():

@@ -251,18 +251,18 @@ def test_links_open_the_worktree_and_fall_back_to_the_checkout(tmp_path):
     work = copy_sample(tmp_path, worktree=tmp_path / "tree", checkout=tmp_path / "main")
     (tmp_path / "tree").mkdir()
     links = render(work).code_links()
-    assert links and all(href.startswith("vscode://file" + quote(str(tmp_path / "tree"))) for href in links)
+    assert links and all(href.startswith("idea://open?file=" + quote(str(tmp_path / "tree"), safe="")) for href in links)
     (tmp_path / "tree").rmdir()
     links = render(work).code_links()
-    assert links and all(quote(str(tmp_path / "main")) in href for href in links)
+    assert links and all(quote(str(tmp_path / "main"), safe="") in href for href in links)
 
 
-def test_the_reader_chooses_an_editor_for_java_and_for_everything_else(tmp_path):
+def test_the_reader_chooses_one_editor_for_every_link(tmp_path):
     form = next(n for n in render(copy_sample(tmp_path)).all("form") if "editors" in n.attrs.get("class", ""))
     chosen = {
         select.attrs["name"]: next(o.attrs["value"] for o in select.elements() if "selected" in o.attrs)
         for select in form.walk() if select.tag == "select"}
-    assert chosen == {"java": "idea", "other": "vscode"}
+    assert chosen == {"editor": "idea"}
     assert "hidden" in form.attrs
 
 
@@ -276,12 +276,12 @@ def test_relative_folders_resolve_against_the_work_folder_from_any_directory(tmp
         result = run("render", argument, cwd=cwd)
         assert result.returncode == 0, result.stderr
         links = Page((work / "report.html").read_text()).code_links()
-        assert links and all(href.startswith("vscode://file" + quote(str(tmp_path / "tree") + "/")) for href in links)
+        assert links and all(href.startswith("idea://open?file=" + quote(str(tmp_path / "tree") + "/", safe="")) for href in links)
 
 
 def test_code_references_in_prose_carry_their_full_path(tmp_path):
     page = render(copy_sample(tmp_path))
-    titles = [n.attrs.get("title") for n in page.all("a") if n.attrs.get("href", "").startswith("vscode:")]
+    titles = [n.attrs.get("title") for n in page.all("a") if n.attrs.get("href", "").startswith("idea:")]
     assert "skills/ui-ux/visual-parity-verification/scripts/parity_diff/findings.py:86-96" in titles
     assert all(titles)
 
