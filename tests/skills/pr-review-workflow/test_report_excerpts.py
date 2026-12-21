@@ -98,6 +98,19 @@ def test_a_base_range_shows_removed_code_with_what_replaced_it(tmp_path):
     ]
 
 
+def test_every_mention_of_an_appendix_term_links_to_its_entry(tmp_path):
+    guide = guide_of({"ref": "src/greet.py:1-4", "explanation": "It now calls `log` first."})
+    guide["appendix"] = [{"title": "The logger", "term": "log", "text": "Writes one line to the application log."}]
+    work = work_folder(tmp_path, guide)
+    result = run("render", work)
+    assert result.returncode == 0, result.stdout + result.stderr
+    page = Page((work / "report.html").read_text())
+    section = page.by_id("reading-guide")
+    mentions = [n for n in section.walk() if n.tag == "a" and n.attrs.get("href") == "#term-1"]
+    assert [n.text() for n in mentions] == ["log", "log"]
+    assert page.by_id("term-1").elements()[0].text() == "The logger"
+
+
 def test_added_and_deleted_files_are_found_by_their_own_path(tmp_path):
     assert cut(tmp_path / "added", "src/new file.py", 1, 1) == ["@@ -0,0 +1 @@", "+fresh = True"]
     assert cut(tmp_path / "deleted", "src/old.py", 1, 1, side="base") == ["@@ -1 +0,0 @@", "-gone = True"]

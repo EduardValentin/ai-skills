@@ -109,6 +109,13 @@ class Review:
         shown += self.earlier_findings("standing") + self.earlier_findings("resolved")
         return next((s.anchor for s in shown if s.finding["id"] == finding_id), None)
 
+    def term_anchors(self) -> dict[str, str]:
+        latest = self.latest
+        if latest is None or latest.reading_guide is None:
+            return {}
+        appendix = latest.reading_guide["appendix"]
+        return {entry["term"]: f"term-{n}" for n, entry in enumerate(appendix, 1) if entry.get("term")}
+
     def check_anchor(self, number: int) -> str | None:
         latest = self.latest
         if latest is None or latest.qa is None or not 1 <= number <= len(latest.qa["checks"]):

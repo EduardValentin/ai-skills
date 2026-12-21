@@ -1,4 +1,7 @@
-"""Prose: text that may hold only **bold**, `code`, [[code references]] and fenced code blocks."""
+"""Prose: text that may hold only **bold**, `code`, [[code references]] and fenced code blocks.
+
+Names the page can link to, such as finding ids and appendix terms, become links wherever they are mentioned.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +18,24 @@ IN_PAGE_NAME = re.compile(r"\b(?:[FO][1-9]\d*|QA check [1-9]\d*)\b")
 FENCE_OPEN = re.compile(r"```[A-Za-z0-9_+-]*")
 FENCE_CLOSE = "```"
 Anchors = Callable[[str], Optional[str]]
+WORD = "[A-Za-z0-9_]"
+
+
+class Names:
+    """The names a text may link within the page: finding ids, QA checks and the appendix's terms."""
+
+    def __init__(self, anchor_of: Anchors, terms: dict[str, str] | None = None):
+        self._anchor_of, self._terms = anchor_of, dict(terms or {})
+        longest_first = "|".join(re.escape(term) for term in sorted(self._terms, key=len, reverse=True))
+        whole_terms = f"(?<!{WORD})(?:{longest_first})(?!{WORD})"
+        self.term_pattern = re.compile(whole_terms) if self._terms else None
+        self.pattern = re.compile(f"{whole_terms}|{IN_PAGE_NAME.pattern}") if self._terms else IN_PAGE_NAME
+
+    def __call__(self, name: str) -> Optional[str]:
+        return self._terms.get(name) or self._anchor_of(name)
+
+    def without(self, term: str | None) -> Names:
+        return Names(self._anchor_of, {name: anchor for name, anchor in self._terms.items() if name != term})
 
 
 @dataclass(frozen=True)
@@ -96,7 +117,7 @@ def inline_html(text: str, link: Callable[[Ref], str], anchors: Anchors | None =
         elif match[1] is not None:
             parts.append(_reference(match[1], match[0], link))
         else:
-            parts.append(f"<code>{html.escape(match[0][1:-1], quote=False)}</code>")
+            parts.append(f"<code>{code_to_html(match[0][1:-1], anchors)}</code>")
     parts.append(plain_to_html(text[position:], anchors))
     return "".join(parts)
 
@@ -104,13 +125,25 @@ def inline_html(text: str, link: Callable[[Ref], str], anchors: Anchors | None =
 def plain_to_html(text: str, anchors: Anchors | None = None) -> str:
     if anchors is None:
         return html.escape(text, quote=False)
+    return _with_names_linked(text, getattr(anchors, "pattern", IN_PAGE_NAME), anchors)
+
+
+def code_to_html(code: str, anchors: Anchors | None = None) -> str:
+    """Code links only the appendix's terms: an id inside code is the code's own text."""
+    term_pattern = getattr(anchors, "term_pattern", None)
+    if term_pattern is None:
+        return html.escape(code, quote=False)
+    return _with_names_linked(code, term_pattern, anchors)
+
+
+def _with_names_linked(text: str, names: re.Pattern, anchors: Anchors) -> str:
     parts, position = [], 0
-    for match in IN_PAGE_NAME.finditer(text):
+    for match in names.finditer(text):
         anchor = anchors(match[0])
         if anchor is None:
             continue
         parts.append(html.escape(text[position:match.start()], quote=False))
-        parts.append(f'<a href="#{html.escape(anchor, quote=True)}">{match[0]}</a>')
+        parts.append(f'<a href="#{html.escape(anchor, quote=True)}">{html.escape(match[0], quote=False)}</a>')
         position = match.end()
     parts.append(html.escape(text[position:], quote=False))
     return "".join(parts)

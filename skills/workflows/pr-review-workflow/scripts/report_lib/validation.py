@@ -219,6 +219,9 @@ class _Walker:
         limit = schemas.LIMITS["appendix.total"]
         if total > limit:
             self.add("appendix", f"{total} words in total, the limit is {limit}")
+        terms = [entry["term"] for entry in appendix if isinstance(entry, dict) and isinstance(entry.get("term"), str)]
+        for term in sorted({term for term in terms if terms.count(term) > 1}):
+            self.add("appendix", f"the term {term} has more than one entry")
 
     def rule_unique_findings(self, value, path):
         self._unique(_entries(value.get("findings"), "findings"))
