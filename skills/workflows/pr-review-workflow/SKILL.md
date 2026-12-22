@@ -17,8 +17,6 @@ You are the orchestrator. You dispatch agents, carry their results between stage
 
 Every agent replies with a result word, then the paths it wrote. Give every agent but the gatherer and the drafter the work folder, the round folder, the PR worktree and the report script's path. After every reply, render the report and link it as `references/report.md` describes.
 
-When you go back to an agent, continue it, or dispatch a fresh one when the harness cannot continue it.
-
 ## Work Folder
 
 Keep the review's files in `.pr-review/<pr-number>/` in the checkout the session runs in, never committed, adding `.pr-review/` to the file printed by `git rev-parse --git-path info/exclude` when it is not listed; never edit `.gitignore`. `review.json` holds the PR's facts and the owner's decisions; `packet.md` holds `## Request`, `## Gathered context` and `## Approvals`, each approval with its round number; `reports/` holds the agent reports you save. Each review round keeps its JSON files and `drafts.md` in its own `round-<n>/` folder.
