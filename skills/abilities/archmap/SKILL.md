@@ -81,6 +81,21 @@ and an `--out` folder outside that worktree. A relative `schema.path` in the pro
 root you pass, so if the schema is not found, use a copy of the project file
 with an absolute path.
 
+## Show the report
+
+When the user wants to look at the architecture themselves, open the report
+for a snapshot:
+
+```bash
+archmap report serve <snapshot>
+```
+
+It prints a local address and opens the browser. It keeps running until it is
+stopped, so start it in the background and stop it when the user is done. To
+keep a copy that opens from the disk, run `archmap report build <snapshot>`,
+which prints the path of its `index.html`. The report shows one snapshot, so
+collect again to see new code. `report.md` says what each page answers.
+
 ## Say what is missing
 
 The `gaps` section lists what archmap could not place, parse, resolve or read.
