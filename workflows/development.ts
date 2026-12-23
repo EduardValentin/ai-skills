@@ -8,6 +8,7 @@ const { workflow, step, agent, ask, stop, title, pullRequests } = T3;
 
 const AGENTS_DIR = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
 const CONTINUE = "\nTo continue, start a new run under a new key";
+const MODEL_CATALOGUE = path.join(os.homedir(), ".t3/userdata/model-manifest.json");
 const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/development");
 
 const REVIEWERS = ["security-reviewer", "performance-reviewer", "design-system-reviewer"];
@@ -261,6 +262,32 @@ const planTasks = (text) => {
   return tasks.map((task) => ({ ...task, tier: task.tier || "integration" }));
 };
 
+const modelVersion = (id) => (id.match(/\d+/g) ?? []).map(Number);
+const modelFamily = (id) => id.replace(/[-.\d]+/g, "-");
+
+const newestModel = (pinned, current) =>
+  current
+    .filter((id) => modelFamily(id) === modelFamily(pinned))
+    .reduce((best, id) => {
+      const [ours, theirs] = [modelVersion(best), modelVersion(id)];
+      const at = theirs.findIndex((part, index) => part !== (ours[index] ?? 0));
+      return at >= 0 && theirs[at] > (ours[at] ?? 0) ? id : best;
+    }, pinned);
+
+const currentClaudeModels = () => {
+  try {
+    return JSON.parse(fs.readFileSync(MODEL_CATALOGUE, "utf8")).manifest.currentModels.claudeAgent ?? [];
+  } catch {
+    return [];
+  }
+};
+
+const newestModels = () => {
+  const current = currentClaudeModels();
+  const pinned = [...Object.values(ROLE_MODELS), ...Object.values(TIER_MODELS)].map(({ model }) => model);
+  return Object.fromEntries(pinned.map((id) => [id, newestModel(id, current)]));
+};
+
 const modelFor = (payload, role, tier) => {
   if (role === "branch-reviewer" && payload.branchReview) {
     const { instanceId, model, effort } = payload.branchReview;
@@ -275,7 +302,7 @@ const modelFor = (payload, role, tier) => {
   if (!payload.instanceId) return {};
   if (payload.model) return { model: { instanceId: payload.instanceId, model: payload.model } };
   const { model, effort } = tier ? TIER_MODELS[tier] : ROLE_MODELS[role];
-  return { model: { instanceId: payload.instanceId, model, options: [{ id: "effort", value: effort }] } };
+  return { model: { instanceId: payload.instanceId, model: payload.models[model], options: [{ id: "effort", value: effort }] } };
 };
 
 const decided = (payload) =>
@@ -463,7 +490,7 @@ const implement = function* (run, payload, prompts, tasks) {
     id,
     title,
     tier,
-    model: payload.model ?? TIER_MODELS[tier].model,
+    model: payload.model ?? payload.models[TIER_MODELS[tier].model],
     status: outcome.stopped ? "blocked" : outcome.skipped ? "skipped" : "done",
     summary: outcome.summary,
   });
@@ -731,7 +758,12 @@ workflow(
     },
   },
   Effect.fn(function* (input, run) {
-    const request = { ...input, answers: [] };
+    const models = yield* step(
+      "models",
+      { returns: Schema.Record(Schema.String, Schema.String) },
+      Effect.sync(newestModels),
+    );
+    const request = { ...input, answers: [], models };
     yield* title(`${request.execution ? "Development" : "After implementation"}: ${request.branch}`);
 
     const roles = yield* step(

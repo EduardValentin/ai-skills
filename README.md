@@ -60,6 +60,30 @@ The method is superpowers' own; the workflow only fixes who runs when. A
 `Tier:` line under a task's heading picks its model: `mechanical` (Sonnet),
 `integration` (Opus, the default) or `architecture` (Fable).
 
+Each run starts by moving its pinned Claude models to the newest version of the
+same family in T3 Code's model catalogue, and keeps those models until it ends.
+
+## Newest models for the Codex agents
+
+Claude agents name a model family, so they follow new releases on their own.
+Codex agents name an exact version. `scripts/update_codex_models.py` moves the
+installed ones to the newest version of the same family. To run it before every
+Claude Code session, add it to `hooks` in `settings.json`:
+
+```json
+"SessionStart": [
+  {
+    "matcher": "startup",
+    "hooks": [
+      { "type": "command", "command": "python3 <repository>/scripts/update_codex_models.py", "timeout": 10 }
+    ]
+  }
+]
+```
+
+`sync_native_agents.py check` then reports the moved agents as out of date until
+`agents/manifest.toml` names the same version.
+
 ## Documentation
 
 - [Using the skills](docs/USING-SKILLS.md) covers installation, selection,
