@@ -17,7 +17,7 @@ compatibility: >-
 archmap is a command line tool that parses a codebase and writes the facts
 about its architecture into one JSON snapshot. The facts are read from the
 code, not judged by a model, so the same code gives the same facts. Only the
-git history section depends on the day you collect. Answer architecture
+git history section and the collection time depend on the day you collect. Answer architecture
 questions from a snapshot, never from reading a few source files and
 estimating.
 
@@ -60,8 +60,8 @@ prints the path of the snapshot, then counts of what it found and of what it
 could not place or read.
 
 Snapshots go to `.architecture/snapshots` in the project unless `--out` names
-another folder. Whether that folder is committed or ignored is the owner's
-choice.
+another folder. Ask the owner before you commit that folder or add it to
+`.gitignore`.
 
 ## Answer from the snapshot
 
@@ -76,8 +76,8 @@ jq '.cycles.component' <snapshot>
 
 To see how an architecture changed, collect each commit and compare the
 sections you need. Never switch the branch of the user's checkout for this.
-Add a temporary git worktree for the other commit and pass `--project-file`
-and `--out`. A relative `schema.path` in the project file is read from the
+Add a temporary git worktree for the other commit, and pass `--project-file`
+and an `--out` folder outside that worktree. A relative `schema.path` in the project file is read from the
 root you pass, so if the schema is not found, use a copy of the project file
 with an absolute path.
 
