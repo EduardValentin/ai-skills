@@ -13,19 +13,19 @@ const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/development");
 const REVIEWERS = ["security-reviewer", "performance-reviewer", "design-system-reviewer"];
 const VERIFIERS = ["qa-verifier", "frontend-auditor"];
 const ROLE_MODELS = {
-  "security-reviewer": { model: "claude-fable-5-2", effort: "high" },
-  "performance-reviewer": { model: "claude-opus-5-6", effort: "high" },
-  "design-system-reviewer": { model: "claude-sonnet-5-6", effort: "medium" },
-  "qa-verifier": { model: "claude-sonnet-5-6", effort: "medium" },
-  "frontend-auditor": { model: "claude-haiku-5-5", effort: "medium" },
-  "branch-reviewer": { model: "claude-fable-5-2", effort: "high" },
-  fixer: { model: "claude-opus-5-6", effort: "medium" },
-  "pull-request": { model: "claude-sonnet-5-6", effort: "medium" },
+  "security-reviewer": { model: "fable", effort: "high" },
+  "performance-reviewer": { model: "opus", effort: "high" },
+  "design-system-reviewer": { model: "sonnet", effort: "medium" },
+  "qa-verifier": { model: "sonnet", effort: "medium" },
+  "frontend-auditor": { model: "haiku", effort: "medium" },
+  "branch-reviewer": { model: "fable", effort: "high" },
+  fixer: { model: "opus", effort: "medium" },
+  "pull-request": { model: "sonnet", effort: "medium" },
 };
 const TIER_MODELS = {
-  mechanical: { model: "claude-sonnet-5-6", effort: "medium" },
-  integration: { model: "claude-opus-5-6", effort: "medium" },
-  architecture: { model: "claude-fable-5-2", effort: "high" },
+  mechanical: { model: "sonnet", effort: "medium" },
+  integration: { model: "opus", effort: "medium" },
+  architecture: { model: "fable", effort: "high" },
 };
 const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
