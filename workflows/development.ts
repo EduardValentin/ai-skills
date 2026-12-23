@@ -160,7 +160,7 @@ const REPORT_RULES = `Do not write a report file. Submit your result as data ins
 - set needsOwner to true only when the fix depends on a decision that belongs to the owner.
 Leave tooling faults out of the findings.`;
 
-const APP_RULES = `Get a running app, a sign-in and test data the way the repository's own instructions say, and use nothing else. Stop and remove what you started before you submit your result. If the repository has no such instructions, or following them does not give you a working app, submit "blocked" and say what is missing.`;
+const APP_RULES = `Start your own app and sign in the way the repository's own instructions say, never another way. Creating the accounts and data the work needs in that app is part of your job: reuse the repository's fixtures and test helpers, however long the setup. Stop and remove what you started and created before you submit your result. Submit "blocked" only when the repository does not say how to start the app or sign in, or when you tried and it failed, and say what you tried.`;
 
 const guard = (instead) =>
   `Do nothing hard to undo that the plan does not spell out: a data model change or migration, an API contract used outside the repository, deleting user data, or a side effect outside the checkout. Instead, ${instead}.`;
