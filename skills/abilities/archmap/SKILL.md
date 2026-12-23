@@ -16,14 +16,15 @@ compatibility: >-
 
 archmap is a command line tool that parses a codebase and writes the facts
 about its architecture into one JSON snapshot. The facts are read from the
-code, not judged by a model, so the same code gives the same facts. Answer
-architecture questions from a snapshot, never from reading a few source files
-and estimating.
+code, not judged by a model, so the same code gives the same facts. Only the
+git history section depends on the day you collect. Answer architecture
+questions from a snapshot, never from reading a few source files and
+estimating.
 
-archmap reads Java projects built with Maven. For another language, say that
-it is not supported yet and stop. On a Java project without Maven it still
-runs, but it finds no deployable units, entry points or tables, so say that
-instead of reporting that the project has none.
+For a language other than Java, say that it is not supported yet and stop. On
+a Java project without Maven archmap still runs, but it finds no deployable
+units, entry points or tables, so say that instead of reporting that the
+project has none.
 
 ## Check the tool
 
@@ -31,8 +32,8 @@ Run `archmap --version`. If the command is missing, tell the user to install it
 with `npm install -g --install-links github:EduardValentin/archmap#v0.1.0`, and
 stop there.
 
-`archmap --help` lists the commands and ends with the folder that holds the
-documentation. Read a page from that folder when a step below names it.
+`archmap --help` ends with the folder that holds the documentation. Read a
+page from that folder when a step below names it.
 
 ## Set up a project once
 
@@ -59,8 +60,8 @@ prints the path of the snapshot, then counts of what it found and of what it
 could not place or read.
 
 Snapshots go to `.architecture/snapshots` in the project unless `--out` names
-another folder. Ask the owner whether that folder is committed or ignored
-before you touch git.
+another folder. Whether that folder is committed or ignored is the owner's
+choice.
 
 ## Answer from the snapshot
 
@@ -75,9 +76,10 @@ jq '.cycles.component' <snapshot>
 
 To see how an architecture changed, collect each commit and compare the
 sections you need. Never switch the branch of the user's checkout for this.
-Add a temporary git worktree for the other commit, and pass `--project-file`
-and `--out` so the project file is found and the snapshot lands outside the
-worktree.
+Add a temporary git worktree for the other commit and pass `--project-file`
+and `--out`. A relative `schema.path` in the project file is read from the
+root you pass, so if the schema is not found, use a copy of the project file
+with an absolute path.
 
 ## Say what is missing
 
