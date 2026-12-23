@@ -54,9 +54,9 @@ grouping and wait for approval before you write it.
 
 Run `archmap collect <root>`, with `--project-file <path>` when the file is
 elsewhere. It reads the files on disk and labels the snapshot with the current
-commit, so check that the working tree is clean first. It prints the path of
-the snapshot, then counts of what it found and of what it could not place or
-read.
+commit, so in a git repository check that the working tree is clean first. It
+prints the path of the snapshot, then counts of what it found and of what it
+could not place or read.
 
 Snapshots go to `.architecture/snapshots` in the project unless `--out` names
 another folder. Ask the owner whether that folder is committed or ignored
@@ -84,4 +84,6 @@ worktree.
 The `gaps` section lists what archmap could not place, parse, resolve or read.
 When a gap could change your answer, say so next to the answer and say how
 much is affected. Read `limits.md` before you answer, so you know what the tool
-does not see, and never fill a gap with a guess.
+does not see, and never fill a gap with a guess. A data reference whose access
+is `unknown` may be a read or a write, so count it as neither. You may check a
+gap in the source, as long as you say which part of the answer came from there.
