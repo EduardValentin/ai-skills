@@ -1,7 +1,7 @@
 version = 1
 
 [tiers.top]
-codex = "gpt-6.2-astra"
+codex = "gpt-6.3-astra"
 claude = "fable"
 
 [tiers.high]

@@ -13,19 +13,19 @@ const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/development");
 const REVIEWERS = ["security-reviewer", "performance-reviewer", "design-system-reviewer"];
 const VERIFIERS = ["qa-verifier", "frontend-auditor"];
 const ROLE_MODELS = {
-  "security-reviewer": "claude-fable-5-2",
-  "performance-reviewer": "claude-opus-5-5",
-  "design-system-reviewer": "claude-sonnet-5-5",
-  "qa-verifier": "claude-sonnet-5-5",
-  "frontend-auditor": "claude-haiku-5-5",
-  "branch-reviewer": "claude-fable-5-2",
-  fixer: "claude-opus-5-5",
-  "pull-request": "claude-sonnet-5-5",
+  "security-reviewer": { model: "fable", effort: "high" },
+  "performance-reviewer": { model: "opus", effort: "high" },
+  "design-system-reviewer": { model: "sonnet", effort: "medium" },
+  "qa-verifier": { model: "sonnet", effort: "medium" },
+  "frontend-auditor": { model: "haiku", effort: "medium" },
+  "branch-reviewer": { model: "fable", effort: "high" },
+  fixer: { model: "opus", effort: "medium" },
+  "pull-request": { model: "sonnet", effort: "medium" },
 };
 const TIER_MODELS = {
-  mechanical: "claude-sonnet-5-5",
-  integration: "claude-opus-5-5",
-  architecture: "claude-fable-5-2",
+  mechanical: { model: "sonnet", effort: "medium" },
+  integration: { model: "opus", effort: "medium" },
+  architecture: { model: "fable", effort: "high" },
 };
 const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
@@ -273,8 +273,9 @@ const modelFor = (payload, role, tier) => {
     };
   }
   if (!payload.instanceId) return {};
-  const model = payload.model ?? (tier ? TIER_MODELS[tier] : ROLE_MODELS[role]);
-  return { model: { instanceId: payload.instanceId, model } };
+  if (payload.model) return { model: { instanceId: payload.instanceId, model: payload.model } };
+  const { model, effort } = tier ? TIER_MODELS[tier] : ROLE_MODELS[role];
+  return { model: { instanceId: payload.instanceId, model, options: [{ id: "effort", value: effort }] } };
 };
 
 const decided = (payload) =>
@@ -462,7 +463,7 @@ const implement = function* (run, payload, prompts, tasks) {
     id,
     title,
     tier,
-    model: payload.model ?? TIER_MODELS[tier],
+    model: payload.model ?? TIER_MODELS[tier].model,
     status: outcome.stopped ? "blocked" : outcome.skipped ? "skipped" : "done",
     summary: outcome.summary,
   });
@@ -722,7 +723,7 @@ const writeLedger = (name, run, payload, entries) =>
 workflow(
   "development",
   {
-    version: 1,
+    version: 2,
     payload: Payload,
     asks: {
       ruling: "Rule on a finding",
