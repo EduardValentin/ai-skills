@@ -48,6 +48,13 @@ folders follow capabilities, such as `orders` and `billing`. Choose `name-stem`
 when they follow layers, such as `controller` and `service`, because it groups
 `UserService` and `UserController` into one component named `user`.
 
+A project can also bring code of its own for one job, such as reading its
+database schema. That code is an adapter: a small module in the project that
+the project file names. Read `adapters.md` before you write or change one, and
+run `archmap adapter check <root>` to try it before you collect. archmap runs
+an adapter with the user's rights, so read one you did not write before you
+run it.
+
 Read `project-file.md` before you change the file. Which components form a
 domain, and which domain owns a table, are the owner's decisions. Propose a
 grouping and wait for approval before you write it.
