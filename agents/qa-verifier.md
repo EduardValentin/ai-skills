@@ -29,6 +29,7 @@ When any of them is missing, stop. Return `QA cannot proceed` and name each miss
 - Code map report and prior review reports.
 - On a recheck, the earlier report, the fix's commit range and the statement that it is a recheck.
 - A results path and the report script, when the caller wants structured results.
+- A screenshots folder, when the caller wants the screenshots returned with the result.
 
 ## Output Format
 

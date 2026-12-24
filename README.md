@@ -48,6 +48,8 @@ cp workflows/development.ts ~/.t3/workflows/
 
 `development` takes an approved plan through implementation, review, fixes,
 your rulings, verification of the running app and, when asked, a pull request.
+When the work changes a rendered surface, the pull request description shows
+the QA agent's highlighted screenshots.
 It reads the role prompts from the synced agents in `~/.claude/agents`, and
 writes one line per task and per finding to `~/.t3/ledger/development/`. Its
 payload is the `Payload` schema at the top of the file. Start it with:
