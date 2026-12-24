@@ -179,9 +179,9 @@ const VERIFIER_TASKS = {
 };
 
 const screenshotRules = (dir) =>
-  `Save one screenshot for each criterion that passed and is visible in the interface, with the tested element highlighted, as a PNG in ${dir}. Give each file a different name. List each one in "screenshots", with its absolute path as "file" and one sentence on what it shows as "caption". Leave out criteria that failed.`;
+  `Save one screenshot for each criterion that passed and is visible in the interface, with the tested element highlighted, as a PNG in ${dir}, creating that folder first. Give each file a different name. List each one in "screenshots", with its absolute path as "file" and one sentence on what it shows as "caption". Leave out criteria that failed.`;
 
-const RETAKE_RULES = `Where a fix changed what one of your screenshots shows, take it again under the same file name. Return in "screenshots" the full list for the pull request.`;
+const RETAKE_RULES = `Where a fix changed what one of your screenshots shows, take it again under the same file name, and take one for each criterion that passes now and has none. Return in "screenshots" the full list for the pull request.`;
 
 const shown = (screenshots) => {
   const names = new Set();
@@ -863,14 +863,15 @@ workflow(
     let taken = verified[0].value.screenshots ?? [];
     for (const [index, role] of verifiers.entries()) {
       const mine = repaired.entries.filter((entry) => entry.role === role && wasChanged(entry));
-      if (mine.length === 0) continue;
+      const retake = pictured(role) && taken.length > 0 && repaired.entries.some(wasChanged);
+      if (mine.length === 0 && !retake) continue;
       const recheck = yield* agent(`recheck-${role}`, {
         thread: verified[index].thread,
-        brief: `The findings below were fixed and the fixes are committed on the branch. Check each one again against the running app. Return every one under its id: "closed" when nothing of it is left, "partly" when the fault it named is gone but something of it is left, and "open" when it is unchanged. For "partly" and "open", say in "remains" what is left, in one sentence.\n\n${describe(mine)}${pictured(role) ? `\n\n${RETAKE_RULES}` : ""}\n\n${APP_RULES}`,
+        brief: `${mine.length > 0 ? `The findings below were fixed and the fixes are committed on the branch. Check each one again against the running app. Return every one under its id: "closed" when nothing of it is left, "partly" when the fault it named is gone but something of it is left, and "open" when it is unchanged. For "partly" and "open", say in "remains" what is left, in one sentence.\n\n${describe(mine)}` : "Other reviewers' findings were fixed and the fixes are committed on the branch since you verified it. Return no findings."}${pictured(role) ? `\n\n${RETAKE_RULES}` : ""}\n\n${APP_RULES}`,
         returns: Recheck,
         timeout: "2 hours",
       });
-      if (pictured(role) && recheck.value.screenshots) taken = recheck.value.screenshots;
+      if (pictured(role) && recheck.value.screenshots?.length) taken = recheck.value.screenshots;
       const byId = new Map(recheck.value.findings.map((finding) => [finding.id, finding]));
       for (const entry of mine) {
         rechecked.set(entry.id, byId.get(entry.id) ?? { status: "open", remains: "The recheck did not report on it." });
@@ -923,7 +924,7 @@ workflow(
     const opened = yield* agent("pull-request", {
       project: payload.project,
       ...modelFor(payload, "pull-request"),
-      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}${screenshots.length > 0 ? ` Show these screenshots in the description's "Screenshots" section and upload them as the using-github skill describes: ${screenshots.map(({ file, caption }) => `${file} (${caption})`).join("; ")}. If the repository is not on GitHub or the upload fails, open the pull request without them and say so.` : ""}\n\n${workContext(payload)}`,
+      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}${screenshots.length > 0 ? ` Show these screenshots in the description's "Screenshots" section and upload them as the using-github skill describes, writing the description file in their folder: ${screenshots.map(({ file, caption }) => `${file} (${caption})`).join("; ")}. If the repository is not on GitHub or the upload fails, open the pull request without them and say so.` : ""}\n\n${workContext(payload)}`,
       returns: Schema.Struct({ url: Schema.String }),
       timeout: "30 minutes",
     });
