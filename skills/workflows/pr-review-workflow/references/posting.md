@@ -4,7 +4,7 @@ Read this once the owner's approval of `drafts.md` is recorded under `## Approva
 
 ## Checks
 
-Post from the owner's own account, never a bot identity, and never through `github-bot-interaction`. First check which account the code-host integration is authenticated as, and stop if it is not the owner's. Then check that the PR head is still the head commit recorded for this round; when it moved, stop and offer a re-review instead of posting on lines that may have shifted.
+Post from the owner's own account, never the bot's, as `using-github` says for review comments in the owner's voice. First check which account the code-host integration is authenticated as, and stop if it is not the owner's. Then check that the PR head is still the head commit recorded for this round; when it moved, stop and offer a re-review instead of posting on lines that may have shifted.
 
 ## Posting the review
 

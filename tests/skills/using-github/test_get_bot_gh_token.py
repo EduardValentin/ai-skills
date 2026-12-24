@@ -15,7 +15,7 @@ SCRIPT = (
     REPO_ROOT
     / "skills"
     / "integrations"
-    / "github-bot-interaction"
+    / "using-github"
     / "scripts"
     / "get-bot-gh-token.sh"
 )
