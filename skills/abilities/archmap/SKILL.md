@@ -37,12 +37,13 @@ empty instead of reporting that the project has none.
 
 ## Set up a project once
 
-archmap needs a project file named `architecture.yml`. It sits in the project
-root by default, but some owners keep it outside the repository, so ask where
-it is before you create one.
+archmap needs a project file named `architecture.yml` in the project root. It
+holds everything that belongs to this one project, including the rules for its
+own libraries. Some owners commit the file and the snapshots, and others keep
+them local, so ask before you create either. To keep them local, list them in
+`.git/info/exclude`, which leaves the shared `.gitignore` unchanged.
 
-When there is none, draft it with `archmap init <root> --rule <name>`, and add
-`--out <path>` when the file belongs elsewhere. Choose `package` when the
+When there is none, draft it with `archmap init <root> --rule <name>`. Choose `package` when the
 folders follow capabilities, such as `orders` and `billing`. Choose `name-stem`
 when they follow layers, such as `controller` and `service`, because it groups
 `UserService` and `UserController` into one component named `user`.
@@ -60,8 +61,7 @@ prints the path of the snapshot, then counts of what it found and of what it
 could not place or read.
 
 Snapshots go to `.architecture/snapshots` in the project unless `--out` names
-another folder. Ask the owner before you commit that folder or add it to
-`.gitignore`.
+another folder.
 
 ## Answer from the snapshot
 
