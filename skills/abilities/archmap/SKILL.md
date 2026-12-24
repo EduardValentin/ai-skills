@@ -2,14 +2,13 @@
 name: archmap
 description: >-
   Use when the user wants to understand, map or monitor the architecture of a
-  Java codebase built with Maven from collected facts: its components and
-  domains, the dependencies and cycles between them, the tables and procedures
-  the code uses, its entry points, repeated code, or files that change
-  together. Also use when asked to run archmap, set up its project file or take
-  an architecture snapshot.
+  codebase from collected facts: its components and domains, the dependencies
+  and cycles between them, the tables and procedures the code uses, its entry
+  points, repeated code, or files that change together. Also use when asked to
+  run archmap, set up its project file or take an architecture snapshot.
 compatibility: >-
-  Requires the `archmap` CLI on Node 24.2 or newer. It reads Java projects
-  built with Maven. Without the CLI, give the install command and stop.
+  Requires the `archmap` CLI on Node 24.2 or newer. Without the CLI, give the
+  install command and stop.
 ---
 
 # Archmap
@@ -21,11 +20,6 @@ git history section and the collection time depend on the day you collect. Answe
 questions from a snapshot, never from reading a few source files and
 estimating.
 
-For a language other than Java, say that it is not supported yet and stop. On
-a Java project without Maven archmap still runs, but it finds no deployable
-units, entry points or tables, so say that instead of reporting that the
-project has none.
-
 ## Check the tool
 
 Run `archmap --version`. If the command is missing, tell the user to install it
@@ -34,6 +28,12 @@ stop there.
 
 `archmap --help` ends with the folder that holds the documentation. Read a
 page from that folder when a step below names it.
+
+archmap reads only some languages and build tools, and `limits.md` names them.
+Check the project against that page before you collect. When archmap does not
+read the project's language, say so and stop. When it reads the language but
+not the build tool, it still runs, so name the sections that page says stay
+empty instead of reporting that the project has none.
 
 ## Set up a project once
 
