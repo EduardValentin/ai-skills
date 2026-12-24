@@ -5,9 +5,10 @@
 Use these sections in this order:
 
 1. Summary of Changes
-2. Automated Tests
-3. Manual Verification
-4. Technical Details only when explicitly requested or needed for multi-module or non-obvious logic
+2. Screenshots, only when screenshots with captions were supplied
+3. Automated Tests
+4. Manual Verification
+5. Technical Details only when explicitly requested or needed for multi-module or non-obvious logic
 
 ## Section Rules
 
@@ -17,6 +18,12 @@ Use these sections in this order:
 - Focus on user-facing behavior or externally observable API, workflow, operator, or system behavior.
 - When ticket or conversation context names an affected user, workflow, or purpose, make that the first bullet before implementation details.
 - Group related edits and omit review-irrelevant cleanup.
+
+### Screenshots
+
+- Include the section only when screenshots with captions were supplied. Never write "Not specified." here.
+- Show each one as its caption in a sentence, followed by the image on its own line, referenced by file name as `![<caption>](./<file name>)`.
+- Keep the order supplied, and show every screenshot once.
 
 ### Automated Tests
 

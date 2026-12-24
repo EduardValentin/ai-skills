@@ -9,6 +9,7 @@ const { workflow, step, agent, ask, stop, title, pullRequests } = T3;
 const AGENTS_DIR = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
 const CONTINUE = "\nTo continue, start a new run under a new key";
 const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/development");
+const screenshotsDir = (run) => path.join(LEDGER_DIR, `${run.id}-screenshots`);
 
 const REVIEWERS = ["security-reviewer", "performance-reviewer", "design-system-reviewer"];
 const VERIFIERS = ["qa-verifier", "frontend-auditor"];
@@ -91,10 +92,13 @@ const Finding = Schema.Struct({
   needsOwner: Schema.Boolean,
 });
 
+const Screenshot = Schema.Struct({ file: Schema.String, caption: Schema.String });
+
 const Report = Schema.Struct({
   verdict: Schema.Literals(["clean", "findings", "blocked"]),
   findings: Schema.Array(Finding),
   blocked: Schema.optional(Schema.String),
+  screenshots: Schema.optional(Schema.Array(Screenshot)),
 });
 
 const Implemented = Schema.Struct({
@@ -136,7 +140,10 @@ const RecheckFindings = Schema.Array(
     }),
   );
 
-const Recheck = Schema.Struct({ findings: RecheckFindings });
+const Recheck = Schema.Struct({
+  findings: RecheckFindings,
+  screenshots: Schema.optional(Schema.Array(Screenshot)),
+});
 
 const ReviewRecheck = Schema.Struct({
   findings: RecheckFindings,
@@ -169,6 +176,21 @@ const VERIFIER_TASKS = {
   "qa-verifier": "Verify the work against the spec's acceptance criteria, in full.",
   "frontend-auditor":
     "Run the validators on what the diff adds or changes, and nothing else. Report one finding per distinct fault: the same rule on the same element is one finding across viewports and pages, and two rules are two findings.",
+};
+
+const screenshotRules = (dir) =>
+  `Save one screenshot for each criterion that passed and is visible in the interface, with the tested element highlighted, as a PNG in ${dir}, creating that folder first. Give each file a different name. List each one in "screenshots", with its absolute path as "file" and one sentence on what it shows as "caption". Leave out criteria that failed.`;
+
+const RETAKE_RULES = `Where a fix changed what one of your screenshots shows, take it again under the same file name, and take one for each criterion that passes now and has none. Return in "screenshots" the full list for the pull request.`;
+
+const shown = (screenshots) => {
+  const names = new Set();
+  return screenshots.filter(({ file }) => {
+    const name = path.basename(file);
+    if (!/\.png$/i.test(name) || names.has(name) || !fs.existsSync(file)) return false;
+    names.add(name);
+    return true;
+  });
 };
 
 const acts = (owner) => owner === "change-code" || owner === "instruct";
@@ -723,7 +745,7 @@ const writeLedger = (name, run, payload, entries) =>
 workflow(
   "development",
   {
-    version: 2,
+    version: 3,
     payload: Payload,
     asks: {
       ruling: "Rule on a finding",
@@ -820,6 +842,7 @@ workflow(
     yield* writeLedger("ledger-review", run, payload, [...built.entries, ...reviewed.entries]);
 
     const verifiers = payload.rendered ? VERIFIERS : ["qa-verifier"];
+    const pictured = (role) => payload.rendered && role === "qa-verifier";
     const verified = [];
     for (const role of verifiers) {
       verified.push(
@@ -827,7 +850,7 @@ workflow(
           payload,
           roles,
           role,
-          `${VERIFIER_TASKS[role]}\n\n${APP_RULES}`,
+          `${VERIFIER_TASKS[role]}${pictured(role) ? `\n\n${screenshotRules(screenshotsDir(run))}` : ""}\n\n${APP_RULES}`,
         ),
       );
     }
@@ -837,15 +860,18 @@ workflow(
     const repaired = yield* fixRound(payload, "verify", verifyFindings, reviewed.fixer);
 
     const rechecked = new Map();
+    let taken = verified[0].value.screenshots ?? [];
     for (const [index, role] of verifiers.entries()) {
       const mine = repaired.entries.filter((entry) => entry.role === role && wasChanged(entry));
-      if (mine.length === 0) continue;
+      const retake = pictured(role) && taken.length > 0 && repaired.entries.some(wasChanged);
+      if (mine.length === 0 && !retake) continue;
       const recheck = yield* agent(`recheck-${role}`, {
         thread: verified[index].thread,
-        brief: `The findings below were fixed and the fixes are committed on the branch. Check each one again against the running app. Return every one under its id: "closed" when nothing of it is left, "partly" when the fault it named is gone but something of it is left, and "open" when it is unchanged. For "partly" and "open", say in "remains" what is left, in one sentence.\n\n${describe(mine)}\n\n${APP_RULES}`,
+        brief: `${mine.length > 0 ? `The findings below were fixed and the fixes are committed on the branch. Check each one again against the running app. Return every one under its id: "closed" when nothing of it is left, "partly" when the fault it named is gone but something of it is left, and "open" when it is unchanged. For "partly" and "open", say in "remains" what is left, in one sentence.\n\n${describe(mine)}` : "Other reviewers' findings were fixed and the fixes are committed on the branch since you verified it. Return no findings."}${pictured(role) ? `\n\n${RETAKE_RULES}` : ""}\n\n${APP_RULES}`,
         returns: Recheck,
         timeout: "2 hours",
       });
+      if (pictured(role) && recheck.value.screenshots?.length) taken = recheck.value.screenshots;
       const byId = new Map(recheck.value.findings.map((finding) => [finding.id, finding]));
       for (const entry of mine) {
         rechecked.set(entry.id, byId.get(entry.id) ?? { status: "open", remains: "The recheck did not report on it." });
@@ -859,6 +885,12 @@ workflow(
     const entries = [...reviewed.entries, ...verifyEntries];
     const ledger = yield* writeLedger("ledger-verify", run, payload, [...built.entries, ...entries]);
 
+    const screenshots = yield* step(
+      "screenshots",
+      { returns: Schema.Array(Screenshot) },
+      Effect.sync(() => shown(taken)),
+    );
+
     const distinct = entries.filter((entry) => !entry.duplicateOf);
     const stages = [...reviewers, ...verifiers];
     const summary = {
@@ -871,6 +903,7 @@ workflow(
       partly: distinct
         .filter((entry) => entry.recheck === "partly")
         .map((entry) => `${entry.title}: ${entry.remains ?? "no detail given"}`),
+      screenshots: screenshots.length,
       dismissed: distinct.filter((entry) => entry.owner === "dismiss").length,
       rejected: distinct
         .filter((entry) => entry.ruling === "rejected" && !entry.owner)
@@ -891,7 +924,7 @@ workflow(
     const opened = yield* agent("pull-request", {
       project: payload.project,
       ...modelFor(payload, "pull-request"),
-      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}\n\n${workContext(payload)}`,
+      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}${screenshots.length > 0 ? ` Show these screenshots in the description's "Screenshots" section and upload them as the using-github skill describes, writing the description file in their folder: ${screenshots.map(({ file, caption }) => `${file} (${caption})`).join("; ")}. If the repository is not on GitHub or the upload fails, open the pull request without them and say so.` : ""}\n\n${workContext(payload)}`,
       returns: Schema.Struct({ url: Schema.String }),
       timeout: "30 minutes",
     });
