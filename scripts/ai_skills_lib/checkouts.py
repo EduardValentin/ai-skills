@@ -32,6 +32,15 @@ def git_path(checkout: Path, *args: str) -> Path:
     return Path(git(checkout, "rev-parse", "--path-format=absolute", *args))
 
 
+def has_worktree_backlink(checkout: Path) -> bool:
+    git_dir = git_path(checkout, "--git-dir")
+    try:
+        backlink = os.fsdecode((git_dir / "gitdir").read_bytes()).removesuffix("\n")
+    except OSError:
+        return False
+    return Path(os.path.abspath(git_dir / backlink)) == checkout / ".git"
+
+
 def registered_checkouts(clone: Path) -> list[Path]:
     records = git(clone, "worktree", "list", "--porcelain", "-z").split("\0\0")
     return [
@@ -68,6 +77,7 @@ def discover_checkouts(workspace: Path) -> dict[str, ProjectCheckouts]:
                 and real_directory(path)
                 and git(path, "rev-parse", "--show-toplevel", check=False) == str(path)
                 and git_path(path, "--git-common-dir") == common_dir
+                and has_worktree_backlink(path)
             )
         discovered[clone.name] = ProjectCheckouts(
             clone, linked, git_path(clone, "--git-path", "info/exclude")

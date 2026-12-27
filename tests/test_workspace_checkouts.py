@@ -114,6 +114,16 @@ def test_skips_registry_entry_replaced_by_an_independent_clone(workspace):
     assert discover_checkouts(workspace)[app.name].worktrees == ()
 
 
+def test_skips_registry_entry_replaced_by_another_worktree_of_the_same_clone(workspace):
+    app = clone(workspace, "app")
+    task = add_worktree(app, workspace / "worktrees" / app.name / "task")
+    outside = add_worktree(app, workspace.parents[2] / "external worktree")
+    task.rename(task.with_name("moved"))
+    outside.rename(task)
+
+    assert discover_checkouts(workspace)[app.name].worktrees == ()
+
+
 def test_plans_native_files_with_checkout_local_preloads(workspace, monkeypatch):
     clone_path = clone(workspace, "app")
     add_worktree(clone_path, workspace / "worktrees" / clone_path.name / "fix")
