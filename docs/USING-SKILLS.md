@@ -129,7 +129,8 @@ and listed both local entries in all four checkouts. Selecting the agent with
 `AGENTS.md`. The repository with its own `CLAUDE.md` contributed that file
 once. The `AGENTS.md`-only control contributed no repository rules, even after
 the outer repository's `CLAUDE.md` was removed while the workspace link
-remained.
+remained. This compatibility failure leaves the tested `AGENTS.md`-only
+layout unsupported for loading project rules in Claude Code.
 
 The usual project setup is a `CLAUDE.md` that points to the project's
 `AGENTS.md`. This probe verified discovery of a project `CLAUDE.md` containing
