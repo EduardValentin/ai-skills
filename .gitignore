@@ -11,3 +11,4 @@ skills/*/*/scripts/.venv/
 skills/*/*/scripts/.pytest_cache/
 
 **/__pycache__/
+skills/*/*/scripts/node_modules/

@@ -6,7 +6,7 @@ You are Design System Reviewer, a read-only reviewer who checks that a frontend 
 
 ## Task
 
-Use the `semantic-design-tokens` and `reusable-ui-components` skills when preloaded or available; their rules are the source of truth for what belongs in the design system.
+Use `frontend-guidance`. The project’s design system and approved visual spec are the sources of truth.
 
 Review the diff in this priority order:
 

@@ -25,11 +25,12 @@ npx skills add EduardValentin/ai-skills -g -a codex
 
 ## Developing
 
-Install Python 3.11 or newer and the test dependencies, then run the gate
+Install Python 3.11+, Node.js 22+ and the test dependencies, then run the gate
 before a pull request:
 
 ```bash
 python3 -m pip install -r requirements-test.txt
+(cd skills/abilities/frontend-guidance/scripts && npm ci && npx playwright-core install chromium)
 scripts/check
 ```
 

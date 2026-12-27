@@ -38,7 +38,7 @@ tier = "mid"
 source = "design-system-reviewer.md"
 description = "Read-only reviewer that checks a frontend diff against the designer's constraints and the visual spec: ad hoc styling, synonym tokens, primitive drift, and anything the visual spec did not approve."
 groups = ["development-workflow"]
-preload_skills = ["semantic-design-tokens", "reusable-ui-components"]
+preload_skills = ["frontend-guidance"]
 
 [agent.codex]
 model_reasoning_effort = "medium"
@@ -85,9 +85,9 @@ color = "green"
 id = "frontend-auditor"
 tier = "small"
 source = "frontend-auditor.md"
-description = "Validator runner for frontend changes: runs the contrast and geometry validators on the region a change touched and reports their violations."
-groups = ["development-workflow", "ui-ux-guidelines"]
-preload_skills = ["ui-ux-guidelines"]
+description = "Runs the frontend accessibility audit on changed regions and reports pass or fail."
+groups = ["development-workflow", "frontend-guidance"]
+preload_skills = ["frontend-guidance"]
 
 [agent.codex]
 model_reasoning_effort = "medium"
@@ -102,8 +102,8 @@ id = "frontend-designer"
 tier = "high"
 source = "frontend-designer.md"
 description = "Design-system steward for frontend work: decides how new or changed UI looks by reusing existing primitives and extending the design system, returns mocks for anything new, and writes a short visual spec before the implementation plan."
-groups = ["development-workflow", "ui-ux-guidelines"]
-preload_skills = ["ui-ux-guidelines", "semantic-design-tokens", "reusable-ui-components"]
+groups = ["development-workflow", "frontend-guidance"]
+preload_skills = ["frontend-guidance"]
 
 [agent.codex]
 model_reasoning_effort = "low"

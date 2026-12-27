@@ -51,6 +51,22 @@ npx skills add EduardValentin/ai-skills \
 Use `--skill '*'` for a non-interactive all-skills selection. Without
 `--skill`, the CLI presents its normal interactive selection flow.
 
+## Frontend audit
+
+After installing or updating `frontend-guidance`, run `npm ci` in its `scripts`
+directory with Node.js 22 or newer. Run `npx playwright-core install chromium`
+there or point `UX_AUDIT_BROWSER` at an existing Chromium executable.
+
+From that directory, run `node audit.mjs <url-or-html-file>`. The defaults are
+320 and 1440 pixels in light mode. Use `--viewports 375,1280`, `--themes light,dark`
+and a CSS selector such as `--scope main` to choose the rendered states.
+Use `--storage-state <private-file>` for Playwright authentication state.
+Themes emulate color scheme preferences. Set any app-specific theme separately.
+
+PASS means the selected checks ran without confirmed violations. FAIL means
+a violation or execution error. The audit checks the main document and
+excludes iframes. Automated checks cannot establish full accessibility.
+
 ## Update And Remove
 
 Use the installer's standard commands:
