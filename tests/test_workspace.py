@@ -1,0 +1,181 @@
+from pathlib import Path
+
+import pytest
+
+from scripts.ai_skills_lib.workspace import check_workspaces, load_workspace, resolve, validate_workspace
+from scripts.sync_native_agents import NativeAgent
+
+
+def test_project_additions_do_not_leak():
+    cfg = {"skills": ["base"], "projects": {"app": {"skills": ["extra", "base"]}}}
+    assert resolve(cfg, "app")["skills"] == ["base", "extra"]
+    assert resolve(cfg, "infra")["skills"] == ["base"]
+
+
+def test_selections_are_sorted_and_unique():
+    fields = ("skills", "agents", "workflows", "required_plugins")
+    cfg = {field: ["zeta", "alpha", "zeta"] for field in fields}
+    cfg["projects"] = {"app with spaces": {field: ["beta", "alpha"] for field in fields}}
+    assert resolve(cfg, "app with spaces") == {
+        **{field: ["alpha", "beta", "zeta"] for field in fields},
+        "mcps": {},
+    }
+
+
+def test_mcp_definitions_combine_by_name_and_common_fields():
+    cfg = {
+        "mcps": {"server": {"command": "run", "env": {"TOKEN": "${TOKEN}"}}, "zeta": {"command": "z"}},
+        "projects": {
+            "app": {"mcps": {"server": {"command": "run", "args": ["--quiet"]}, "alpha": {"command": "a"}}}
+        },
+    }
+    selected = resolve(cfg, "app")["mcps"]
+    assert list(selected) == ["alpha", "server", "zeta"]
+    assert selected["server"] == {
+        "command": "run",
+        "env": {"TOKEN": "${TOKEN}"},
+        "args": ["--quiet"],
+    }
+    selected["server"]["env"]["TOKEN"] = "changed"
+    assert resolve(cfg, "infra")["mcps"]["server"]["env"] == {"TOKEN": "${TOKEN}"}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{"command": "other"}, {"url": "https://example.invalid"}, {"enabled": 1}],
+)
+def test_incompatible_mcp_definitions_fail(extra):
+    cfg = {
+        "mcps": {"server": {"command": "run", "enabled": True}},
+        "projects": {"app": {"mcps": {"server": extra}}},
+    }
+    with pytest.raises(ValueError, match="MCP"):
+        resolve(cfg, "app")
+
+
+@pytest.mark.parametrize(
+    "cfg",
+    [
+        {"skill": []},
+        {"projects": {"app": {"projects": {}}}},
+        {"agents": [42]},
+        {"workflows": "development"},
+        {"skills": ["other/skill"]},
+        {"projects": {"..": {}}},
+        {"projects": {"dir\\app": {}}},
+        {"projects": {8: {}}},
+        {"mcps": {"server": {"commands": []}}},
+        {"mcps": {"../server": {"command": "run"}}},
+    ],
+)
+def test_invalid_declarations_fail(cfg):
+    with pytest.raises(ValueError):
+        resolve(cfg, "app")
+
+
+@pytest.mark.parametrize(
+    "yaml_text",
+    [
+        "skills: []\nskills: [base]\n",
+        "projects: {app: {skills: [], skills: [base]}}",
+        "mcps: {server: {command: run, env: {TOKEN: one, TOKEN: two}}}",
+        "!!python/object/apply:builtins.print [unexpected]",
+        "[]",
+    ],
+)
+def test_workspace_loader_rejects_invalid_yaml(tmp_path, yaml_text):
+    path = tmp_path / "workspace.yml"
+    path.write_text(yaml_text, encoding="utf-8")
+    with pytest.raises(ValueError, match="workspace"):
+        load_workspace(path)
+
+
+def test_mcp_credential_references_are_kept():
+    servers = {
+        "local": {"command": "run", "env": {"API_KEY": "${APP_KEY}", "LOG_LEVEL": "debug"}},
+        "remote": {
+            "url": "https://example.invalid/mcp",
+            "headers": {"Authorization": {"secretRef": "app-key", "prefix": "Bearer "}},
+            "oauth": {"clientId": "public-client", "clientSecret": {"stored": True}},
+        },
+    }
+    assert resolve({"mcps": servers}, "app")["mcps"] == servers
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        {"command": "run", "env": {"API_KEY": "literal-credential"}},
+        {"command": "run", "args": ["--token", "literal-credential"]},
+        {"command": "run", "args": ["--api-key=literal-credential"]},
+        {"command": "run", "args": ["--header", "Authorization: Bearer literal-credential"]},
+        {"url": "https://example.invalid", "headers": {"Authorization": "Bearer literal-credential"}},
+        {"url": "https://example.invalid", "headers": {"Cookie": "sid=literal-credential"}},
+        {"url": "https://example.invalid", "oauth": {"clientId": "public", "clientSecret": "literal-credential"}},
+        {"url": "https://user:literal-credential@example.invalid"},
+        {"url": "https://example.invalid/mcp?access_token=literal-credential"},
+        {"command": "run", "env": {"TOKEN": {"stored": False}}},
+    ],
+)
+def test_mcp_rejects_literal_credentials_without_echoing_them(server):
+    with pytest.raises(ValueError, match="credential") as error:
+        resolve({"mcps": {"server": server}}, "app")
+    assert "literal-credential" not in str(error.value)
+
+
+@pytest.fixture
+def catalog():
+    agent = NativeAgent(
+        agent_id="reviewer",
+        source=Path("unused.md"),
+        description="Fixture reviewer",
+        groups=(),
+        preload_skills=("base",),
+        codex={"preload_skills": ["extra"]},
+        claude={"skills": ["claude-skill"]},
+    )
+    return {
+        "skill_ids": {"base", "extra", "claude-skill"},
+        "agents": {"reviewer": agent},
+        "workflow_names": {"development"},
+    }
+
+
+def test_validate_uses_effective_selections_for_missing_clone(catalog):
+    cfg = {
+        "skills": ["base"],
+        "required_plugins": ["not-installed@marketplace"],
+        "projects": {
+            "missing-clone": {
+                "agents": ["reviewer"],
+                "skills": ["extra", "claude-skill"],
+                "workflows": ["development"],
+            },
+        },
+    }
+    validate_workspace(cfg, **catalog)
+
+
+@pytest.mark.parametrize(
+    ("selection", "message"),
+    [
+        ({"skills": ["unknown"]}, "unknown skill"),
+        ({"agents": ["unknown"]}, "unknown agent"),
+        ({"workflows": ["unknown"]}, "unknown workflow"),
+        ({"agents": ["reviewer"], "skills": ["base", "claude-skill"]}, "preload.*extra"),
+        ({"agents": ["reviewer"], "skills": ["base", "extra"]}, "preload.*claude-skill"),
+    ],
+)
+def test_validate_rejects_bad_selections_even_for_missing_clone(catalog, selection, message):
+    with pytest.raises(ValueError, match=message):
+        validate_workspace({"projects": {"missing-clone": selection}}, **catalog)
+
+
+def test_workspace_check_includes_declarations_without_clones(tmp_path):
+    workspace = tmp_path / "workspaces" / "explore"
+    workspace.mkdir(parents=True)
+    (workspace / "workspace.yml").write_text(
+        "projects: {missing-clone: {skills: [unknown]}}", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match=r"workspace\.yml.*missing-clone.*unknown skill"):
+        check_workspaces(tmp_path, [])

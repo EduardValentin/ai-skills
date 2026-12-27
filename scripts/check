@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 status=0
+PYTHONDONTWRITEBYTECODE=1 python3 -m scripts.ai_skills_lib.workspace || status=1
 for skill in skills/*/*/; do
   skills-ref validate "$skill" || status=1
 done

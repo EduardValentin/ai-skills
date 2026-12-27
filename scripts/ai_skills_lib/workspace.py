@@ -1,0 +1,230 @@
+"""Load and validate workspace selections without inspecting installed tools."""
+
+from __future__ import annotations
+
+import re
+import sys
+from copy import deepcopy
+from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
+
+import yaml
+
+from scripts.sync_native_agents import ManifestLoader, NativeAgent, load_agents, repo_root
+
+
+SELECTIONS = ("skills", "agents", "workflows", "required_plugins")
+PROJECT_FIELDS = {*SELECTIONS, "mcps"}
+MCP_FIELDS = {"command", "args", "env", "url", "headers", "oauth", "enabled"}
+IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]*")
+PROJECT_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._ -]*[A-Za-z0-9_-])?")
+ENV_REFERENCE = re.compile(r"(?:Bearer |Basic )?\$\{[A-Za-z_][A-Za-z0-9_]*\}")
+
+
+def load_workspace(path: Path) -> dict:
+    try:
+        config = yaml.load(path.read_text(encoding="utf-8"), Loader=ManifestLoader)
+    except (ValueError, TypeError, yaml.YAMLError):
+        raise ValueError(f"{path}: invalid or duplicate-key workspace YAML") from None
+    if not isinstance(config, dict):
+        raise ValueError(f"{path}: workspace must be a mapping")
+    return config
+
+
+def mapping(value, context: str, fields: set[str] | None = None) -> dict:
+    if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+        raise ValueError(f"{context} must be a mapping with string keys")
+    if fields is not None and value.keys() - fields:
+        raise ValueError(f"{context} contains unknown keys")
+    return value
+
+
+def validate_project_name(project: str) -> None:
+    if not isinstance(project, str) or not PROJECT_NAME.fullmatch(project):
+        raise ValueError("project name must be a safe path segment")
+
+
+def selections(config: dict, field: str) -> list[str]:
+    values = config.get(field, [])
+    if not isinstance(values, list) or not all(
+        isinstance(value, str) and IDENTIFIER.fullmatch(value) for value in values
+    ):
+        raise ValueError(f"{field} must be a list of safe string IDs")
+    return values
+
+
+def credential_field(name: str) -> bool:
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+    name = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    return bool(re.search(
+        r"(?:^|_)(?:token|secret|password|pgpassword|passwd|auth|authorization|cookie"
+        r"|api_?key|private_?key|credential)s?(?:_|$)",
+        name,
+    ))
+
+
+def credential_reference(value) -> bool:
+    if isinstance(value, str):
+        return bool(ENV_REFERENCE.fullmatch(value))
+    if not isinstance(value, dict):
+        return False
+    if value.keys() == {"stored"}:
+        return value["stored"] is True
+    return (
+        {"secretRef"} <= value.keys() <= {"secretRef", "prefix"}
+        and isinstance(value["secretRef"], str)
+        and bool(value["secretRef"].strip())
+        and isinstance(value.get("prefix", ""), str)
+    )
+
+
+def require_reference(value) -> None:
+    if not credential_reference(value):
+        raise ValueError("MCP credentials must use environment or stored credential references")
+
+
+def validate_mcp_fields(server: dict) -> None:
+    for field in ("command", "url"):
+        if field in server and (not isinstance(server[field], str) or not server[field].strip()):
+            raise ValueError(f"MCP {field} must be a non-empty string")
+    if "url" in server:
+        try:
+            url = urlsplit(server["url"])
+        except ValueError:
+            raise ValueError("MCP url is invalid") from None
+        if url.username is not None or any(
+            credential_field(key) for key, _ in parse_qsl(url.query, keep_blank_values=True)
+        ):
+            raise ValueError("MCP credentials must be supplied through references outside the URL")
+
+    if "enabled" in server and type(server["enabled"]) is not bool:
+        raise ValueError("MCP enabled must be a boolean")
+    args = server.get("args", [])
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        raise ValueError("MCP args must be a list of strings")
+    for index, arg in enumerate(args):
+        option, equals, value = arg.partition("=")
+        if (equals or option.startswith("-")) and credential_field(option):
+            next_value = args[index + 1] if index + 1 < len(args) else None
+            require_reference(value if equals else next_value)
+        header, colon, value = arg.partition(":")
+        if colon and credential_field(header):
+            require_reference(value.strip())
+
+    for field in ("env", "headers"):
+        for key, value in mapping(server.get(field, {}), f"MCP {field}").items():
+            if credential_field(key) or not isinstance(value, str):
+                require_reference(value)
+    if "oauth" in server:
+        oauth = mapping(server["oauth"], "MCP oauth", {"clientId", "clientSecret"})
+        if not isinstance(oauth.get("clientId"), str) or not oauth["clientId"].strip():
+            raise ValueError("MCP oauth clientId must be a non-empty string")
+        if "clientSecret" in oauth:
+            require_reference(oauth["clientSecret"])
+
+
+def mcp_declarations(config: dict) -> dict:
+    servers = mapping(config.get("mcps", {}), "mcps")
+    for name, server in servers.items():
+        if not IDENTIFIER.fullmatch(name):
+            raise ValueError("MCP server name must be a safe string ID")
+        validate_mcp_fields(mapping(server, "MCP definition", MCP_FIELDS))
+    return servers
+
+
+def merge_mcps(defaults: dict, additions: dict) -> dict:
+    merged = {}
+    for name in sorted(defaults.keys() | additions.keys()):
+        base = defaults.get(name, {})
+        extra = additions.get(name, {})
+        if any(base[key] != extra[key] for key in base.keys() & extra.keys()):
+            raise ValueError(f"conflicting MCP definition for {name}")
+        server = base | extra
+        if "command" in server:
+            valid = not server.keys() & {"url", "headers", "oauth"}
+        elif "url" in server:
+            valid = not server.keys() & {"args", "env"}
+        else:
+            valid = server.keys() == {"enabled"}
+        if not valid:
+            raise ValueError(f"invalid MCP transport fields for {name}")
+        merged[name] = deepcopy(server)
+    return merged
+
+
+def resolve(config: dict, project: str | None) -> dict:
+    mapping(config, "workspace", PROJECT_FIELDS | {"projects"})
+    projects = mapping(config.get("projects", {}), "projects")
+    if project is not None:
+        validate_project_name(project)
+    for project_name in projects:
+        validate_project_name(project_name)
+
+    extra = config.get("projects", {}).get(project, {})
+    result = {}
+    mapping(extra, "project selection", PROJECT_FIELDS)
+    for field in SELECTIONS:
+        result[field] = sorted(set(selections(config, field)) | set(selections(extra, field)))
+    result["mcps"] = merge_mcps(mcp_declarations(config), mcp_declarations(extra))
+    return result
+
+
+def validate_workspace(
+    config: dict, *, skill_ids: set[str], agents: dict[str, NativeAgent], workflow_names: set[str]
+) -> None:
+    defaults = resolve(config, None)
+    catalog = (
+        ("skills", "skill", skill_ids),
+        ("agents", "agent", agents.keys()),
+        ("workflows", "workflow", workflow_names),
+    )
+    for project in [None, *sorted(config.get("projects", {}))]:
+        try:
+            effective = defaults if project is None else resolve(config, project)
+            for field, kind, known in catalog:
+                missing = sorted(set(effective[field]) - known)
+                if missing:
+                    raise ValueError(f"unknown {kind} IDs: {', '.join(missing)}")
+            for agent_id in effective["agents"]:
+                agent = agents[agent_id]
+                preloads = set(agent.preload_skills)
+                preloads.update(agent.codex.get("preload_skills", []))
+                preloads.update(agent.claude.get("skills", []))
+                missing = sorted(preloads - set(effective["skills"]))
+                if missing:
+                    raise ValueError(f"{agent_id} requires preload skills: {', '.join(missing)}")
+        except ValueError as error:
+            if project is None:
+                raise
+            raise ValueError(f"project {project}: {error}") from None
+
+
+def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
+    skill_ids = set()
+    for skill in sorted(root.glob("skills/*/*/SKILL.md")):
+        skill_id = skill.parent.name
+        if skill_id in skill_ids:
+            raise ValueError(f"duplicate canonical skill ID: {skill_id}")
+        skill_ids.add(skill_id)
+    workflow_names = {path.stem for path in root.glob("workflows/*.ts") if path.is_file()}
+    agents_by_id = {agent.agent_id: agent for agent in agents}
+    for path in sorted(root.glob("workspaces/*/workspace.yml")):
+        config = load_workspace(path)
+        try:
+            validate_project_name(path.parent.name)
+            validate_workspace(config, skill_ids=skill_ids, agents=agents_by_id, workflow_names=workflow_names)
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from None
+
+
+def main() -> int:
+    try:
+        check_workspaces(repo_root(), load_agents())
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

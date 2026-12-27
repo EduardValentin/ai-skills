@@ -21,6 +21,7 @@ skills/<group>/<skill>/
 agents/            native-agent prompts and manifest.yml
 tests/skills/      tests of bundled scripts
 workflows/         T3 Code workflows that run fixed sequences of agents
+workspaces/        workspace selections and shared checkout guidance
 ```
 
 ## Frontmatter

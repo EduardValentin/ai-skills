@@ -99,6 +99,21 @@ Use command filters when only selected manifest agents should be synchronized.
 The repository copy is canonical. Do not edit an installed skill or generated
 agent copy because a later install or sync can replace it.
 
+## Workspace Selections
+
+`workspaces/explore/`, `workspaces/maintain/`, and `workspaces/job/` each
+have a `workspace.yml` and shared guidance. Select skills by canonical
+directory name, agents by manifest ID, and workflows by filename without
+`.ts`. List the skills an agent preloads in the same effective selection.
+A `projects` entry uses the clone directory name and adds to the workspace
+defaults. The offline gate checks these declarations even when clones
+are absent. Plugin availability is checked on the machine that uses them.
+
+Define MCP servers under `mcps` at either level. Definitions for the same
+server can add fields and must agree wherever both set the same field.
+Keep credentials in environment or stored credential references, such as
+`${API_TOKEN}` or `{stored: true}`.
+
 ## Managed Workspace Compatibility
 
 Discovery was tested on macOS with Codex CLI 0.180.0, Claude Code 2.1.358,

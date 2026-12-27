@@ -34,8 +34,8 @@ python3 -m pip install -r requirements-test.txt
 scripts/check
 ```
 
-`scripts/check` validates every skill with the official `skills-ref` tool and
-then runs the tests under `tests/`.
+`scripts/check` validates workspace selections offline, checks every skill with
+the official `skills-ref` tool, and runs the tests under `tests/`.
 
 ## Workflows
 
