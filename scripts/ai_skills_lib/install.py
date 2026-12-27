@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import ctypes
+import errno
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
+import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
 from scripts.sync_native_agents import NativeAgent, render_claude, render_codex
 
-from .checkouts import git
+from .checkouts import git, git_path, has_worktree_backlink, real_directory, registered_checkouts
 
 
 @dataclass(frozen=True)
@@ -144,7 +148,7 @@ def plan_change(
 
 def compare_outputs(
     root: Path, checkout: Path, native: NativeInstall, previous: dict, changes: list[Change]
-) -> dict:
+) -> None:
     desired: dict[Path, Content] = {path: os.fspath(target) for path, target in native.links.items()}
     desired.update((path, text.encode("utf-8")) for path, text in native.files.items())
     prefix = checkout.relative_to(root).as_posix() + "/"
@@ -154,7 +158,6 @@ def compare_outputs(
     } - desired.keys()
     paths = desired.keys() | stale
     check_tracked(checkout, paths)
-    records = {}
     for path in sorted(paths):
         installation_directory(root, os.fspath(path.parent.relative_to(root)))
         name = path.relative_to(root).as_posix()
@@ -163,9 +166,10 @@ def compare_outputs(
             raise ValueError(f"unmanaged or modified installation: {path}")
         content = desired.get(path)
         plan_change(changes, path, before, content)
-        if content is not None:
-            records[name] = fingerprint(content)
-    return records
+        if content is None:
+            previous.pop(name, None)
+        else:
+            previous[name] = fingerprint(content)
 
 
 def check_tracked(checkout: Path, paths: set[Path]) -> None:
@@ -203,6 +207,30 @@ def check_exclusions(checkout: Path, exclude: Path, paths: set[str]) -> None:
                 rule_file.name == ".gitignore" and rule_file.is_relative_to(checkout)
             ):
                 raise ValueError(f"ineffective Git exclusion: {checkout / os.fsdecode(name)}")
+
+
+def check_shared_exclusions(
+    exclude: Path, checkouts: Mapping[Path, NativeInstall], rules: set[str]
+) -> None:
+    if not rules:
+        return
+    for checkout in registered_checkouts(next(iter(checkouts))):
+        if checkout in checkouts or not real_directory(checkout):
+            continue
+        if git(checkout, "rev-parse", "--show-toplevel", check=False) != str(checkout):
+            continue
+        if (
+            git_path(checkout, "--git-path", "info/exclude") != exclude
+            or not has_worktree_backlink(checkout)
+        ):
+            continue
+        ignore_case = git(checkout, "config", "--type=bool", "--get", "core.ignorecase", check=False)
+        magic = ":(literal,icase)" if ignore_case == "true" else ":(literal)"
+        pathspecs = [magic + path for path in sorted(rules)]
+        matches = git(checkout, "ls-files", "--others", "-z", "--", *pathspecs)
+        if matches:
+            collision = matches.split("\0", 1)[0]
+            raise ValueError(f"shared Git exclusion would hide an unmanaged path: {checkout / collision}")
 
 
 def compare_exclude(
@@ -245,20 +273,22 @@ def compare_exclude(
 def compare_install(root: Path, repositories: Mapping[Path, Mapping[Path, NativeInstall]]) -> list[Change]:
     receipt = installation_directory(root, ".sync") / "receipt.json"
     before = read_entry(receipt)
-    old_outputs, old_excludes = load_receipt(receipt, before)
-    outputs, excludes = {}, {}
+    outputs, excludes = load_receipt(receipt, before)
     changes = []
     for exclude, checkouts in sorted(repositories.items()):
         name = exclude.relative_to(root).as_posix()
         installation_directory(root, os.fspath(exclude.parent.relative_to(root)))
         rules = set()
         for checkout, native in sorted(checkouts.items()):
-            outputs.update(compare_outputs(root, checkout, native, old_outputs, changes))
+            compare_outputs(root, checkout, native, outputs, changes)
             paths = {path.relative_to(checkout).as_posix() for path in native.links.keys() | native.files.keys()}
             check_exclusions(checkout, exclude, paths)
             rules.update(paths)
-        digest = compare_exclude(exclude, rules, old_excludes.get(name), changes)
-        if digest is not None:
+        check_shared_exclusions(exclude, checkouts, rules)
+        digest = compare_exclude(exclude, rules, excludes.get(name), changes)
+        if digest is None:
+            excludes.pop(name, None)
+        else:
             excludes[name] = digest
     if before or outputs or excludes:
         data = {"outputs": outputs, "excludes": excludes}
@@ -267,30 +297,94 @@ def compare_install(root: Path, repositories: Mapping[Path, Mapping[Path, Native
     return changes
 
 
-def replace_entry(
-    path: Path, before: Entry | None, content: Content | None, *, mode: int | None = None
-) -> Entry | None:
-    if content is None:
-        if read_entry(path) != before:
-            raise ValueError(f"destination changed during sync: {path}")
-        path.unlink()
-        return None
+def rename_without_overwrite(source: Path, destination: Path, *, exchange: bool = False) -> None:
+    # POSIX rename can discard the destination. Exchange keeps it available for verification.
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(source), os.fsencode(destination)
+    if sys.platform == "darwin":
+        flags = 2 if exchange else 4  # RENAME_SWAP or RENAME_EXCL
+        result = libc.renamex_np(src, dst, flags)
+    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
+        flags = 2 if exchange else 1  # RENAME_EXCHANGE or RENAME_NOREPLACE
+        at_fdcwd = -100
+        result = libc.renameat2(at_fdcwd, src, at_fdcwd, dst, flags)
+    else:
+        raise OSError(errno.ENOTSUP, "safe rename is unavailable", str(destination))
+    if result != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(source), None, str(destination))
 
-    with tempfile.TemporaryDirectory(prefix=".ai-skills-", dir=path.parent) as directory:
-        staged = Path(directory) / "entry"
+
+class RecoveryRequired(ValueError):
+    pass
+
+
+def restore_displaced(path: Path, displaced: Path, written: Entry | None) -> None:
+    try:
+        if written is not None:
+            candidate = displaced.with_name("published")
+            try:
+                path.rename(candidate)
+            except FileNotFoundError:
+                pass
+            else:
+                if read_entry(candidate) != written:
+                    rename_without_overwrite(candidate, path)
+                    raise ValueError(f"destination changed again during recovery: {path}")
+        rename_without_overwrite(displaced, path)
+    except (OSError, ValueError, KeyboardInterrupt) as error:
+        raise RecoveryRequired(
+            f"{path} changed during sync; recovery entries retained in {displaced.parent}"
+        ) from error
+
+
+def verify_displaced(path: Path, displaced: Path, before: Entry, written: Entry | None) -> None:
+    try:
+        if read_entry(displaced) != before:
+            raise ValueError(f"destination changed during sync: {path}")
+    except (OSError, ValueError, KeyboardInterrupt):
+        restore_displaced(path, displaced, written)
+        raise
+
+
+def replace_entry(
+    path: Path,
+    before: Entry | None,
+    content: Content | None,
+    *,
+    mode: int | None = None,
+    record: Callable[[Entry | None], None] | None = None,
+) -> None:
+    directory = Path(tempfile.mkdtemp(prefix=".ai-skills-", dir=path.parent))
+    staged = directory / "entry"
+    keep_stage = False
+    try:
+        written = None
         if isinstance(content, str):
             staged.symlink_to(content)
-        else:
+        elif content is not None:
             staged.write_bytes(content)
             staged.chmod(mode if mode is not None else (before.mode if before else 0o644))
-        written = read_entry(staged)
+        if content is not None:
+            written = read_entry(staged)
         if read_entry(path) != before:
             raise ValueError(f"destination changed during sync: {path}")
         if before is None:
             os.link(staged, path, follow_symlinks=False)
         else:
-            staged.replace(path)
-        return written
+            if content is None:
+                path.rename(staged)
+            else:
+                rename_without_overwrite(staged, path, exchange=True)
+            verify_displaced(path, staged, before, written)
+        if record is not None:
+            record(written)
+    except RecoveryRequired:
+        keep_stage = True
+        raise
+    finally:
+        if not keep_stage:
+            shutil.rmtree(directory)
 
 
 def create_parents(root: Path, parent: Path, created: dict[Path, os.stat_result]) -> None:
@@ -312,21 +406,25 @@ def apply_install(root: Path, changes: Sequence[Change]) -> None:
     try:
         for change in changes:
             create_parents(root, change.path.parent, created)
-            written = replace_entry(change.path, change.before, change.content)
-            applied.append((change, written))
+            replace_entry(
+                change.path, change.before, change.content,
+                record=lambda written: applied.append((change, written)),
+            )
     except (OSError, ValueError, KeyboardInterrupt) as error:
         skipped = []
         for change, written in reversed(applied):
             try:
                 installation_directory(root, os.fspath(change.path.parent.relative_to(root)))
                 if read_entry(change.path) != written:
-                    skipped.append(change.path)
+                    skipped.append(str(change.path))
                 elif change.before is None:
                     replace_entry(change.path, written, None)
                 else:
                     replace_entry(change.path, written, change.before.content, mode=change.before.mode)
+            except RecoveryRequired as recovery:
+                skipped.append(str(recovery))
             except (OSError, ValueError):
-                skipped.append(change.path)
+                skipped.append(str(change.path))
         for directory, created_info in reversed(created.items()):
             try:
                 installation_directory(root, os.fspath(directory.parent.relative_to(root)))
@@ -336,5 +434,5 @@ def apply_install(root: Path, changes: Sequence[Change]) -> None:
                 continue
         if skipped:
             raise ValueError(f"{error}; rollback left changed or inaccessible paths: "
-                             + ", ".join(map(str, skipped))) from error
+                             + ", ".join(skipped)) from error
         raise
