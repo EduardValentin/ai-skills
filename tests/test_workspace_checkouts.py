@@ -282,6 +282,75 @@ def test_create_refuses_unavailable_base_or_occupied_destination(lifecycle, caps
     assert task.exists() == (problem == "directory")
 
 
+@pytest.mark.parametrize("selection", ["skills", "workflows"])
+def test_create_retries_after_invalid_selection(lifecycle, workspace, capsys, selection):
+    app, task = lifecycle
+    config = workspace / "workspace.yml"
+    original = config.read_text()
+    config.write_text(f"{selection}: [unknown]\n")
+
+    assert create() == 2
+    assert "unknown" in capsys.readouterr().err
+    assert git(app, "branch", "--list", "fix") == ""
+    assert not task.exists()
+    assert task not in discover_checkouts(workspace)["app"].worktrees
+
+    config.write_text(original)
+    assert create() == 0
+    assert task.is_dir()
+
+
+def test_remove_refuses_clean_checkout_stopped_at_rebase_edit(lifecycle, workspace, capsys):
+    app, task = lifecycle
+    assert create() == 0
+    git(task, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+        "commit", "--allow-empty", "-m", "Task commit")
+    git(task, "-c", "sequence.editor=sed -i.bak 's/^pick /edit /'",
+        "rebase", "--interactive", "main")
+    assert git(task, "status", "--porcelain") == ""
+
+    assert remove() == 2
+    assert "unfinished Git operation" in capsys.readouterr().err
+    assert task in discover_checkouts(workspace)["app"].worktrees
+    assert (task / ".agents/skills/demo").is_symlink()
+    git(task, "rebase", "--continue")
+    assert remove() == 0
+    assert git(app, "branch", "--list", "fix").strip() == "fix"
+
+
+@pytest.mark.parametrize("failure", [OSError, KeyboardInterrupt])
+def test_remove_resumes_receipt_retirement(lifecycle, workspace, capsys, monkeypatch, failure):
+    from scripts.ai_skills_lib import install
+
+    app, task = lifecycle
+    assert create() == 0
+    receipt = workspace.parents[1] / ".sync/receipt.json"
+    relative = str(task.relative_to(workspace.parents[1]))
+    original = receipt.read_bytes()
+    replace = install.replace_entry
+
+    def fail_receipt(path, *args, **kwargs):
+        if path == receipt:
+            raise failure("fixture receipt write failed")
+        return replace(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(install, "replace_entry", fail_receipt)
+        assert remove() == 2
+    assert not task.exists()
+    assert task not in discover_checkouts(workspace)["app"].worktrees
+    assert str(task) in capsys.readouterr().err
+    assert receipt.read_bytes() == original
+    assert create() == 2
+    assert "removal is pending" in capsys.readouterr().err
+
+    assert remove() == 0
+    assert relative not in receipt.read_text()
+    assert (app / ".agents/skills/demo").is_symlink()
+    assert git(app, "branch", "--list", "fix").strip() == "fix"
+    assert remove() == 2
+
+
 def test_create_and_remove_from_an_unrelated_directory(lifecycle, workspace, monkeypatch):
     app, task = lifecycle
     outside = add_worktree(app, workspace.parents[2] / "unrelated")
@@ -386,9 +455,10 @@ def test_remove_refuses_unsafe_checkout(lifecycle, capsys, monkeypatch, problem)
 
 @pytest.mark.parametrize(("evidence", "expected"), [
     ("active-child", "active"), ("missing-path", "unknown"), ("cursor-loop", "unknown"),
+    ("detached-child", "unknown"), ("null-path", "unknown"),
     ("unavailable", "unknown"), ("standalone-override", "active"), ("settled", None),
 ])
-def test_remove_uses_paginated_t3_details(lifecycle, capsys, evidence, expected):
+def test_remove_uses_read_only_t3_listings(lifecycle, capsys, evidence, expected):
     app, task = lifecycle
     assert create() == 0
     alias = app.parent / "alias"
@@ -407,20 +477,28 @@ def test_remove_uses_paginated_t3_details(lifecycle, capsys, evidence, expected)
             assert args["projectId"] == "p"
             assert args["includeSubagents"] is True
             if "cursor" not in args or evidence == "cursor-loop":
-                return {"threads": [{"threadId": "parent"}], "nextCursor": 1, "total": 2}
-            return {"threads": [{"threadId": "child"}], "nextCursor": None, "total": 2}
-        assert tool == "t3_thread_read"
-        thread_id = args["threadId"]
-        if thread_id == "parent":
-            return {"thread": {"threadId": thread_id, "projectId": "p",
-                               "worktreePath": None, "settled": False, "activeRunId": None}}
+                return {"threads": [{"threadId": "parent", "projectId": "p",
+                                     "settled": False, "status": "idle"}],
+                        "nextCursor": 1, "total": 2}
+            return {"threads": [{"threadId": "child", "projectId": "p",
+                                 "settled": evidence == "settled", "status": "idle"}],
+                    "nextCursor": None, "total": 2}
+        assert tool == "t3_worktree_list"
+        assert args["refKind"] == "local"
+        if args["threadId"] == "parent":
+            return {"refs": [{"name": "main", "current": True, "worktreePath": str(app)}],
+                    "isRepo": True, "isAtRepositoryRoot": True, "nextCursor": None, "totalCount": 1}
+        assert args["threadId"] == "child"
         if evidence == "unavailable":
             raise OSError("Unavailable")
-        detail = {"threadId": thread_id, "projectId": "p",
-                  "settled": evidence == "settled", "activeRunId": None}
+        if "cursor" not in args:
+            return {"refs": [{"name": "main", "current": False, "worktreePath": str(app)}],
+                    "isRepo": True, "isAtRepositoryRoot": True, "nextCursor": 1, "totalCount": 2}
+        current = {"name": "fix", "current": evidence != "detached-child"}
         if evidence != "missing-path":
-            detail["worktreePath"] = str(worktree_alias)
-        return {"thread": detail}
+            current["worktreePath"] = None if evidence == "null-path" else str(worktree_alias)
+        return {"refs": [current], "isRepo": True, "isAtRepositoryRoot": True,
+                "nextCursor": None, "totalCount": 2}
 
     confirmation = ("--confirm-standalone-idle" if evidence == "standalone-override"
                     else "--confirm-no-external-sessions")
@@ -431,3 +509,4 @@ def test_remove_uses_paginated_t3_details(lifecycle, capsys, evidence, expected)
         assert expected in capsys.readouterr().err
         assert (task / ".agents/skills/demo").is_symlink()
     assert ("t3_project_list", {"cursor": 1}) in calls
+    assert all(tool in {"t3_project_list", "t3_thread_list", "t3_worktree_list"} for tool, _ in calls)

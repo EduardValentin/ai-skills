@@ -10,6 +10,10 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .install import Change
 
 
 @dataclass(frozen=True)
@@ -93,9 +97,11 @@ def create_checkout(root: Path, workspace: Path, project: ProjectCheckouts,
                     task: Path, base: str) -> None:
     from scripts.sync_native_agents import load_agents
 
-    from .install import apply_install, compare_install
+    from .install import apply_install, compare_install, read_entry
     from .workspace import plan_project, skill_catalog, validated_workspace
 
+    if read_entry(removal_marker(root, task)) is not None:
+        raise ValueError(f"worktree removal is pending for {task}; retry removal first")
     if os.path.lexists(task) or task in registered_checkouts(project.clone):
         raise ValueError(f"worktree path is occupied: {task}")
     commit = git(project.clone, "rev-parse", "--verify", "--end-of-options",
@@ -106,15 +112,16 @@ def create_checkout(root: Path, workspace: Path, project: ProjectCheckouts,
     if git(project.clone, "show-ref", "--verify", f"refs/heads/{task.name}", check=False):
         raise ValueError(f"branch already exists in {project.clone}: {task.name}")
 
+    skills = skill_catalog(root)
+    agents = load_agents()
+    config = validated_workspace(workspace / "workspace.yml", agents, skills)
+
     task.parent.mkdir(parents=True, exist_ok=True)
     try:
         git(project.clone, "worktree", "add", "-b", task.name, "--", str(task), commit)
         discovered = discover_checkouts(workspace).get(project.clone.name)
         if discovered is None or task not in discovered.worktrees:
             raise ValueError("the new checkout could not be verified")
-        skills = skill_catalog(root)
-        agents = load_agents()
-        config = validated_workspace(workspace / "workspace.yml", agents, skills)
         plans = plan_project(config, project.clone.name, discovered, skills,
                              {agent.agent_id: agent for agent in agents})
         apply_install(root, compare_install(root, {project.exclude: plans}))
@@ -127,7 +134,8 @@ def create_checkout(root: Path, workspace: Path, project: ProjectCheckouts,
 T3Call = Callable[[str, dict], dict]
 
 
-def t3_records(call: T3Call, method: str, field: str, id_field: str, **filters):
+def t3_records(call: T3Call, method: str, field: str, id_field: str,
+               *, count_field: str | None = None, **filters):
     cursor = None
     cursors = set()
     seen = set()
@@ -135,10 +143,10 @@ def t3_records(call: T3Call, method: str, field: str, id_field: str, **filters):
     while True:
         args = filters if cursor is None else {**filters, "cursor": cursor}
         response = call(method, args)
-        if field == "threads":
-            count = response["total"]
+        if count_field is not None:
+            count = response[count_field]
             if type(count) is not int or count < 0 or (total is not None and count != total):
-                raise ValueError("inconsistent T3 thread count")
+                raise ValueError("inconsistent T3 list count")
             total = count
         records = response[field]
         if not isinstance(records, list):
@@ -152,7 +160,7 @@ def t3_records(call: T3Call, method: str, field: str, id_field: str, **filters):
         cursor = response["nextCursor"]
         if cursor is None:
             if total is not None and total != len(seen):
-                raise ValueError("incomplete T3 thread list")
+                raise ValueError("incomplete T3 list")
             return
         if type(cursor) is not int or cursor < 0 or cursor in cursors:
             raise ValueError("invalid T3 pagination")
@@ -166,24 +174,29 @@ def canonical_t3_path(value: str) -> Path:
     return path.resolve()
 
 
+def t3_thread_checkout(call: T3Call, thread_id: str) -> Path:
+    refs = t3_records(call, "t3_worktree_list", "refs", "name", threadId=thread_id,
+                      refKind="local", count_field="totalCount")
+    current = [ref for ref in refs if ref["current"] is True]
+    if len(current) != 1:
+        raise ValueError("T3 thread has no unique current checkout")
+    return canonical_t3_path(current[0]["worktreePath"])
+
+
 def has_unsettled_t3_thread(call: T3Call, clone: Path, checkout: Path) -> bool:
+    active_statuses = {"preparing", "queued", "starting", "running", "waiting"}
     for project in t3_records(call, "t3_project_list", "projects", "id"):
         if canonical_t3_path(project["workspaceRoot"]) != clone:
             continue
-        threads = t3_records(call, "t3_thread_list", "threads", "threadId",
+        threads = t3_records(call, "t3_thread_list", "threads", "threadId", count_field="total",
                              projectId=project["id"], includeSubagents=True)
-        for summary in threads:
-            thread_id = summary["threadId"]
-            thread = call("t3_thread_read", {"threadId": thread_id, "limit": 1})["thread"]
-            if thread["threadId"] != thread_id or thread["projectId"] != project["id"]:
+        for thread in threads:
+            if thread["projectId"] != project["id"] or type(thread["settled"]) is not bool:
                 raise ValueError("unverified T3 thread")
-            path = thread["worktreePath"]
-            if path is None or canonical_t3_path(path) != checkout:
+            if (thread["settled"] and thread["status"] not in active_statuses
+                    and not thread.get("pendingBackgroundTasks")):
                 continue
-            settled = thread["settled"]
-            if type(settled) is not bool:
-                raise ValueError("unknown T3 settlement")
-            if not settled or thread["activeRunId"] is not None or thread.get("pendingBackgroundTasks"):
+            if t3_thread_checkout(call, thread["threadId"]) == checkout:
                 return True
     return False
 
@@ -215,11 +228,43 @@ def check_removable(project: ProjectCheckouts, checkout: Path) -> None:
     git_dir = git_path(checkout, "--git-dir")
     if os.path.lexists(git_dir / "locked") or os.path.lexists(git_dir / "index.lock"):
         raise ValueError(f"worktree is locked: {checkout}")
+    operations = ("rebase-merge", "rebase-apply", "sequencer", "MERGE_HEAD",
+                  "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START")
+    if any(os.path.lexists(git_dir / state) for state in operations):
+        raise ValueError(f"worktree has an unfinished Git operation: {checkout}")
+
+
+def removal_marker(root: Path, task: Path) -> Path:
+    from .install import installation_directory
+
+    workspace, _, project, slug = task.relative_to(root / "workspaces").parts
+    return installation_directory(root, f".sync/worktree-removals/{workspace}/{project}") / slug
+
+
+def finish_checkout_removal(root: Path, task: Path, changes: list[Change]) -> None:
+    from .install import apply_install
+
+    try:
+        apply_install(root, changes)
+    except (OSError, ValueError, KeyboardInterrupt) as error:
+        detail = "interrupted" if isinstance(error, KeyboardInterrupt) else str(error)
+        raise ValueError(f"worktree removed at {task}; retry removal to retire its receipt: {detail}") from error
 
 
 def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task: Path,
                     call_t3: T3Call | None, confirmation: str | None) -> None:
-    from .install import apply_install, plan_checkout_removal, read_entry
+    from .install import Change, apply_install, plan_checkout_removal, read_entry
+
+    marker = removal_marker(root, task)
+    marker_content = b"ai-skills worktree removal\n"
+    pending = read_entry(marker)
+    if pending is not None:
+        if pending.content != marker_content:
+            raise ValueError(f"invalid pending worktree removal: {marker}")
+        if not os.path.lexists(task) and task not in registered_checkouts(project.clone):
+            _, receipt_changes = plan_checkout_removal(root, task, removed=True)
+            finish_checkout_removal(root, task, [*receipt_changes, Change(marker, pending, None)])
+            return
 
     check_removable(project, task)
     if call_t3 is not None:
@@ -247,11 +292,17 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
             raise ValueError(f"worktree has outstanding changes: {task}")
         if entry[3:] not in owned:
             raise ValueError(f"worktree contains an ignored user file: {task / entry[3:]}")
+    if pending is None:
+        # Keep recovery evidence before Git can remove the checkout.
+        apply_install(root, [Change(marker, None, marker_content)])
+        pending = read_entry(marker)
+        if pending is None or pending.content != marker_content:
+            raise ValueError(f"could not verify pending worktree removal: {marker}")
+    check_removable(current, task)
     if any(read_entry(change.path) != change.before for change in generated):
         raise ValueError(f"generated files changed during removal checks: {task}")
-
     git(project.clone, "worktree", "remove", "--", str(task))
-    apply_install(root, receipt_changes)
+    finish_checkout_removal(root, task, [*receipt_changes, Change(marker, pending, None)])
 
 
 def worktree_main(argv: list[str] | None = None, *, call_t3: T3Call | None = None) -> int:

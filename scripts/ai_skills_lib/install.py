@@ -148,16 +148,18 @@ def plan_change(
         changes.append(Change(path, before, content))
 
 
+def recorded_outputs(root: Path, checkout: Path, outputs: dict) -> set[str]:
+    prefix = checkout.relative_to(root).as_posix() + "/"
+    return {name for name in outputs
+            if name.startswith(prefix) and OUTPUT_NAME.fullmatch(name.removeprefix(prefix))}
+
+
 def compare_outputs(
     root: Path, checkout: Path, native: NativeInstall, previous: dict, changes: list[Change]
 ) -> None:
     desired: dict[Path, Content] = {path: os.fspath(target) for path, target in native.links.items()}
     desired.update((path, text.encode("utf-8")) for path, text in native.files.items())
-    prefix = checkout.relative_to(root).as_posix() + "/"
-    stale = {
-        root / name for name in previous
-        if name.startswith(prefix) and OUTPUT_NAME.fullmatch(name.removeprefix(prefix))
-    } - desired.keys()
+    stale = {root / name for name in recorded_outputs(root, checkout, previous)} - desired.keys()
     paths = desired.keys() | stale
     check_tracked(checkout, paths)
     for path in sorted(paths):
@@ -285,12 +287,18 @@ def plan_receipt(path: Path, before: Entry | None, outputs: dict, excludes: dict
         plan_change(changes, path, before, content)
 
 
-def plan_checkout_removal(root: Path, checkout: Path) -> tuple[list[Change], list[Change]]:
+def plan_checkout_removal(
+    root: Path, checkout: Path, *, removed: bool = False,
+) -> tuple[list[Change], list[Change]]:
     receipt = installation_directory(root, ".sync") / "receipt.json"
     before = read_entry(receipt)
     outputs, excludes = load_receipt(receipt, before)
     generated = []
-    compare_outputs(root, checkout, NativeInstall({}, {}), outputs, generated)
+    if removed:
+        for name in recorded_outputs(root, checkout, outputs):
+            del outputs[name]
+    else:
+        compare_outputs(root, checkout, NativeInstall({}, {}), outputs, generated)
     changes = []
     plan_receipt(receipt, before, outputs, excludes, changes)
     return generated, changes
