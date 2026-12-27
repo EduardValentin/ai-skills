@@ -339,7 +339,7 @@ color = "cyan"
                 codex_agent,
                 str(
                     home
-                    / ".codex"
+                    / ".agents"
                     / "skills"
                     / "demo-scope-skill"
                     / "SKILL.md"

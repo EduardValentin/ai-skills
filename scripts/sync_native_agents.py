@@ -260,7 +260,7 @@ def render_codex(agent: NativeAgent) -> str:
 
     preload_skills = [*agent.preload_skills, *agent.codex.get("preload_skills", [])]
     for skill_name in preload_skills:
-        skill_path = Path.home() / ".codex" / "skills" / skill_name / "SKILL.md"
+        skill_path = Path.home() / ".agents" / "skills" / skill_name / "SKILL.md"
         lines.extend([
             "",
             "[[skills.config]]",

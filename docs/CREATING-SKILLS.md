@@ -10,8 +10,7 @@ split a skill into reference files, are in `AGENTS.md`.
 Each skill is one self-contained folder, `skills/<group>/<skill>/`. Anything the
 skill needs at run time stays inside it, even when another skill has similar
 logic. The group only aids navigation: `workflows` holds skills that coordinate
-several steps or agents, and single-job skills go in `abilities`,
-`integrations`, or `ui-ux`.
+several steps or agents, and single-job skills go in `abilities` or `integrations`.
 
 ```text
 skills/<group>/<skill>/
