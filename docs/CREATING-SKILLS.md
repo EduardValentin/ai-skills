@@ -18,7 +18,7 @@ skills/<group>/<skill>/
 ├── scripts/       optional executable code
 ├── references/    optional pages the agent reads when they apply
 └── assets/        optional templates and other resources
-agents/            native-agent prompts and manifest.toml
+agents/            native-agent prompts and manifest.yml
 tests/skills/      tests of bundled scripts
 workflows/         T3 Code workflows that run fixed sequences of agents
 ```
@@ -62,8 +62,8 @@ skill prose, a reference page, or an agent prompt.
 ## Agents Used By A Skill
 
 A skill that relies on a native agent has the prompt in `agents/` and an entry
-in `agents/manifest.toml`. Set the agent's `tier`: the `[tiers]` table is the
-only place a model is named, and prompts and skills never name one. Use
+in `agents/manifest.yml`. Add each entry to the `agents` list and set its
+`tier` using the `tiers` mapping. Keep model names out of prompts and skills. Use
 `preload_skills` to list skills the agent loads, and `groups` to tag the agent
 for `--group` filtering. After changing agents, run:
 

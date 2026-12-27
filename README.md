@@ -6,7 +6,7 @@ native-agent prompts that some of those skills rely on.
 
 Skills are organized by subject under `skills/`. Each skill is independently
 installable and keeps its instructions, scripts, references, and assets
-together.
+together. Native agent settings live in [agents/manifest.yml](agents/manifest.yml).
 
 ## Quick Start
 

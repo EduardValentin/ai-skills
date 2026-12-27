@@ -12,7 +12,7 @@ specialized agents. Every skill and agent has one canonical source here.
 - Skills live at `skills/<group>/<skill>/SKILL.md` and are self-contained:
   anything a skill needs at run time sits inside its folder.
 - Agent prompts live under `agents/`, with their delivery settings in
-  `agents/manifest.toml`. Do not create per-harness copies. After changing
+  `agents/manifest.yml`. Do not create per-harness copies. After changing
   them, run:
 
   ```bash

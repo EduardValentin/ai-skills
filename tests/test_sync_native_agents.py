@@ -36,29 +36,29 @@ class NativeAgentSyncTests(unittest.TestCase):
     def assert_file_contains(self, path: Path, expected: str) -> None:
         self.assertIn(expected, path.read_text(encoding="utf-8"))
 
-    def test_manifest_parser_accepts_standard_toml_comments_and_multiline_strings(
+    def test_manifest_parser_accepts_yaml_comments_and_multiline_strings(
         self,
     ) -> None:
         manifest = sync_native_agents.parse_manifest(
             '''
-version = 1
-
-[[agent]]
-id = "demo-mapper"
-source = "mapper.md"
-description = """Read-only mapper
-for implementation scoping."""
-groups = ["ticket-workflow"] # Standard TOML inline comment.
+version: 1
+agents:
+  - id: demo-mapper
+    source: mapper.md
+    description: |-
+      Read-only mapper
+      for implementation scoping.
+    groups: [ticket-workflow] # Inline comment.
 '''.lstrip()
         )
 
         self.assertEqual(manifest["version"], 1)
         self.assertEqual(
-            manifest["agent"][0]["description"],
+            manifest["agents"][0]["description"],
             "Read-only mapper\nfor implementation scoping.",
         )
         self.assertEqual(
-            manifest["agent"][0]["groups"],
+            manifest["agents"][0]["groups"],
             ["ticket-workflow"],
         )
 
@@ -70,71 +70,36 @@ groups = ["ticket-workflow"] # Standard TOML inline comment.
             sync_native_agents.parse_manifest(
                 "\n".join(
                     (
-                        "version = 1",
-                        f'version = "{private_value}"',
+                        "version: 1",
+                        f'version: "{private_value}"',
                     )
                 )
             )
 
         self.assertEqual(
             str(raised.exception),
-            "invalid native agent manifest TOML",
+            "invalid native agent manifest YAML",
         )
         self.assertNotIn(private_value, str(raised.exception))
 
-    def test_manifest_loader_rejects_non_table_agent_configuration_safely(
+    def test_manifest_loader_rejects_non_mapping_agent_configuration_safely(
         self,
     ) -> None:
         private_value = "FAKE_PRIVATE_MANIFEST_VALUE"
         cases = (
-            (
-                f'version = 1\nagent = [1, "{private_value}"]\n',
-                "agents/manifest.toml agent entries must be tables",
-            ),
-            (
-                "\n".join(
-                    (
-                        "version = 1",
-                        "[[agent]]",
-                        'id = "demo-mapper"',
-                        'source = "mapper.md"',
-                        'description = "Map code."',
-                        f'codex = "{private_value}"',
-                    )
-                ),
-                "demo-mapper.codex must be a table",
-            ),
-            (
-                "\n".join(
-                    (
-                        "version = 1",
-                        "[[agent]]",
-                        'id = "demo-mapper"',
-                        'source = "mapper.md"',
-                        'description = "Map code."',
-                        f'claude = "{private_value}"',
-                    )
-                ),
-                "demo-mapper.claude must be a table",
+            (f"agents: [1, {private_value}]", "agents/manifest.yml agent entries must be mappings"),
+            *(
+                (
+                    f"agents:\n  - id: demo-mapper\n    source: mapper.md\n    description: Map code.\n    {key}: {private_value}",
+                    f"demo-mapper.{key} must be a mapping",
+                )
+                for key in ("codex", "claude")
             ),
         )
-
-        for manifest, expected in cases:
-            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
-                repo = Path(directory)
-                agents = repo / "agents"
-                agents.mkdir()
-                (agents / "manifest.toml").write_text(
-                    manifest,
-                    encoding="utf-8",
-                )
-                with patch.dict(
-                    os.environ,
-                    {"AI_SKILLS_REPO": str(repo)},
-                ):
-                    with self.assertRaises(ValueError) as raised:
-                        sync_native_agents.load_agents()
-
+        for body, expected in cases:
+            with self.subTest(expected=expected):
+                with self.assertRaises(ValueError) as raised:
+                    self.load_manifest("version: 1\n" + body)
                 self.assertEqual(str(raised.exception), expected)
                 self.assertNotIn(private_value, str(raised.exception))
 
@@ -144,32 +109,24 @@ groups = ["ticket-workflow"] # Standard TOML inline comment.
             agents = repo / "agents"
             agents.mkdir()
             (agents / "mapper.md").write_text("# Mapper\n", encoding="utf-8")
-            (agents / "manifest.toml").write_text(manifest, encoding="utf-8")
+            (agents / "manifest.yml").write_text(manifest, encoding="utf-8")
             with patch.dict(os.environ, {"AI_SKILLS_REPO": str(repo)}):
                 return sync_native_agents.load_agents()
 
     def test_tier_resolves_to_each_harness_model(self) -> None:
         agents = self.load_manifest(
             """
-version = 1
+version: 1
+tiers:
+  top: {codex: codex-top, claude: claude-top}
 
-[tiers.top]
-codex = "codex-top"
-claude = "claude-top"
-
-[[agent]]
-id = "demo-mapper"
-tier = "top"
-source = "mapper.md"
-description = "Map code."
-
-[agent.codex]
-sandbox_mode = "read-only"
-
-[[agent]]
-id = "demo-sized"
-source = "mapper.md"
-description = "Sized per dispatch."
+agents:
+- id: demo-mapper
+  tier: top
+  source: mapper.md
+  description: Map code.
+  codex: {sandbox_mode: read-only}
+- {id: demo-sized, source: mapper.md, description: Sized per dispatch.}
 """.lstrip()
         )
 
@@ -182,27 +139,13 @@ description = "Sized per dispatch."
     def test_agents_on_different_tiers_can_share_one_source(self) -> None:
         high, small = self.load_manifest(
             """
-version = 1
-
-[tiers.high]
-codex = "codex-high"
-claude = "claude-high"
-
-[tiers.small]
-codex = "codex-small"
-claude = "claude-small"
-
-[[agent]]
-id = "demo-high"
-tier = "high"
-source = "mapper.md"
-description = "Map code on the high tier."
-
-[[agent]]
-id = "demo-small"
-tier = "small"
-source = "mapper.md"
-description = "Map code on the small tier."
+version: 1
+tiers:
+  high: {codex: codex-high, claude: claude-high}
+  small: {codex: codex-small, claude: claude-small}
+agents:
+- {id: demo-high, tier: high, source: mapper.md, description: Map code on the high tier.}
+- {id: demo-small, tier: small, source: mapper.md, description: Map code on the small tier.}
 """.lstrip()
         )
 
@@ -211,56 +154,37 @@ description = "Map code on the small tier."
         self.assertEqual(small.codex["model"], "codex-small")
         self.assertEqual(small.claude["model"], "claude-small")
 
-    def test_tier_rejects_unknown_names_conflicts_and_partial_tables(self) -> None:
-        agent = (
-            "[[agent]]",
-            'id = "demo-mapper"',
-            'source = "mapper.md"',
-            'description = "Map code."',
-        )
-        top = ("[tiers.top]", 'codex = "codex-top"', 'claude = "claude-top"')
+    def test_tier_rejects_unknown_names_conflicts_and_partial_mappings(self) -> None:
+        top = "tiers: {top: {codex: codex-top, claude: claude-top}}"
+        agent = "agents:\n  - id: demo-mapper\n    source: mapper.md\n    description: Map code."
         cases = (
-            (
-                ("version = 1", *top, *agent, 'tier = "missing"'),
-                "demo-mapper.tier must name a tier defined under [tiers]",
-            ),
-            (
-                ("version = 1", *top, *agent, 'tier = "top"', "[agent.claude]", 'model = "sonnet"'),
-                "demo-mapper sets both tier and claude.model",
-            ),
-            (
-                ("version = 1", "[tiers.top]", 'codex = "codex-top"', *agent),
-                "tiers.top must set exactly: codex, claude",
-            ),
+            (top, "tier: missing", "demo-mapper.tier must name a tier defined under tiers"),
+            (top, "tier: top\n    claude: {model: sonnet}", "demo-mapper sets both tier and claude.model"),
+            ("tiers: {top: {codex: codex-top}}", "tier: top", "tiers.top must set exactly: codex, claude"),
         )
-
-        for lines, expected in cases:
+        for tiers, settings, expected in cases:
             with self.subTest(expected=expected):
                 with self.assertRaises(ValueError) as raised:
-                    self.load_manifest("\n".join(lines) + "\n")
+                    self.load_manifest(f"version: 1\n{tiers}\n{agent}\n    {settings}\n")
                 self.assertEqual(str(raised.exception), expected)
 
     def cache_lifetime_manifest(self, value: str) -> str:
-        return "\n".join(
-            (
-                "version = 1",
-                "[[agent]]",
-                'id = "demo-mapper"',
-                'source = "mapper.md"',
-                'description = "Map code."',
-                "[agent.claude]",
-                f"experimental = {value}",
-                "",
-            )
-        )
+        return f"""version: 1
+agents:
+  - id: demo-mapper
+    source: mapper.md
+    description: Map code.
+    claude:
+      experimental: {value}
+"""
 
     def test_claude_cache_lifetime_renders_into_claude_frontmatter_only(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
             (repo / "agents").mkdir()
             (repo / "agents" / "mapper.md").write_text("# Mapper\n", encoding="utf-8")
-            (repo / "agents" / "manifest.toml").write_text(
-                self.cache_lifetime_manifest('{ cacheTtl = "1h" }'), encoding="utf-8"
+            (repo / "agents" / "manifest.yml").write_text(
+                self.cache_lifetime_manifest('{ cacheTtl: "1h" }'), encoding="utf-8"
             )
             with patch.dict(os.environ, {"AI_SKILLS_REPO": str(repo)}):
                 (agent,) = sync_native_agents.load_agents()
@@ -271,7 +195,7 @@ description = "Map code on the small tier."
         self.assertNotIn("cacheTtl", codex_text)
 
     def test_claude_cache_lifetime_rejects_other_keys_and_values(self) -> None:
-        for value in ('{ cacheTtl = "2h" }', '{ other = "1h" }', '"1h"'):
+        for value in ('{ cacheTtl: "2h" }', '{ other: "1h" }', '"1h"'):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError) as raised:
                     self.load_manifest(self.cache_lifetime_manifest(value))
@@ -301,28 +225,23 @@ config_file = "agents/existing-agent.toml"
                 "# Mapper\n\nMap code precisely.\n",
                 encoding="utf-8",
             )
-            (agents / "manifest.toml").write_text(
+            (agents / "manifest.yml").write_text(
                 """
-version = 1
+version: 1
 
-[[agent]]
-id = "demo-mapper"
-source = "mapper.md"
-description = "Read-only mapper for implementation scoping."
-groups = ["ticket-workflow"]
-preload_skills = ["demo-scope-skill"]
-
-[agent.codex]
-model = "gpt-5.4-mini"
-model_reasoning_effort = "medium"
-sandbox_mode = "read-only"
-
-[agent.claude]
-model = "sonnet"
-effort = "medium"
-permissionMode = "plan"
-tools = ["Read", "Glob", "Grep", "Bash"]
-color = "cyan"
+agents:
+- id: demo-mapper
+  source: mapper.md
+  description: Read-only mapper for implementation scoping.
+  groups: [ticket-workflow]
+  preload_skills: [demo-scope-skill]
+  codex: {model: gpt-5.4-mini, model_reasoning_effort: medium, sandbox_mode: read-only}
+  claude:
+    model: sonnet
+    effort: medium
+    permissionMode: plan
+    tools: [Read, Glob, Grep, Bash]
+    color: cyan
 """.lstrip(),
                 encoding="utf-8",
             )

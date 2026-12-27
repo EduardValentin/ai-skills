@@ -82,9 +82,11 @@ current options and supported agents.
 ## Native Agents
 
 Files under `agents/` are native Codex or Claude agent definitions, not Agent
-Skills. They are intentionally delivered separately:
+Skills. The sync script reads `agents/manifest.yml` using Python 3.11+ and PyYAML.
+Install the dependency once, then sync and verify the agents.
 
 ```bash
+python3 -m pip install PyYAML==6.0.3
 python3 scripts/sync_native_agents.py push
 python3 scripts/sync_native_agents.py check
 ```
