@@ -227,7 +227,7 @@ def check_shared_exclusions(
         ignore_case = git(checkout, "config", "--type=bool", "--get", "core.ignorecase", check=False)
         magic = ":(literal,icase)" if ignore_case == "true" else ":(literal)"
         pathspecs = [magic + path for path in sorted(rules)]
-        matches = git(checkout, "ls-files", "--others", "-z", "--", *pathspecs)
+        matches = git(checkout, "ls-files", "--others", "--exclude-standard", "-z", "--", *pathspecs)
         if matches:
             collision = matches.split("\0", 1)[0]
             raise ValueError(f"shared Git exclusion would hide an unmanaged path: {checkout / collision}")
@@ -235,7 +235,7 @@ def check_shared_exclusions(
 
 def compare_exclude(
     path: Path, paths: set[str], previous: str | None, changes: list[Change]
-) -> str | None:
+) -> tuple[str | None, set[str]]:
     before = read_entry(path)
     if before and not isinstance(before.content, bytes):
         raise ValueError(f"Git exclude file is a symlink: {path}")
@@ -246,6 +246,7 @@ def compare_exclude(
         if line.rstrip(b"\r\n") in (BEGIN_EXCLUDE, END_EXCLUDE)
     ]
     newline = b"\r\n" if lines and lines[0].endswith(b"\r\n") else b"\n"
+    previous_paths = set()
     if markers:
         if len(markers) != 2:
             raise ValueError(f"conflicting sync block in Git exclude file: {path}")
@@ -254,6 +255,10 @@ def compare_exclude(
         if sha256(block).hexdigest() != previous:
             raise ValueError(f"unmanaged or modified sync block in Git exclude file: {path}")
         newline = b"\r\n" if lines[start].endswith(b"\r\n") else b"\n"
+        previous_paths = {
+            os.fsdecode(line.rstrip(b"\r\n").removeprefix(b"/"))
+            for line in lines[start + 1:end]
+        }
         del lines[start:end + 1]
     else:
         start = 0
@@ -267,7 +272,7 @@ def compare_exclude(
         content = b"".join(lines)
         digest = sha256(block).hexdigest()
     plan_change(changes, path, before, content if before or paths else None)
-    return digest
+    return digest, paths - previous_paths
 
 
 def compare_install(root: Path, repositories: Mapping[Path, Mapping[Path, NativeInstall]]) -> list[Change]:
@@ -284,8 +289,8 @@ def compare_install(root: Path, repositories: Mapping[Path, Mapping[Path, Native
             paths = {path.relative_to(checkout).as_posix() for path in native.links.keys() | native.files.keys()}
             check_exclusions(checkout, exclude, paths)
             rules.update(paths)
-        check_shared_exclusions(exclude, checkouts, rules)
-        digest = compare_exclude(exclude, rules, excludes.get(name), changes)
+        digest, added_rules = compare_exclude(exclude, rules, excludes.get(name), changes)
+        check_shared_exclusions(exclude, checkouts, added_rules)
         if digest is None:
             excludes.pop(name, None)
         else:
@@ -324,7 +329,7 @@ def restore_displaced(path: Path, displaced: Path, written: Entry | None) -> Non
         if written is not None:
             candidate = displaced.with_name("published")
             try:
-                path.rename(candidate)
+                rename_without_overwrite(path, candidate)
             except FileNotFoundError:
                 pass
             else:
@@ -373,7 +378,7 @@ def replace_entry(
             os.link(staged, path, follow_symlinks=False)
         else:
             if content is None:
-                path.rename(staged)
+                rename_without_overwrite(path, staged)
             else:
                 rename_without_overwrite(staged, path, exchange=True)
             verify_displaced(path, staged, before, written)
@@ -398,6 +403,32 @@ def create_parents(root: Path, parent: Path, created: dict[Path, os.stat_result]
                 raise ValueError(f"installation parent changed during sync: {path}") from None
         else:
             created[path] = path.lstat()
+
+
+def remove_created_directory(path: Path, created: os.stat_result) -> None:
+    if not os.path.samestat(path.lstat(), created):
+        return
+    stage = Path(tempfile.mkdtemp(prefix=".ai-skills-", dir=path.parent))
+    captured = stage / "directory"
+    keep_stage = False
+    try:
+        rename_without_overwrite(path, captured)
+        try:
+            if os.path.samestat(captured.lstat(), created):
+                captured.rmdir()
+                return
+        except KeyboardInterrupt:
+            restore_displaced(path, captured, None)
+            raise
+        except OSError:
+            pass
+        restore_displaced(path, captured, None)
+    except RecoveryRequired:
+        keep_stage = True
+        raise
+    finally:
+        if not keep_stage:
+            stage.rmdir()
 
 
 def apply_install(root: Path, changes: Sequence[Change]) -> None:
@@ -428,8 +459,9 @@ def apply_install(root: Path, changes: Sequence[Change]) -> None:
         for directory, created_info in reversed(created.items()):
             try:
                 installation_directory(root, os.fspath(directory.parent.relative_to(root)))
-                if os.path.samestat(directory.lstat(), created_info):
-                    directory.rmdir()
+                remove_created_directory(directory, created_info)
+            except RecoveryRequired as recovery:
+                skipped.append(str(recovery))
             except (OSError, ValueError):
                 continue
         if skipped:

@@ -346,7 +346,7 @@ def test_rolls_back_published_link_when_stage_cleanup_fails(checkout, monkeypatc
     assert not (outer / ".sync").exists()
 
 
-@pytest.mark.parametrize("operation", ["replace", "replace_twice", "remove", "rollback"])
+@pytest.mark.parametrize("operation", ["replace", "replace_inode", "replace_twice", "remove", "rollback"])
 def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, operation):
     outer, selected, app, _ = checkout
     if operation != "rollback":
@@ -370,11 +370,15 @@ def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, 
 
     edited = []
     exchange = install.rename_without_overwrite
-    rename = os.rename
 
     def inject():
-        destination.write_text("Concurrent personal edit")
-        edited.append(destination)
+        if operation == "replace_inode":
+            replacement = destination.with_name("replacement.toml")
+            replacement.write_text("Concurrent personal edit")
+            replacement.replace(destination)
+        else:
+            destination.write_text("Concurrent personal edit")
+        edited.append(destination.stat().st_ino)
 
     def exchange_at_boundary(src, dst, **kwargs):
         if dst == destination and kwargs.get("exchange") and operation.startswith("replace"):
@@ -383,17 +387,13 @@ def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, 
             if operation == "replace_twice":
                 destination.write_text("Second edit during recovery")
         else:
+            if src == destination and operation in ("remove", "rollback"):
+                inject()
             exchange(src, dst, **kwargs)
 
-    def rename_at_boundary(src, dst, *args, **kwargs):
-        if Path(src) == destination and operation in ("remove", "rollback"):
-            inject()
-        return rename(src, dst, *args, **kwargs)
-
     monkeypatch.setattr(install, "rename_without_overwrite", exchange_at_boundary)
-    monkeypatch.setattr(os, "rename", rename_at_boundary)
     assert sync() == 2
-    assert edited == [destination]
+    assert len(edited) == 1
     errors = capsys.readouterr().err
     if operation == "rollback":
         assert "rollback left changed" in errors
@@ -403,6 +403,93 @@ def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, 
         saved, = destination.parent.glob(".ai-skills-*/entry")
         assert str(saved.parent) in errors
         assert saved.read_text() == "Concurrent personal edit"
+        assert saved.stat().st_ino == edited[0]
         assert destination.read_text() == "Second edit during recovery"
     else:
         assert destination.read_text() == "Concurrent personal edit"
+        assert destination.stat().st_ino == edited[0]
+
+
+@pytest.mark.parametrize("already_synced", [False, True])
+def test_shared_exclude_allows_files_that_are_already_ignored(checkout, already_synced):
+    outer, _, app, _ = checkout
+    outside = outer.parent / "unrelated worktree"
+    git(app, "worktree", "add", "--detach", str(outside))
+    exclude = app / ".git/info/exclude"
+    if already_synced:
+        assert sync() == 0
+    else:
+        (outside / ".gitignore").write_text("/.agents/skills/demo\n")
+    unmanaged = outside / SKILL
+    unmanaged.parent.mkdir(parents=True)
+    unmanaged.write_text("Personal skill")
+    assert git(outside, "check-ignore", str(SKILL)) == str(SKILL) + "\n"
+    original = exclude.read_bytes()
+    inode = exclude.stat().st_ino
+
+    assert sync("--check") == (0 if already_synced else 1)
+    assert sync() == sync("--check") == 0
+    assert unmanaged.read_text() == "Personal skill"
+    if already_synced:
+        assert exclude.read_bytes() == original
+        assert exclude.stat().st_ino == inode
+
+
+def test_rollback_preserves_a_directory_replaced_at_the_removal_boundary(
+    checkout, monkeypatch, capsys
+):
+    outer, _, app, _ = checkout
+    destination = app / SKILL.parent
+    moved = outer.parent / "moved skill directory"
+    relocate = install.rename_without_overwrite
+    rmdir = os.rmdir
+    replace = install.replace_entry
+    injected = []
+
+    def fail_receipt(path, *args, **kwargs):
+        if path == outer / ".sync/receipt.json":
+            raise OSError("injected receipt failure")
+        return replace(path, *args, **kwargs)
+
+    def inject_directory():
+        destination.rename(moved)
+        destination.mkdir()
+        injected.append(destination.stat().st_ino)
+
+    def rename_at_boundary(src, dst, **kwargs):
+        if Path(src) == destination and not injected:
+            inject_directory()
+        return relocate(src, dst, **kwargs)
+
+    def rmdir_at_boundary(path, **kwargs):
+        if Path(path) == destination and not injected:
+            inject_directory()
+        return rmdir(path, **kwargs)
+
+    monkeypatch.setattr(install, "replace_entry", fail_receipt)
+    monkeypatch.setattr(install, "rename_without_overwrite", rename_at_boundary)
+    monkeypatch.setattr(os, "rmdir", rmdir_at_boundary)
+
+    assert sync() == 2
+    assert "injected receipt failure" in capsys.readouterr().err
+    assert len(injected) == 1
+    assert destination.stat().st_ino == injected[0]
+    assert list(destination.iterdir()) == []
+    assert not (outer / ".sync").exists()
+
+
+def test_unchanged_shared_exclude_preserves_an_explicitly_visible_unmanaged_file(checkout):
+    outer, _, app, _ = checkout
+    outside = outer.parent / "unrelated worktree"
+    git(app, "worktree", "add", "--detach", str(outside))
+    assert sync() == 0
+    destination = outside / SKILL
+    destination.parent.mkdir(parents=True)
+    destination.write_text("Personal skill")
+    (outside / ".gitignore").write_text("!/.agents/skills/demo\n")
+    status = git(outside, "status", "--porcelain", "--untracked-files=all")
+    assert "?? .agents/skills/demo\n" in status
+
+    assert sync("--check") == sync() == 0
+    assert git(outside, "status", "--porcelain", "--untracked-files=all") == status
+    assert destination.read_text() == "Personal skill"
