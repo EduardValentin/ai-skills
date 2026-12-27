@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 from pathlib import Path
 
@@ -346,7 +347,9 @@ def test_rolls_back_published_link_when_stage_cleanup_fails(checkout, monkeypatc
     assert not (outer / ".sync").exists()
 
 
-@pytest.mark.parametrize("operation", ["replace", "replace_inode", "replace_twice", "remove", "rollback"])
+@pytest.mark.parametrize(
+    "operation", ["replace", "replace_inode", "replace_twice", "remove", "rollback", "rollback_replace"]
+)
 def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, operation):
     outer, selected, app, _ = checkout
     if operation != "rollback":
@@ -359,6 +362,8 @@ def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, 
     elif operation.startswith("replace"):
         monkeypatch.setattr(sync_native_agents, "read_agent_body", lambda _: "New instructions.\n")
     else:
+        if operation == "rollback_replace":
+            monkeypatch.setattr(sync_native_agents, "read_agent_body", lambda _: "New instructions.\n")
         original = install.replace_entry
 
         def fail_receipt(path, *args, **kwargs):
@@ -370,6 +375,7 @@ def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, 
 
     edited = []
     exchange = install.rename_without_overwrite
+    applied_replacement = False
 
     def inject():
         if operation == "replace_inode":
@@ -381,6 +387,11 @@ def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, 
         edited.append(destination.stat().st_ino)
 
     def exchange_at_boundary(src, dst, **kwargs):
+        nonlocal applied_replacement
+        if dst == destination and kwargs.get("exchange") and operation == "rollback_replace":
+            if applied_replacement:
+                inject()
+            applied_replacement = True
         if dst == destination and kwargs.get("exchange") and operation.startswith("replace"):
             inject()
             exchange(src, dst, **kwargs)
@@ -395,7 +406,7 @@ def test_preserves_edit_at_the_mutation_boundary(checkout, monkeypatch, capsys, 
     assert sync() == 2
     assert len(edited) == 1
     errors = capsys.readouterr().err
-    if operation == "rollback":
+    if operation.startswith("rollback"):
         assert "rollback left changed" in errors
     else:
         assert "changed during sync" in errors
@@ -493,3 +504,100 @@ def test_unchanged_shared_exclude_preserves_an_explicitly_visible_unmanaged_file
     assert sync("--check") == sync() == 0
     assert git(outside, "status", "--porcelain", "--untracked-files=all") == status
     assert destination.read_text() == "Personal skill"
+
+
+@pytest.mark.parametrize("occupied_again", [False, True])
+def test_sigint_after_directory_capture_preserves_user_files(
+    checkout, monkeypatch, capsys, occupied_again
+):
+    outer, _, app, _ = checkout
+    destination = app / SKILL.parent
+    relocate = install.rename_without_overwrite
+    replace = install.replace_entry
+    captures = []
+
+    def fail_receipt(path, *args, **kwargs):
+        if path == outer / ".sync/receipt.json":
+            raise OSError("injected receipt failure")
+        return replace(path, *args, **kwargs)
+
+    def interrupt_capture(src, dst, **kwargs):
+        if src != destination or captures:
+            return relocate(src, dst, **kwargs)
+        (src / "personal").write_text("Personal skill")
+        relocate(src, dst, **kwargs)
+        captures.append(dst)
+        if occupied_again:
+            destination.mkdir()
+            (destination / "new").write_text("New entry")
+        signal.raise_signal(signal.SIGINT)
+
+    previous = signal.getsignal(signal.SIGINT)
+    monkeypatch.setattr(install, "replace_entry", fail_receipt)
+    monkeypatch.setattr(install, "rename_without_overwrite", interrupt_capture)
+
+    assert sync() == 2
+    assert signal.getsignal(signal.SIGINT) == previous
+    error = capsys.readouterr().err
+    assert "injected receipt failure" in error
+    assert "sync interrupted" in error
+    saved, = captures
+    if occupied_again:
+        assert (destination / "new").read_text() == "New entry"
+        assert (saved / "personal").read_text() == "Personal skill"
+        assert str(saved.parent) in error
+    else:
+        assert (destination / "personal").read_text() == "Personal skill"
+        assert not saved.parent.exists()
+    assert not (outer / ".sync").exists()
+
+
+@pytest.mark.parametrize("operation", ["create", "replace", "remove", "receipt"])
+def test_sigint_at_file_publication_recovers_the_actual_entry(checkout, monkeypatch, operation):
+    outer, selected, app, _ = checkout
+    receipt = outer / ".sync/receipt.json"
+    destination = {"create": app / SKILL, "receipt": receipt}.get(operation, app / AGENT)
+    previous_receipt = None
+    if operation in ("replace", "remove"):
+        assert sync() == 0
+        previous_receipt = receipt.read_bytes()
+    if operation == "remove":
+        (selected / "workspace.yml").write_text("{}\n")
+    elif operation == "replace":
+        monkeypatch.setattr(sync_native_agents, "read_agent_body", lambda _: "New instructions.\n")
+
+    injected = []
+    link = os.link
+    relocate = install.rename_without_overwrite
+
+    def interrupt_link(src, dst, **kwargs):
+        link(src, dst, **kwargs)
+        if dst == destination and operation in ("create", "receipt"):
+            injected.append(dst)
+            signal.raise_signal(signal.SIGINT)
+
+    def interrupt_rename(src, dst, **kwargs):
+        at_boundary = not injected and (
+            (operation == "remove" and src == destination)
+            or (operation == "replace" and dst == destination)
+        )
+        if at_boundary:
+            destination.write_text("Concurrent personal edit")
+        relocate(src, dst, **kwargs)
+        if at_boundary:
+            injected.append(destination)
+            signal.raise_signal(signal.SIGINT)
+
+    previous = signal.getsignal(signal.SIGINT)
+    monkeypatch.setattr(os, "link", interrupt_link)
+    monkeypatch.setattr(install, "rename_without_overwrite", interrupt_rename)
+
+    assert sync() == 2
+    assert signal.getsignal(signal.SIGINT) == previous
+    assert injected == [destination]
+    if operation in ("create", "receipt"):
+        assert not (app / SKILL).is_symlink()
+        assert not receipt.exists()
+    else:
+        assert destination.read_text() == "Concurrent personal edit"
+        assert receipt.read_bytes() == previous_receipt

@@ -8,10 +8,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
@@ -412,16 +414,17 @@ def remove_created_directory(path: Path, created: os.stat_result) -> None:
     captured = stage / "directory"
     keep_stage = False
     try:
-        rename_without_overwrite(path, captured)
         try:
+            rename_without_overwrite(path, captured)
             if os.path.samestat(captured.lstat(), created):
                 captured.rmdir()
                 return
-        except KeyboardInterrupt:
-            restore_displaced(path, captured, None)
-            raise
-        except OSError:
-            pass
+        except (OSError, KeyboardInterrupt) as error:
+            if not os.path.lexists(captured):
+                raise
+            if isinstance(error, KeyboardInterrupt):
+                restore_displaced(path, captured, None)
+                raise
         restore_displaced(path, captured, None)
     except RecoveryRequired:
         keep_stage = True
@@ -432,15 +435,40 @@ def remove_created_directory(path: Path, created: os.stat_result) -> None:
 
 
 def apply_install(root: Path, changes: Sequence[Change]) -> None:
+    interrupted = False
+
+    def defer_interrupt(_signum, _frame):
+        nonlocal interrupted
+        interrupted = True
+
+    if not changes:
+        return
+    if threading.current_thread() is not threading.main_thread():
+        _apply_changes(root, changes, lambda: interrupted)
+        return
+    # A syscall may move an entry before Python observes SIGINT. Finish recording
+    # or recovering that move before interrupting the transaction.
+    previous = signal.signal(signal.SIGINT, defer_interrupt)
+    try:
+        _apply_changes(root, changes, lambda: interrupted)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def _apply_changes(root: Path, changes: Sequence[Change], interrupted: Callable[[], bool]) -> None:
     applied = []
     created = {}
     try:
         for change in changes:
+            if interrupted():
+                raise KeyboardInterrupt
             create_parents(root, change.path.parent, created)
             replace_entry(
                 change.path, change.before, change.content,
                 record=lambda written: applied.append((change, written)),
             )
+        if interrupted():
+            raise KeyboardInterrupt
     except (OSError, ValueError, KeyboardInterrupt) as error:
         skipped = []
         for change, written in reversed(applied):
@@ -454,7 +482,7 @@ def apply_install(root: Path, changes: Sequence[Change]) -> None:
                     replace_entry(change.path, written, change.before.content, mode=change.before.mode)
             except RecoveryRequired as recovery:
                 skipped.append(str(recovery))
-            except (OSError, ValueError):
+            except (OSError, ValueError, KeyboardInterrupt):
                 skipped.append(str(change.path))
         for directory, created_info in reversed(created.items()):
             try:
@@ -462,9 +490,17 @@ def apply_install(root: Path, changes: Sequence[Change]) -> None:
                 remove_created_directory(directory, created_info)
             except RecoveryRequired as recovery:
                 skipped.append(str(recovery))
+            except KeyboardInterrupt:
+                skipped.append(str(directory))
             except (OSError, ValueError):
                 continue
-        if skipped:
-            raise ValueError(f"{error}; rollback left changed or inaccessible paths: "
-                             + ", ".join(skipped)) from error
+        cancelled = isinstance(error, KeyboardInterrupt)
+        interrupted_during_failure = interrupted() and not cancelled
+        if skipped or interrupted_during_failure:
+            message = "Sync interrupted" if cancelled else str(error)
+            if interrupted_during_failure:
+                message += "; sync interrupted"
+            if skipped:
+                message += "; rollback left changed or inaccessible paths: " + ", ".join(skipped)
+            raise ValueError(message) from error
         raise
