@@ -257,6 +257,18 @@ def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
         pass
 
 
+def codex_launch_args(workspace: Path, checkout: Path) -> list[str]:
+    """Return the root override for a verified workspace checkout."""
+    workspace = workspace.resolve()
+    checkout = checkout.resolve()
+    if not checkout.is_relative_to(workspace) or not (workspace / "workspace.yml").is_file():
+        return []
+    for project in discover_checkouts(workspace).values():
+        if checkout == project.clone or checkout in project.worktrees:
+            return ["-c", 'project_root_markers=["workspace.yml"]']
+    return []
+
+
 def plan_project(
     config: dict, project: str, discovered: ProjectCheckouts,
     skills: dict[str, Path], agents: dict[str, NativeAgent],

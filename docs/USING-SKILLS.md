@@ -114,6 +114,25 @@ server can add fields and must agree wherever both set the same field.
 Keep credentials in environment or stored credential references, such as
 `${API_TOKEN}` or `{stored: true}`.
 
+## Workspace Knowledge
+
+Key the workspace's project index by clone directory name. A fictional
+workspace could include this entry in its `AGENTS.md`.
+
+> **parcel-api** owns shipment status events. See `knowledge/shipment-events.md`
+> for the contract it shares with `parcel-worker`.
+
+The fictional contract could say that `parcel-api` publishes
+`shipment.status_changed` with `shipment_id` and `status`, and that consumers
+must tolerate additional fields. Keep the contract in the workspace so both
+projects can consult it.
+
+From either `projects/parcel-api` or `worktrees/parcel-api/fix-status`, start
+at the checkout root reported by `git rev-parse --show-toplevel`. Find its
+enclosing workspace by locating the `workspace.yml` alongside the matching
+`projects/` or `worktrees/` directory. Resolve `knowledge/shipment-events.md`
+from that workspace root.
+
 ## Managed Workspace Compatibility
 
 Discovery was tested on macOS with Codex CLI 0.180.0, Claude Code 2.1.358,
@@ -125,12 +144,20 @@ same fixture skill and native agent. One repository served as an
 
 ### Terminal discovery
 
-In a trusted Codex checkout under the workspace's `workspace.yml`, pass the
-root override on each managed launch:
+From a trusted managed clone or registered workspace worktree, launch Codex
+with the workspace root override for that invocation.
 
 ```sh
 codex -c 'project_root_markers=["workspace.yml"]'
 ```
+
+Use the same override to inspect discovery locally.
+
+```sh
+codex debug prompt-input -c 'project_root_markers=["workspace.yml"]' probe-start
+```
+
+Use ordinary Codex launches for unrelated checkouts.
 
 In all four checkouts, `codex debug prompt-input` with that override showed
 one copy each of the workspace guidance and repository `AGENTS.md`, the
@@ -147,11 +174,15 @@ the outer repository's `CLAUDE.md` was removed while the workspace link
 remained. This compatibility failure leaves the tested `AGENTS.md`-only
 layout unsupported for loading project rules in Claude Code.
 
-The usual project setup is a `CLAUDE.md` that points to the project's
-`AGENTS.md`. This probe verified discovery of a project `CLAUDE.md` containing
-its own marker. Project reference behavior remains unverified. With both
-parent files present, the outer repository's `CLAUDE.md` authoring rules
-appeared in every product checkout. That leakage is a compatibility failure.
+On retest, a project `CLAUDE.md` symlink to its `AGENTS.md` loaded the
+project rules once in both the clone and linked worktree. Claude included
+the outer `CLAUDE.md` in managed sessions. That file directs agents to the
+outer authoring rules only during ai-skills maintenance. The authoring
+rules themselves stayed out of the managed prompts.
+
+In a linked worktree outside the managed directories, Claude still listed
+the clone's locally installed skill and agent. Workspace guidance was
+absent there and in the unrelated independent repository.
 
 ### T3 Code discovery
 
@@ -161,17 +192,20 @@ appeared in every product checkout. That leakage is a compatibility failure.
   listed and created a fixture project, then wrote and read back a
   project-scoped MCP entry. See the [T3 external MCP guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/outside-agents.md).
 - T3 passed the Codex root override to the configured provider instance's
-  probe process. The second instance received no override. Use a dedicated
-  provider instance for managed launches. Project-level narrowing of launch
-  arguments remains unverified.
+  probe process. Keep a single T3 environment and select a dedicated Codex
+  provider instance for managed checkouts. Set its launch arguments to
+  `-c 'project_root_markers=["workspace.yml"]'`. Select the ordinary instance
+  for other projects. Its probe received no override. Project-level narrowing
+  within a shared provider instance remains unverified.
 - With Workflows enabled, T3 discovered and completed a code-only fixture
   from `<base-dir>/workflows/` under an explicit `--base-dir`. See the
   [T3 workflow guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/workflows.md).
 
-Child discovery in a linked worktree is pending the pilot in a disposable
-project on an authenticated T3 installation. Keep portable workspace sync
-independent of the T3 integration. The terminal results establish CLI
-discovery only.
+The pilot still needs to verify discovery in a linked-worktree child
+session and observe direct task behavior in a disposable project on an
+authenticated T3 installation. The terminal probes verify which
+instructions reach the model input. Keep portable workspace sync
+independent of the T3 integration.
 
 ## Next Steps
 

@@ -1,9 +1,53 @@
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from scripts.ai_skills_lib.workspace import check_workspaces, load_workspace, resolve, validate_workspace
+from scripts.ai_skills_lib.workspace import (
+    check_workspaces,
+    codex_launch_args,
+    load_workspace,
+    resolve,
+    validate_workspace,
+)
 from scripts.sync_native_agents import NativeAgent
+
+
+def test_codex_launch_args_only_apply_to_verified_checkouts(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    workspace = tmp_path / "workspace"
+    monkeypatch.setenv("AI_SKILLS_REPO", str(tmp_path))
+    clone = workspace / "projects" / "app"
+    clone.mkdir(parents=True)
+    (workspace / "workspace.yml").write_text("{}\n")
+    worktree = workspace / "worktrees" / "app" / "task"
+    unrelated = tmp_path / "unrelated"
+
+    def git(*args):
+        subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args],
+                       cwd=clone, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "commit", "-qm", "Initial commit", "--allow-empty")
+    git("worktree", "add", "--detach", str(worktree))
+    git("worktree", "add", "--detach", str(unrelated))
+    unregistered = worktree.with_name("unregistered")
+    unregistered.mkdir()
+
+    override = ["-c", 'project_root_markers=["workspace.yml"]']
+    assert codex_launch_args(workspace, clone) == override
+    assert codex_launch_args(workspace, worktree) == override
+    assert codex_launch_args(workspace, unrelated) == []
+    assert codex_launch_args(workspace, unregistered) == []
+    (workspace / "workspace.yml").unlink()
+    assert codex_launch_args(workspace, clone) == []
 
 
 def test_project_additions_do_not_leak():
