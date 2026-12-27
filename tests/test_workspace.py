@@ -121,6 +121,9 @@ def test_mcp_credential_references_are_kept():
         {"command": "run", "args": ["ht\ttps://literal-credential@example.invalid"]},
         {"command": "run", "args": ["--endpoint", "https:\n//user:literal-credential@example.invalid"]},
         {"command": "run", "args": ["--endpoint=\x01https://example.invalid?access_token=literal-credential"]},
+        {"command": "run", "args": ["\u00a0https://user:literal-credential@example.invalid"]},
+        {"command": "run", "args": ["--endpoint", "\u00a0https://user:literal-credential@example.invalid"]},
+        {"command": "run", "args": ["--endpoint=\u00a0https://example.invalid?access_token=literal-credential"]},
         {"command": "run", "env": {"TOKEN": {"stored": False}}},
     ],
 )
@@ -136,6 +139,7 @@ def test_mcp_keeps_urls_without_credentials_in_arguments():
         "--endpoint=https://example.invalid/mcp?mode=test",
         "--fallback",
         "ht\ttps://example.invalid/mcp?mode=test",
+        "--mirror=\u00a0https://example.invalid/mcp?mode=test",
     ]
     config = {"mcps": {"server": {"command": "run", "args": args}}}
     assert resolve(config, "app")["mcps"]["server"]["args"] == args

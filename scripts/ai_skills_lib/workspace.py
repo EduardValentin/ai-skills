@@ -84,11 +84,6 @@ def require_reference(value) -> None:
         raise ValueError("MCP credentials must use environment or stored credential references")
 
 
-def is_url_argument(value: str) -> bool:
-    # Match the control characters urlsplit ignores before parsing the scheme.
-    return bool(URL_START.match(re.sub(r"[\t\r\n]", "", value)))
-
-
 def validate_mcp_url(value: str) -> None:
     try:
         url = urlsplit(value)
@@ -98,6 +93,14 @@ def validate_mcp_url(value: str) -> None:
         credential_field(key) for key, _ in parse_qsl(url.query, keep_blank_values=True)
     ):
         raise ValueError("MCP credentials must be supplied through references outside the URL")
+
+
+def validate_mcp_url_argument(value: str) -> bool:
+    candidate = re.sub(r"[\t\r\n]", "", value).strip()
+    if not URL_START.match(candidate):
+        return False
+    validate_mcp_url(candidate)
+    return True
 
 
 def validate_mcp_fields(server: dict) -> None:
@@ -113,12 +116,11 @@ def validate_mcp_fields(server: dict) -> None:
     if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
         raise ValueError("MCP args must be a list of strings")
     for index, arg in enumerate(args):
-        if is_url_argument(arg):
-            validate_mcp_url(arg.strip())
+        if validate_mcp_url_argument(arg):
             continue
         option, equals, value = arg.partition("=")
-        if equals and is_url_argument(value):
-            validate_mcp_url(value.strip())
+        if equals:
+            validate_mcp_url_argument(value)
         if (equals or option.startswith("-")) and credential_field(option):
             next_value = args[index + 1] if index + 1 < len(args) else None
             require_reference(value if equals else next_value)
