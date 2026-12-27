@@ -18,7 +18,7 @@ PROJECT_FIELDS = {*SELECTIONS, "mcps"}
 MCP_FIELDS = {"command", "args", "env", "url", "headers", "oauth", "enabled"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]*")
 PROJECT_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._ -]*[A-Za-z0-9_-])?")
-URL_START = re.compile(r"(?:[a-z][a-z0-9+.-]*:)?//", re.IGNORECASE)
+URL_START = re.compile(r"[\x00-\x20]*(?:[a-z][a-z0-9+.-]*:)?//", re.IGNORECASE)
 ENV_REFERENCE = re.compile(r"(?:Bearer |Basic )?\$\{[A-Za-z_][A-Za-z0-9_]*\}")
 
 
@@ -84,6 +84,11 @@ def require_reference(value) -> None:
         raise ValueError("MCP credentials must use environment or stored credential references")
 
 
+def is_url_argument(value: str) -> bool:
+    # Match the control characters urlsplit ignores before parsing the scheme.
+    return bool(URL_START.match(re.sub(r"[\t\r\n]", "", value)))
+
+
 def validate_mcp_url(value: str) -> None:
     try:
         url = urlsplit(value)
@@ -108,11 +113,11 @@ def validate_mcp_fields(server: dict) -> None:
     if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
         raise ValueError("MCP args must be a list of strings")
     for index, arg in enumerate(args):
-        if URL_START.match(arg.strip()):
+        if is_url_argument(arg):
             validate_mcp_url(arg.strip())
             continue
         option, equals, value = arg.partition("=")
-        if equals and URL_START.match(value.strip()):
+        if equals and is_url_argument(value):
             validate_mcp_url(value.strip())
         if (equals or option.startswith("-")) and credential_field(option):
             next_value = args[index + 1] if index + 1 < len(args) else None
