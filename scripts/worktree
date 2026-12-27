@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+exec python3 -B -c 'from scripts.ai_skills_lib.checkouts import worktree_main; raise SystemExit(worktree_main())' "$@"

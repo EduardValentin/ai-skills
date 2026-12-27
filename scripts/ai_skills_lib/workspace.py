@@ -16,8 +16,8 @@ import yaml
 
 from scripts.sync_native_agents import ManifestLoader, NativeAgent, load_agents, repo_root
 
-from .checkouts import discover_checkouts
-from .install import apply_install, compare_install, installation_directory, plan_native_install
+from .checkouts import ProjectCheckouts, discover_checkouts
+from .install import NativeInstall, apply_install, compare_install, installation_directory, plan_native_install
 
 
 SELECTIONS = ("skills", "agents", "workflows", "required_plugins")
@@ -233,22 +233,41 @@ def skill_catalog(root: Path) -> dict[str, Path]:
     return skills
 
 
-def validated_workspaces(root: Path, agents: list[NativeAgent], skills: dict[str, Path]):
+def validated_workspace(path: Path, agents: list[NativeAgent], skills: dict[str, Path]) -> dict:
+    root = path.parents[2]
     workflow_names = {path.stem for path in root.glob("workflows/*.ts") if path.is_file()}
-    agents_by_id = {agent.agent_id: agent for agent in agents}
+    config = load_workspace(path)
+    try:
+        validate_project_name(path.parent.name)
+        validate_workspace(config, skill_ids=skills.keys(),
+                           agents={agent.agent_id: agent for agent in agents},
+                           workflow_names=workflow_names)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from None
+    return config
+
+
+def validated_workspaces(root: Path, agents: list[NativeAgent], skills: dict[str, Path]):
     for path in sorted(root.glob("workspaces/*/workspace.yml")):
-        config = load_workspace(path)
-        try:
-            validate_project_name(path.parent.name)
-            validate_workspace(config, skill_ids=skills.keys(), agents=agents_by_id, workflow_names=workflow_names)
-        except ValueError as error:
-            raise ValueError(f"{path}: {error}") from None
-        yield path.parent, config
+        yield path.parent, validated_workspace(path, agents, skills)
 
 
 def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
     for _ in validated_workspaces(root, agents, skill_catalog(root)):
         pass
+
+
+def plan_project(
+    config: dict, project: str, discovered: ProjectCheckouts,
+    skills: dict[str, Path], agents: dict[str, NativeAgent],
+) -> dict[Path, NativeInstall]:
+    selected = resolve(config, project)
+    selected_skills = {key: skills[key] for key in selected["skills"]}
+    selected_agents = [agents[key] for key in selected["agents"]]
+    return {
+        checkout: plan_native_install(checkout, selected_skills, selected_agents)
+        for checkout in (discovered.clone, *discovered.worktrees)
+    }
 
 
 def plan_repositories(root: Path) -> dict:
@@ -259,12 +278,8 @@ def plan_repositories(root: Path) -> dict:
     for directory, config in validated_workspaces(root, agents, skills):
         installation_directory(root, str(directory.relative_to(root)))
         for project, discovered in discover_checkouts(directory).items():
-            selected = resolve(config, project)
-            selected_skills = {key: skills[key] for key in selected["skills"]}
-            selected_agents = [agents_by_id[key] for key in selected["agents"]]
             checkouts = repositories.setdefault(discovered.exclude, {})
-            for checkout in (discovered.clone, *discovered.worktrees):
-                checkouts[checkout] = plan_native_install(checkout, selected_skills, selected_agents)
+            checkouts.update(plan_project(config, project, discovered, skills, agents_by_id))
     return repositories
 
 

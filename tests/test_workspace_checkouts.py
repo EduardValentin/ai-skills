@@ -35,9 +35,11 @@ def workspace(tmp_path, monkeypatch):
     outer = root / "outer repo"
     outer.mkdir()
     monkeypatch.setenv("AI_SKILLS_REPO", str(outer))
-    git(outer, "init")
+    git(outer, "init", "-b", "main")
+    (outer / "tracked").write_text("baseline\n")
+    git(outer, "add", "tracked")
     git(outer, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
-        "commit", "--allow-empty", "-m", "Seed fixture")
+        "commit", "-m", "Seed fixture")
     workspace = outer / "workspaces" / "test workspace"
     (workspace / "projects").mkdir(parents=True)
     (workspace / "worktrees").mkdir()
@@ -206,3 +208,226 @@ def test_rejects_redirected_installation_directories(workspace, monkeypatch, red
         plan_native_install(app, {"demo": workspace / "fixture skill"}, [agent])
 
     assert not list(outside.iterdir())
+
+
+@pytest.fixture
+def lifecycle(workspace):
+    app = clone(workspace, "app")
+    git(app, "config", "core.hooksPath", os.devnull)
+    (workspace / "workspace.yml").write_text("skills: [demo]\n")
+    skill = workspace.parents[1] / "skills/fixture/demo/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.touch()
+    manifest = workspace.parents[1] / "agents/manifest.yml"
+    manifest.parent.mkdir()
+    manifest.write_text(
+        "version: 1\nagents:\n  - id: fixture\n    source: fixture.md\n    description: Fixture.\n"
+    )
+    (manifest.parent / "fixture.md").write_text("Fixture instructions.\n")
+    return app, workspace / "worktrees/app/fix"
+
+
+def run_worktree(*args, call_t3=None):
+    from scripts.ai_skills_lib.checkouts import worktree_main
+
+    return worktree_main(list(args), call_t3=call_t3)
+
+
+def create(*, base="main"):
+    return run_worktree("create", "test workspace", "app", "fix", "--base", base)
+
+
+def remove(*, call_t3=None, confirmation="--confirm-standalone-idle"):
+    return run_worktree("remove", "test workspace", "app", "fix", confirmation,
+                        call_t3=call_t3)
+
+
+@pytest.mark.parametrize(("position", "value"), [
+    (0, ".."), (1, "/app"), (2, "../fix"), (2, "nested/fix"),
+    (2, "-fix"), (2, "fix\\task"),
+])
+def test_create_rejects_unsafe_identifiers(lifecycle, capsys, position, value):
+    ids = ["test workspace", "app", "fix"]
+    ids[position] = value
+
+    assert run_worktree("create", "--base", "main", "--", *ids) == 2
+    assert "safe path segment" in capsys.readouterr().err
+    assert not lifecycle[1].parent.exists()
+
+
+@pytest.mark.parametrize("problem", ["unborn", "base", "branch", "directory", "symlink"])
+def test_create_refuses_unavailable_base_or_occupied_destination(lifecycle, capsys, problem):
+    app, task = lifecycle
+    base = "main"
+    if problem == "unborn":
+        app.rename(app.with_name("old-app"))
+        git(app.parent, "init", "-b", "main", app.name)
+    elif problem == "base":
+        base = "missing"
+    elif problem == "branch":
+        git(app, "branch", "fix")
+    else:
+        task.parent.mkdir()
+        if problem == "directory":
+            task.mkdir()
+        else:
+            task.symlink_to(task.with_name("missing"))
+    before = git(app, "worktree", "list", "--porcelain")
+
+    assert create(base=base) == 2
+    assert {"unborn": "base", "base": "base", "branch": "branch",
+            "directory": "occupied", "symlink": "occupied"}[problem] in capsys.readouterr().err
+    assert git(app, "worktree", "list", "--porcelain") == before
+    assert task.is_symlink() == (problem == "symlink")
+    assert task.exists() == (problem == "directory")
+
+
+def test_create_and_remove_from_an_unrelated_directory(lifecycle, workspace, monkeypatch):
+    app, task = lifecycle
+    outside = add_worktree(app, workspace.parents[2] / "unrelated")
+    script = Path(__file__).resolve().parents[1] / "scripts/worktree"
+    monkeypatch.chdir(outside)
+
+    result = subprocess.run([script, "create", workspace.name, "app", task.name, "--base", "main"],
+                            capture_output=True, text=True)
+    assert (result.returncode, result.stdout, result.stderr) == (0, f"{task}\n", "")
+    assert git(task, "status", "--porcelain") == ""
+    assert (task / ".agents/skills/demo").is_symlink()
+    exclude = app / ".git/info/exclude"
+    expected = exclude.read_bytes()
+    assert b"/.agents/skills/demo" in expected
+    assert remove() == 0
+    assert not task.exists()
+    assert git(app, "branch", "--list", "fix").strip() == "fix"
+    assert outside.exists()
+    assert exclude.read_bytes() == expected
+    assert (app / ".agents/skills/demo").is_symlink()
+    assert str(task.relative_to(workspace.parents[1])) not in (
+        workspace.parents[1] / ".sync/receipt.json"
+    ).read_text()
+
+
+def test_create_reports_setup_failure_and_leaves_existing_worktrees(lifecycle, workspace, capsys):
+    app, task = lifecycle
+    outside = add_worktree(app, workspace.parents[2] / "unrelated")
+    (app / ".agents").mkdir()
+    (app / ".agents/skills").symlink_to(outside, target_is_directory=True)
+    git(app, "branch", "keep")
+    previous = git(app, "rev-parse", "keep")
+
+    assert create() == 2
+
+    output = capsys.readouterr()
+    assert not output.out
+    assert str(task) in output.err
+    assert task in discover_checkouts(workspace)["app"].worktrees
+    assert git(app, "rev-parse", "keep") == previous
+    assert outside.exists()
+    assert not (outside / "demo").exists()
+
+
+@pytest.mark.parametrize("problem", ["dirty", "staged", "ignored", "modified-output", "locked",
+                                     "unregistered", "unconfirmed", "local-activity",
+                                     "hidden-change", "missing-lsof"])
+def test_remove_refuses_unsafe_checkout(lifecycle, capsys, monkeypatch, problem):
+    app, task = lifecycle
+    assert create() == 0
+    local = task / "local"
+    if problem in {"dirty", "staged", "ignored"}:
+        local.write_text("keep me")
+    if problem == "staged":
+        git(task, "add", "local")
+    if problem == "ignored":
+        with (app / ".git/info/exclude").open("a") as exclude:
+            exclude.write("/local\n")
+    if problem == "modified-output":
+        output = task / ".agents/skills/demo"
+        output.unlink()
+        output.symlink_to("user-link")
+    if problem == "hidden-change":
+        git(task, "update-index", "--assume-unchanged", "tracked")
+        (task / "tracked").write_text("user change\n")
+        assert git(task, "status", "--porcelain") == ""
+    if problem == "missing-lsof":
+        from scripts.ai_skills_lib import checkouts
+
+        run = subprocess.run
+
+        def without_lsof(args, **kwargs):
+            if args[0] == "lsof":
+                raise FileNotFoundError("lsof unavailable")
+            return run(args, **kwargs)
+
+        monkeypatch.setattr(checkouts.subprocess, "run", without_lsof)
+    if problem == "locked":
+        git(app, "worktree", "lock", str(task))
+    if problem == "unregistered":
+        (task / ".git").unlink()
+
+    if problem == "local-activity":
+        with subprocess.Popen(["cat"], cwd=task, stdin=subprocess.PIPE) as process:
+            try:
+                assert remove() == 2
+            finally:
+                process.terminate()
+    elif problem == "unconfirmed":
+        assert run_worktree("remove", "test workspace", "app", "fix") == 2
+    else:
+        assert remove() == 2
+
+    assert task.exists()
+    assert (task / ".claude/skills/demo").is_symlink()
+    assert {"dirty": "changes", "staged": "changes", "ignored": "ignored",
+            "modified-output": "modified installation", "locked": "locked",
+            "unregistered": "registered", "unconfirmed": "confirmation",
+            "local-activity": "local activity", "hidden-change": "hidden index entries",
+            "missing-lsof": "local activity is unknown"}[problem] in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("evidence", "expected"), [
+    ("active-child", "active"), ("missing-path", "unknown"), ("cursor-loop", "unknown"),
+    ("unavailable", "unknown"), ("standalone-override", "active"), ("settled", None),
+])
+def test_remove_uses_paginated_t3_details(lifecycle, capsys, evidence, expected):
+    app, task = lifecycle
+    assert create() == 0
+    alias = app.parent / "alias"
+    alias.symlink_to(app)
+    worktree_alias = task.with_name("alias")
+    worktree_alias.symlink_to(task)
+    calls = []
+
+    def call(tool, args):
+        calls.append((tool, args))
+        if tool == "t3_project_list":
+            if not args:
+                return {"projects": [], "nextCursor": 1}
+            return {"projects": [{"id": "p", "workspaceRoot": str(alias)}], "nextCursor": None}
+        if tool == "t3_thread_list":
+            assert args["projectId"] == "p"
+            assert args["includeSubagents"] is True
+            if "cursor" not in args or evidence == "cursor-loop":
+                return {"threads": [{"threadId": "parent"}], "nextCursor": 1, "total": 2}
+            return {"threads": [{"threadId": "child"}], "nextCursor": None, "total": 2}
+        assert tool == "t3_thread_read"
+        thread_id = args["threadId"]
+        if thread_id == "parent":
+            return {"thread": {"threadId": thread_id, "projectId": "p",
+                               "worktreePath": None, "settled": False, "activeRunId": None}}
+        if evidence == "unavailable":
+            raise OSError("Unavailable")
+        detail = {"threadId": thread_id, "projectId": "p",
+                  "settled": evidence == "settled", "activeRunId": None}
+        if evidence != "missing-path":
+            detail["worktreePath"] = str(worktree_alias)
+        return {"thread": detail}
+
+    confirmation = ("--confirm-standalone-idle" if evidence == "standalone-override"
+                    else "--confirm-no-external-sessions")
+    result = remove(call_t3=call, confirmation=confirmation)
+    assert result == (0 if expected is None else 2)
+    assert task.exists() == bool(expected)
+    if expected:
+        assert expected in capsys.readouterr().err
+        assert (task / ".agents/skills/demo").is_symlink()
+    assert ("t3_project_list", {"cursor": 1}) in calls

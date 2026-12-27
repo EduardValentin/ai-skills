@@ -277,6 +277,25 @@ def compare_exclude(
     return digest, paths - previous_paths
 
 
+def plan_receipt(path: Path, before: Entry | None, outputs: dict, excludes: dict,
+                 changes: list[Change]) -> None:
+    if before or outputs or excludes:
+        data = {"outputs": outputs, "excludes": excludes}
+        content = (json.dumps(data, sort_keys=True, indent=2) + "\n").encode("utf-8")
+        plan_change(changes, path, before, content)
+
+
+def plan_checkout_removal(root: Path, checkout: Path) -> tuple[list[Change], list[Change]]:
+    receipt = installation_directory(root, ".sync") / "receipt.json"
+    before = read_entry(receipt)
+    outputs, excludes = load_receipt(receipt, before)
+    generated = []
+    compare_outputs(root, checkout, NativeInstall({}, {}), outputs, generated)
+    changes = []
+    plan_receipt(receipt, before, outputs, excludes, changes)
+    return generated, changes
+
+
 def compare_install(root: Path, repositories: Mapping[Path, Mapping[Path, NativeInstall]]) -> list[Change]:
     receipt = installation_directory(root, ".sync") / "receipt.json"
     before = read_entry(receipt)
@@ -297,10 +316,7 @@ def compare_install(root: Path, repositories: Mapping[Path, Mapping[Path, Native
             excludes.pop(name, None)
         else:
             excludes[name] = digest
-    if before or outputs or excludes:
-        data = {"outputs": outputs, "excludes": excludes}
-        content = (json.dumps(data, sort_keys=True, indent=2) + "\n").encode("utf-8")
-        plan_change(changes, receipt, before, content)
+    plan_receipt(receipt, before, outputs, excludes, changes)
     return changes
 
 
