@@ -258,12 +258,17 @@ def generated_notice(agent: NativeAgent) -> str:
     )
 
 
-def render_codex(agent: NativeAgent) -> str:
+def render_codex(agent: NativeAgent, *, skill_root: Path | None = None) -> str:
     body = read_agent_body(agent)
     lines = [
         f"# {generated_notice(agent)}",
         'developer_instructions = ' + toml_string(body),
     ]
+    if skill_root is not None:
+        lines.extend([
+            f"name = {toml_string(agent.agent_id)}",
+            f"description = {toml_string(agent.description)}",
+        ])
     for key in ("model", "model_reasoning_effort", "sandbox_mode"):
         if key in agent.codex:
             lines.append(f"{key} = {toml_value(agent.codex[key])}")
@@ -272,7 +277,8 @@ def render_codex(agent: NativeAgent) -> str:
 
     preload_skills = [*agent.preload_skills, *agent.codex.get("preload_skills", [])]
     for skill_name in preload_skills:
-        skill_path = Path.home() / ".agents" / "skills" / skill_name / "SKILL.md"
+        root = skill_root if skill_root is not None else Path.home() / ".agents" / "skills"
+        skill_path = root / skill_name / "SKILL.md"
         lines.extend([
             "",
             "[[skills.config]]",
