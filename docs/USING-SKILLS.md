@@ -99,6 +99,59 @@ Use command filters when only selected manifest agents should be synchronized.
 The repository copy is canonical. Do not edit an installed skill or generated
 agent copy because a later install or sync can replace it.
 
+## Managed Workspace Compatibility
+
+Discovery was tested on macOS with Codex CLI 0.180.0, Claude Code 2.1.358,
+and T3 Code 0.1.17. The disposable workspace contained two Git repositories
+and a linked worktree for each. All four checkouts had local links for the
+same fixture skill and native agent. One repository had only `AGENTS.md`.
+The other had both `AGENTS.md` and its own `CLAUDE.md`.
+
+### Terminal discovery
+
+In a trusted Codex checkout under the workspace's `workspace.yml`, pass the
+root override on each managed launch:
+
+```sh
+codex -c 'project_root_markers=["workspace.yml"]'
+```
+
+In all four checkouts, `codex debug prompt-input` with that override showed
+one copy each of the workspace guidance and repository `AGENTS.md`, the
+linked skill, and the linked agent's name. It showed no outer authoring
+rules. Without the override, the repository rules and local entries were
+still visible and workspace guidance was absent.
+
+Claude's loopback API requests showed one copy of the workspace guidance
+and listed both local entries in all four checkouts. Selecting the agent with
+`--agent` also loaded its body. The workspace's `CLAUDE.md` linked to its
+`AGENTS.md`. This layout had two compatibility failures:
+
+- The repository with its own `CLAUDE.md` contributed that file once. The
+  `AGENTS.md`-only repository contributed no repository rules, even after the
+  outer repository's `CLAUDE.md` was removed while the workspace link remained.
+- With both parent files present, the outer repository's `CLAUDE.md` authoring
+  rules appeared in every product checkout.
+
+### T3 Code discovery
+
+- On a disposable loopback server, external MCP initialization required OAuth.
+  An unauthenticated request and a host bearer from `t3 auth session issue`
+  both returned HTTP 401. With a locally approved OAuth grant, the client
+  listed and created a fixture project, then wrote and read back a
+  project-scoped MCP entry. See the [T3 external MCP guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/outside-agents.md).
+- T3 passed the Codex root override to the configured provider instance's
+  probe process. The second instance received no override. Use a dedicated
+  provider instance for managed launches. Project-level narrowing of launch
+  arguments and prompt discovery in a T3 child in a linked worktree remain
+  unverified.
+- With Workflows enabled, T3 discovered and completed a code-only fixture
+  from `<base-dir>/workflows/` under an explicit `--base-dir`. See the
+  [T3 workflow guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/workflows.md).
+
+Keep portable workspace sync independent of the T3 integration. The terminal
+results establish CLI discovery only.
+
 ## Next Steps
 
 - Read [Creating skills](CREATING-SKILLS.md) to add or change a skill.
