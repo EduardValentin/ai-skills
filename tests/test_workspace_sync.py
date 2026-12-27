@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts import sync_native_agents
+from scripts.ai_skills_lib import install, workspace
+
+CONFIG = "skills: [demo]\nagents: [helper]\n"
+SKILL = Path(".agents/skills/demo")
+CLAUDE_SKILL = Path(".claude/skills/demo")
+AGENT = Path(".codex/agents/helper.toml")
+
+
+def git(path, *args):
+    return subprocess.run(
+        ["git", "-C", str(path), "-c", "core.hooksPath=/dev/null", *args],
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stdout
+
+
+@pytest.fixture
+def checkout(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    home = root / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    outer = root / "outer"
+    outer.mkdir()
+    monkeypatch.setenv("AI_SKILLS_REPO", str(outer))
+    git(outer, "init")
+    git(outer, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+        "commit", "--allow-empty", "-m", "Seed fixture")
+    source = outer / "skills/demo/demo"
+    source.mkdir(parents=True)
+    (source / "SKILL.md").touch()
+    selected = outer / "workspaces/demo"
+    (selected / "projects").mkdir(parents=True)
+    (selected / "workspace.yml").write_text(CONFIG)
+    git(selected, "clone", "--local", str(outer), "projects/app")
+    git(selected, "clone", "--local", str(outer), "projects/infra")
+    app = selected / "projects/app"
+    linked = selected / "worktrees/app/fix"
+    git(app, "worktree", "add", "--detach", str(linked))
+    agent = sync_native_agents.NativeAgent("helper", Path("helper.md"), "Helper.", (), (), {}, {})
+    monkeypatch.setattr(workspace, "load_agents", lambda: [agent])
+    monkeypatch.setattr(sync_native_agents, "read_agent_body", lambda _: "Synthetic instructions.\n")
+    return outer, selected, app, linked
+
+
+def sync(*args):
+    return workspace.sync_main(list(args))
+
+
+def test_check_apply_and_repeat_with_exact_shared_exclusions(checkout):
+    outer, selected, app, linked = checkout
+    exclude = app / ".git/info/exclude"
+    original = b"# keep CRLF\r\n/unmanaged-cache\r\n# no trailing newline"
+    exclude.write_bytes(original)
+    sibling = linked / SKILL.parent / "personal"
+    sibling.parent.mkdir(parents=True)
+    sibling.touch()
+
+    assert sync("--check") == 1
+    assert not (outer / ".sync").exists()
+    assert not (app / SKILL.parent).exists()
+    assert exclude.read_bytes() == original
+    assert sync() == 0
+    assert (app / SKILL).is_symlink()
+    assert (linked / SKILL).is_symlink()
+    assert (linked / AGENT).is_file()
+    assert (selected / "projects/infra" / SKILL).is_symlink()
+    rules = exclude.read_bytes()
+    assert original in rules
+    assert rules.count(b"/.agents/skills/demo\r\n") == 1
+    assert not rules.replace(b"\r\n", b"").count(b"\n")
+    assert git(app, "status", "--porcelain") == ""
+    assert git(linked, "status", "--porcelain", "--untracked-files=all") == (
+        "?? .agents/skills/personal\n"
+    )
+    receipt, = (outer / ".sync").glob("*.json")
+    assert str(outer) not in receipt.read_text()
+    paths = [exclude, app / AGENT, linked / SKILL, receipt]
+    snapshots = [path.lstat() for path in paths]
+    assert sync("--check") == sync() == 0
+    assert [path.lstat().st_ino for path in paths] == [stat.st_ino for stat in snapshots]
+
+    (selected / "workspace.yml").write_text("{}\n")
+    assert sync() == 0
+    assert exclude.read_bytes() == original
+    assert sibling.is_file()
+    assert not (linked / SKILL).is_symlink()
+    assert not (app / AGENT).exists()
+    assert sync("--check") == 0
+
+
+def test_repairs_missing_link(checkout):
+    _, _, app, _ = checkout
+    assert sync() == 0
+    path = app / SKILL
+    target = os.readlink(path)
+    path.unlink()
+
+    assert sync("--check") == 1
+    assert not path.is_symlink()
+    assert sync() == 0
+    assert os.readlink(path) == target
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_preserves_modified_generated_file_before_any_write(checkout, capsys, stale):
+    _, selected, app, linked = checkout
+    assert sync() == 0
+    (app / AGENT).write_text("personal edit")
+    (linked / SKILL).unlink()
+    if stale:
+        (selected / "workspace.yml").write_text("{}\n")
+
+    assert sync("--check") == sync() == 2
+    assert str(app / AGENT) in capsys.readouterr().err
+    assert (app / AGENT).read_text() == "personal edit"
+    assert not (linked / SKILL).is_symlink()
+    assert (app / SKILL).is_symlink()
+
+
+@pytest.mark.parametrize("same_target", [True, False])
+def test_preserves_unmanaged_links_even_with_the_same_target_or_a_broken_target(
+    checkout, same_target
+):
+    outer, _, app, linked = checkout
+    path = linked / SKILL
+    path.parent.mkdir(parents=True)
+    source = outer / "skills/demo/demo" if same_target else outer / "absent"
+    target = os.path.relpath(source, path.parent)
+    path.symlink_to(target)
+
+    assert sync("--check") == sync() == 2
+    assert os.readlink(path) == target
+    assert not (app / SKILL.parent).exists()
+    assert not (outer / ".sync").exists()
+
+
+def test_removes_owned_broken_link_and_already_missing_stale_entry(checkout):
+    outer, selected, app, _ = checkout
+    assert sync() == 0
+    (outer / "skills/demo/demo").rename(outer / "removed-skill")
+    (app / CLAUDE_SKILL).unlink()
+    (selected / "workspace.yml").write_text("{}\n")
+
+    assert (app / SKILL).is_symlink()
+    assert not (app / SKILL).exists()
+    assert sync() == 0
+    assert not (app / SKILL).is_symlink()
+    assert not (app / CLAUDE_SKILL).is_symlink()
+    assert sync("--check") == 0
+
+
+def test_rejects_tracked_destination_in_linked_index_even_if_missing(checkout, capsys):
+    outer, _, app, linked = checkout
+    destination = linked / AGENT
+    destination.parent.mkdir(parents=True)
+    destination.touch()
+    git(linked, "add", str(AGENT))
+    destination.unlink()
+
+    assert sync("--check") == sync() == 2
+    assert "tracked" in capsys.readouterr().err
+    assert not (app / SKILL.parent).exists()
+    assert not (outer / ".sync").exists()
+
+
+def test_rejects_ineffective_exclusion_in_linked_checkout(checkout, capsys):
+    outer, _, app, linked = checkout
+    rules = linked / ".gitignore"
+    original = b"# keep\n!/.agents/skills/demo\n"
+    rules.write_bytes(original)
+    git(linked, "add", ".gitignore")
+
+    assert sync("--check") == sync() == 2
+    assert "exclusion" in capsys.readouterr().err
+    assert rules.read_bytes() == original
+    assert not (app / SKILL.parent).exists()
+    assert not (outer / ".sync").exists()
+
+
+@pytest.mark.parametrize("edit_during_failure", [False, True])
+def test_rolls_back_first_link_after_a_failed_write(checkout, monkeypatch, edit_during_failure):
+    outer, _, app, _ = checkout
+    original = install.replace_entry
+    written = []
+
+    def fail_after_one(path, before, after):
+        if written and after is not None:
+            if edit_during_failure:
+                written[0].unlink()
+                written[0].write_text("concurrent edit")
+            raise OSError("injected failure")
+        result = original(path, before, after)
+        if after is not None:
+            assert path.is_symlink()
+            written.append(path)
+        return result
+
+    exclude = app / ".git/info/exclude"
+    rules = exclude.read_bytes()
+    monkeypatch.setattr(install, "replace_entry", fail_after_one)
+    assert sync() == 2
+    assert len(written) == 1
+    assert exclude.read_bytes() == rules
+    assert not (outer / ".sync").exists()
+    if edit_during_failure:
+        assert written[0].read_text() == "concurrent edit"
+    else:
+        assert not written[0].is_symlink()
+        assert not (app / SKILL.parent).exists()
+
+
+def test_updates_owned_native_outputs_and_preserves_unmanaged_exclude_lines(checkout, monkeypatch):
+    outer, _, app, linked = checkout
+    assert sync() == 0
+    exclude = app / ".git/info/exclude"
+    unrelated = b"# personal edit\r\n/other-cache"
+    exclude.write_bytes(exclude.read_bytes() + unrelated)
+    assert sync("--check") == 0
+
+    new_source = outer / "skills/relocated/demo"
+    new_source.parent.mkdir()
+    (outer / "skills/demo/demo").rename(new_source)
+    monkeypatch.setattr(sync_native_agents, "read_agent_body", lambda _: "Revised instructions.\n")
+
+    assert sync("--check") == 1
+    assert sync() == 0
+    assert (app / SKILL).resolve() == (linked / SKILL).resolve() == new_source
+    assert "Revised instructions." in (app / AGENT).read_text()
+    assert exclude.read_bytes().endswith(unrelated)
+    assert sync("--check") == 0
+
+
+def test_rejects_modified_exclude_block_before_removing_stale_install(checkout, capsys):
+    _, selected, app, _ = checkout
+    assert sync() == 0
+    exclude = app / ".git/info/exclude"
+    edited = exclude.read_bytes().replace(b"/.agents/skills/demo", b"/.agents/skills/personal")
+    exclude.write_bytes(edited)
+    (selected / "workspace.yml").write_text("{}\n")
+
+    assert sync("--check") == sync() == 2
+    assert "modified sync block" in capsys.readouterr().err
+    assert (app / SKILL).is_symlink()
+    assert exclude.read_bytes() == edited
+
+
+def test_failed_receipt_write_restores_existing_outputs_and_excludes(checkout, monkeypatch):
+    outer, selected, app, _ = checkout
+    assert sync() == 0
+    exclude = app / ".git/info/exclude"
+    rules = exclude.read_bytes()
+    target = os.readlink(app / SKILL)
+    agent = (app / AGENT).read_bytes()
+    receipt, = (outer / ".sync").glob("*.json")
+    records = receipt.read_bytes()
+    (selected / "workspace.yml").write_text("{}\n")
+    original = install.replace_entry
+
+    def fail_receipt(path, before, content, **kwargs):
+        if path == receipt:
+            raise OSError("injected receipt write failure")
+        return original(path, before, content, **kwargs)
+
+    monkeypatch.setattr(install, "replace_entry", fail_receipt)
+
+    assert sync() == 2
+    assert receipt.read_bytes() == records
+    assert exclude.read_bytes() == rules
+    assert os.readlink(app / SKILL) == target
+    assert (app / AGENT).read_bytes() == agent

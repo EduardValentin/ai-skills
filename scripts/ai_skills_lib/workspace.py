@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
+import fcntl
+import os
 import re
+import subprocess
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -11,6 +15,9 @@ from urllib.parse import parse_qsl, urlsplit
 import yaml
 
 from scripts.sync_native_agents import ManifestLoader, NativeAgent, load_agents, repo_root
+
+from .checkouts import discover_checkouts
+from .install import apply_install, compare_install, installation_directory, plan_native_install
 
 
 SELECTIONS = ("skills", "agents", "workflows", "required_plugins")
@@ -216,22 +223,75 @@ def validate_workspace(
             raise ValueError(f"project {project}: {error}") from None
 
 
-def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
-    skill_ids = set()
+def skill_catalog(root: Path) -> dict[str, Path]:
+    skills = {}
     for skill in sorted(root.glob("skills/*/*/SKILL.md")):
         skill_id = skill.parent.name
-        if skill_id in skill_ids:
+        if skill_id in skills:
             raise ValueError(f"duplicate canonical skill ID: {skill_id}")
-        skill_ids.add(skill_id)
+        skills[skill_id] = skill.parent
+    return skills
+
+
+def validated_workspaces(root: Path, agents: list[NativeAgent], skills: dict[str, Path]):
     workflow_names = {path.stem for path in root.glob("workflows/*.ts") if path.is_file()}
     agents_by_id = {agent.agent_id: agent for agent in agents}
     for path in sorted(root.glob("workspaces/*/workspace.yml")):
         config = load_workspace(path)
         try:
             validate_project_name(path.parent.name)
-            validate_workspace(config, skill_ids=skill_ids, agents=agents_by_id, workflow_names=workflow_names)
+            validate_workspace(config, skill_ids=skills.keys(), agents=agents_by_id, workflow_names=workflow_names)
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from None
+        yield path.parent, config
+
+
+def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
+    for _ in validated_workspaces(root, agents, skill_catalog(root)):
+        pass
+
+
+def plan_repositories(root: Path) -> dict:
+    skills = skill_catalog(root)
+    agents = load_agents()
+    agents_by_id = {agent.agent_id: agent for agent in agents}
+    repositories = {}
+    for directory, config in validated_workspaces(root, agents, skills):
+        installation_directory(root, str(directory.relative_to(root)))
+        for project, discovered in discover_checkouts(directory).items():
+            selected = resolve(config, project)
+            selected_skills = {key: skills[key] for key in selected["skills"]}
+            selected_agents = [agents_by_id[key] for key in selected["agents"]]
+            checkouts = repositories.setdefault(discovered.exclude, {})
+            for checkout in (discovered.clone, *discovered.worktrees):
+                checkouts[checkout] = plan_native_install(checkout, selected_skills, selected_agents)
+    return repositories
+
+
+def sync_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="scripts/sync", description="Sync native workspace installations.")
+    parser.add_argument("--check", action="store_true", help="Report changes without writing them.")
+    args = parser.parse_args(argv)
+    try:
+        root = repo_root()
+        lock = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH if args.check else fcntl.LOCK_EX)
+            changes = compare_install(root, plan_repositories(root))
+            if args.check:
+                for change in changes:
+                    print(f"Sync needed: {change.path.relative_to(root)}")
+                return int(bool(changes))
+            apply_install(root, changes)
+        finally:
+            os.close(lock)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(error, file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("Sync interrupted", file=sys.stderr)
+        return 2
+    return 0
 
 
 def main() -> int:
