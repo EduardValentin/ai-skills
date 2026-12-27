@@ -18,6 +18,7 @@ PROJECT_FIELDS = {*SELECTIONS, "mcps"}
 MCP_FIELDS = {"command", "args", "env", "url", "headers", "oauth", "enabled"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]*")
 PROJECT_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._ -]*[A-Za-z0-9_-])?")
+URL_START = re.compile(r"(?:[a-z][a-z0-9+.-]*:)?//", re.IGNORECASE)
 ENV_REFERENCE = re.compile(r"(?:Bearer |Basic )?\$\{[A-Za-z_][A-Za-z0-9_]*\}")
 
 
@@ -83,19 +84,23 @@ def require_reference(value) -> None:
         raise ValueError("MCP credentials must use environment or stored credential references")
 
 
+def validate_mcp_url(value: str) -> None:
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        raise ValueError("MCP url is invalid") from None
+    if url.username is not None or any(
+        credential_field(key) for key, _ in parse_qsl(url.query, keep_blank_values=True)
+    ):
+        raise ValueError("MCP credentials must be supplied through references outside the URL")
+
+
 def validate_mcp_fields(server: dict) -> None:
     for field in ("command", "url"):
         if field in server and (not isinstance(server[field], str) or not server[field].strip()):
             raise ValueError(f"MCP {field} must be a non-empty string")
     if "url" in server:
-        try:
-            url = urlsplit(server["url"])
-        except ValueError:
-            raise ValueError("MCP url is invalid") from None
-        if url.username is not None or any(
-            credential_field(key) for key, _ in parse_qsl(url.query, keep_blank_values=True)
-        ):
-            raise ValueError("MCP credentials must be supplied through references outside the URL")
+        validate_mcp_url(server["url"])
 
     if "enabled" in server and type(server["enabled"]) is not bool:
         raise ValueError("MCP enabled must be a boolean")
@@ -103,7 +108,12 @@ def validate_mcp_fields(server: dict) -> None:
     if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
         raise ValueError("MCP args must be a list of strings")
     for index, arg in enumerate(args):
+        if URL_START.match(arg.strip()):
+            validate_mcp_url(arg.strip())
+            continue
         option, equals, value = arg.partition("=")
+        if equals and URL_START.match(value.strip()):
+            validate_mcp_url(value.strip())
         if (equals or option.startswith("-")) and credential_field(option):
             next_value = args[index + 1] if index + 1 < len(args) else None
             require_reference(value if equals else next_value)

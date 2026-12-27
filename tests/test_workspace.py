@@ -114,6 +114,10 @@ def test_mcp_credential_references_are_kept():
         {"url": "https://example.invalid", "oauth": {"clientId": "public", "clientSecret": "literal-credential"}},
         {"url": "https://user:literal-credential@example.invalid"},
         {"url": "https://example.invalid/mcp?access_token=literal-credential"},
+        {"command": "run", "args": ["https://user:literal-credential@example.invalid"]},
+        {"command": "run", "args": ["--endpoint", "https://example.invalid?access_token=literal-credential"]},
+        {"command": "run", "args": ["--endpoint=https://user:literal-credential@example.invalid"]},
+        {"command": "run", "args": ["--endpoint=https://example.invalid?mode=test&access_token=literal-credential"]},
         {"command": "run", "env": {"TOKEN": {"stored": False}}},
     ],
 )
@@ -121,6 +125,15 @@ def test_mcp_rejects_literal_credentials_without_echoing_them(server):
     with pytest.raises(ValueError, match="credential") as error:
         resolve({"mcps": {"server": server}}, "app")
     assert "literal-credential" not in str(error.value)
+
+
+def test_mcp_keeps_urls_without_credentials_in_arguments():
+    args = [
+        "https://example.invalid/mcp?mode=test",
+        "--endpoint=https://example.invalid/mcp?mode=test",
+    ]
+    config = {"mcps": {"server": {"command": "run", "args": args}}}
+    assert resolve(config, "app")["mcps"]["server"]["args"] == args
 
 
 @pytest.fixture
