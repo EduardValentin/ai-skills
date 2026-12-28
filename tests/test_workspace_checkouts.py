@@ -538,3 +538,57 @@ def test_remove_preserves_ignored_file_created_during_marker_write(lifecycle, ca
     assert (task / "local.txt").read_text() == "keep this content"
     assert str(task) in git(app, "worktree", "list", "--porcelain")
     assert not task.with_name(".retiring-fix").exists()
+
+
+@pytest.mark.parametrize("resume_at", ["marker", "move"])
+def test_remove_restores_checkout_when_t3_thread_resumes(
+    lifecycle, capsys, monkeypatch, resume_at,
+):
+    from scripts.ai_skills_lib import checkouts, install
+
+    app, task = lifecycle
+    assert create() == 0
+    resumed = False
+    reads = 0
+
+    def call(tool, args):
+        nonlocal reads
+        if tool == "t3_project_list":
+            return {"projects": [{"id": "p", "workspaceRoot": str(app)}], "nextCursor": None}
+        if tool == "t3_thread_list":
+            return {"threads": [{"threadId": "thread", "projectId": "p"}],
+                    "nextCursor": None, "total": 1}
+        assert tool == "t3_thread_read"
+        reads += 1
+        return {"thread": {"threadId": "thread", "projectId": "p",
+                           "status": "running" if resumed else "idle",
+                           "settled": not resumed, "worktreePath": str(task)}}
+
+    if resume_at == "marker":
+        apply = install.apply_install
+
+        def resume_after_marker(root, changes):
+            nonlocal resumed
+            result = apply(root, changes)
+            if any("worktree-removals" in change.path.parts for change in changes):
+                resumed = True
+            return result
+
+        monkeypatch.setattr(install, "apply_install", resume_after_marker)
+    else:
+        git_call = checkouts.git
+
+        def resume_after_move(path, *args, **kwargs):
+            nonlocal resumed
+            result = git_call(path, *args, **kwargs)
+            if args[:2] == ("worktree", "move"):
+                resumed = True
+            return result
+
+        monkeypatch.setattr(checkouts, "git", resume_after_move)
+    assert remove(call_t3=call, confirmation="--confirm-no-external-sessions") == 2
+    assert "active T3 session" in capsys.readouterr().err
+    assert reads >= 2
+    assert (task / "tracked").is_file()
+    assert str(task) in git(app, "worktree", "list", "--porcelain")
+    assert not task.with_name(".retiring-fix").exists()

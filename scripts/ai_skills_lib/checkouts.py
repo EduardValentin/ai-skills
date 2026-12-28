@@ -208,11 +208,11 @@ def canonical_t3_path(value: str) -> Path:
     return path.resolve()
 
 
-def has_unsettled_t3_thread(call: T3Call, clone: Path, checkout: Path) -> bool:
+def has_unsettled_t3_thread(call: T3Call, clone: Path, *checkouts: Path) -> bool:
     active_statuses = {"preparing", "queued", "starting", "running", "waiting"}
     for project in t3_records(call, "t3_project_list", "projects", "id"):
         project_root = canonical_t3_path(project["workspaceRoot"])
-        if project_root not in {clone, checkout}:
+        if project_root not in {clone, *checkouts}:
             continue
         project_id = project["id"]
         threads = t3_records(call, "t3_thread_list", "threads", "threadId", count_field="total",
@@ -228,7 +228,7 @@ def has_unsettled_t3_thread(call: T3Call, clone: Path, checkout: Path) -> bool:
                 raise ValueError("unverified T3 thread detail")
             path = detail["worktreePath"]
             thread_checkout = project_root if path is None else canonical_t3_path(path)
-            if thread_checkout == checkout and (
+            if thread_checkout in checkouts and (
                 not detail["settled"] or detail["status"] in active_statuses
                 or detail.get("activeRunId") is not None or detail.get("pendingBackgroundTasks")
             ):
@@ -236,9 +236,9 @@ def has_unsettled_t3_thread(call: T3Call, clone: Path, checkout: Path) -> bool:
     return False
 
 
-def check_t3_activity(call: T3Call, clone: Path, checkout: Path) -> None:
+def check_t3_activity(call: T3Call, clone: Path, checkout: Path, *aliases: Path) -> None:
     try:
-        active = has_unsettled_t3_thread(call, clone, checkout)
+        active = has_unsettled_t3_thread(call, clone, checkout, *aliases)
     except Exception:
         raise ValueError(f"T3 activity is unknown for {checkout}") from None
     if active:
@@ -350,12 +350,23 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
     if confirmation != required:
         flag = "--confirm-no-external-sessions" if uses_t3 else "--confirm-standalone-idle"
         raise ValueError(f"removal requires operator confirmation with {flag}")
-    if uses_t3 and call_t3 is None:
-        try:
-            with_client(root, lambda _environment, call: check_t3_activity(call, project.clone, task))
-        except T3Error:
-            raise ValueError(f"T3 activity is unknown for {task}") from None
-    check_local_activity(task)
+    def check_activity(local_path: Path, *, check_remote: bool = True) -> None:
+        check_local_activity(local_path)
+        if not check_remote:
+            return
+
+        def check_remote_activity(call: T3Call) -> None:
+            check_t3_activity(call, project.clone, task, local_path)
+
+        if call_t3 is not None:
+            check_remote_activity(call_t3)
+        elif uses_t3:
+            try:
+                with_client(root, lambda _environment, call: check_remote_activity(call))
+            except T3Error:
+                raise ValueError(f"T3 activity is unknown for {task}") from None
+
+    check_activity(task, check_remote=call_t3 is None)
 
     current = discover_checkouts(workspace).get(project.clone.name)
     if current is None or current.clone != project.clone:
@@ -370,12 +381,14 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
         pending = read_entry(marker)
         if pending is None or pending.content != marker_content:
             raise ValueError(f"could not verify pending worktree removal: {marker}")
+    check_activity(task)
     check_removable(current, task)
     staging.mkdir(mode=0o700)
     try:
         git(project.clone, "worktree", "move", "--", str(task), str(retired))
         if not is_linked_checkout(retired, git_path(project.clone, "--git-common-dir")):
             raise ValueError(f"staged worktree could not be verified: {retired}")
+        check_activity(retired)
         check_checkout_contents(retired, owned)
         for change in generated:
             path = retired / change.path.relative_to(task)
