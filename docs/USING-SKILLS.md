@@ -154,15 +154,21 @@ API at the same loopback origin as MCP. This includes an override set
 only on the server. Check and apply report an error if the server does
 not return an accessible directory or reports single-file mode.
 
-Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. Sync
-records custom directories there so it can require the read token until
-the last managed workflow is removed. If you synced a custom directory
-before this tracking was added, run sync with the read token once to
-record or clean up that installation. Sync checks ownership before
-replacing or removing files. Move an existing
-manually installed `development.ts` to a backup outside the watched
-directory before the first managed install. The managed file includes
-version 3 for unfinished runs and uses version 4 for new runs.
+Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. Run
+`scripts/sync t3` once with the workflow read token to verify the directory,
+even if no workflows are selected. This lets sync find an older custom
+installation while T3 still watches its directory. If T3 already moved
+away from a custom directory before sync tracked it, point the server
+back to that directory for an authenticated cleanup.
+
+Sync uses the server's current directory for selected workflows. It also
+checks earlier recorded directories for definitions it can remove, keeping
+files with unfinished runs in place. Keep the read token available until
+the last managed workflow has been removed. Sync checks ownership before
+replacing or removing files. Move an existing manually installed
+`development.ts` to a backup outside the watched directory before the
+first managed install. The managed file includes version 3 for unfinished
+runs and uses version 4 for new runs.
 
 New development runs verify the checkout and registered project, the
 project's workflow and role selections, and the selected roles' preloads.

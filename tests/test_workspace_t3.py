@@ -115,11 +115,16 @@ def test_relist_after_lost_create_read_only_check_and_repeat(tmp_path):
 
 
 def test_denied_t3_writes_leave_local_install_and_redact_error(checkout, monkeypatch, capsys):
-    _, selected, app, _ = checkout
+    root, selected, app, _ = checkout
     (selected / "workspace.yml").write_text("skills: [demo]\nprojects: {missing: {}}\n")
+    base = root.parent / "isolated-t3"
+    watched = base / "workflows"
+    watched.mkdir(parents=True)
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    workflow_connection(root, monkeypatch, read_token=False)
     client = FakeT3()
     client.deny = True
-    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture-environment", client))
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", client))
     assert workspace.sync_main(["t3"]) == 2
     assert (app / SKILL).is_symlink()
     captured = capsys.readouterr()
@@ -127,7 +132,11 @@ def test_denied_t3_writes_leave_local_install_and_redact_error(checkout, monkeyp
     assert "T3 sync: failed" in captured.err
     assert "fixture-bearer-secret" not in captured.out + captured.err
     client.deny = False
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(watched), "single": False})
+    workflow_connection(root, monkeypatch)
     assert workspace.sync_main(["t3"]) == 0
+    workflow_connection(root, monkeypatch, read_token=False)
     assert workspace.sync_main(["t3", "--check"]) == 0
     assert len(client.projects) == 2
 
@@ -574,6 +583,147 @@ def test_custom_workflow_deselection_requires_credentials_until_cleanup(
     assert workspace.sync_main(["t3"]) == 0
     assert not installed.exists()
     workflow_connection(root, monkeypatch, read_token=False)
+    assert workspace.sync_main(["t3", "--check"]) == 0
+
+
+def test_legacy_custom_workflow_cannot_be_skipped_without_a_read_token(
+    workflow_setup, monkeypatch, capsys
+):
+    root, selected, app, _, base, client, _ = workflow_setup
+    watched = base.parent / "legacy workflow files"
+    watched.mkdir()
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    workflow_connection(root, monkeypatch, read_token=False)
+    projects = {app: {"workflows": ["development"]}}
+    assert t3.sync_workflows(root, base, "fixture", projects, directory=watched, check=False) == 0
+    installed = watched / "development.ts"
+    locations = t3.workflow_locations(base, "fixture")
+    next(locations.iterdir()).unlink()
+    verified = locations.with_suffix(".verified")
+    (selected / "workspace.yml").write_text("skills: [demo]\n")
+
+    def call(tool, args):
+        if tool == "t3_workflow":
+            return {"runs": [], "more": False}
+        return client(tool, args)
+
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", call))
+    for options in (["--check"], []):
+        assert workspace.sync_main(["t3", *options]) == 2
+        assert "workflowReadToken" in capsys.readouterr().err
+        assert installed.is_file()
+        assert not verified.exists()
+
+    workflow_connection(root, monkeypatch)
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(watched), "single": False})
+    assert workspace.sync_main(["t3", "--check"]) == 1
+    assert installed.is_file()
+    assert not verified.exists()
+    assert workspace.sync_main(["t3"]) == 0
+    assert not installed.exists()
+    workflow_connection(root, monkeypatch, read_token=False)
+    assert workspace.sync_main(["t3", "--check"]) == 0
+
+
+@pytest.mark.parametrize("old_location", ["custom", "default", "home"])
+def test_workflow_deselection_cleans_previous_server_directory(
+    workflow_setup, monkeypatch, capsys, old_location
+):
+    root, selected, _, _, base, client, _ = workflow_setup
+    previous = {"custom": base.parent / "previous workflows",
+                "default": base / "workflows", "home": base}[old_location]
+    current = base.parent / "current workflows"
+    previous.mkdir(exist_ok=True)
+    current.mkdir()
+    watched = previous
+    unfinished = True
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    workflow_connection(root, monkeypatch)
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(watched), "single": False})
+
+    def call(tool, args):
+        if tool == "t3_workflow":
+            runs = [{"workflow": "development"}] if unfinished and args["status"] == "paused" else []
+            return {"runs": runs, "more": False}
+        return client(tool, args)
+
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", call))
+    assert workspace.sync_main(["t3"]) == 0
+    installed = previous / "development.ts"
+    original = installed.read_bytes()
+    receipt_root = base if old_location == "default" else previous
+    receipt = receipt_root / ".ai-skills" / f"{t3.digest('fixture')}.json"
+    locations = t3.workflow_locations(base, "fixture")
+    if old_location == "default":
+        next(locations.iterdir()).unlink()
+    unrelated = previous / "external.ts"
+    unrelated.write_text("external definition")
+
+    watched = current
+    (selected / "workspace.yml").write_text("skills: [demo]\n")
+    assert workspace.sync_main(["t3"]) == 0
+    assert installed.read_bytes() == original
+    assert receipt.is_file()
+
+    unfinished = False
+    assert workspace.sync_main(["t3", "--check"]) == 1
+    assert installed.read_bytes() == original
+    installed.write_text("external edit")
+    for options in (["--check"], []):
+        assert workspace.sync_main(["t3", *options]) == 2
+        assert "unmanaged or modified installation" in capsys.readouterr().err
+        assert receipt.is_file()
+        assert installed.read_text() == "external edit"
+    installed.write_bytes(original)
+
+    assert workspace.sync_main(["t3"]) == 0
+    assert not installed.exists()
+    assert not receipt.exists()
+    assert not locations.exists() or list(locations.iterdir()) == []
+    assert unrelated.read_text() == "external definition"
+    assert list(current.iterdir()) == []
+    workflow_connection(root, monkeypatch, read_token=False)
+    assert workspace.sync_main(["t3", "--check"]) == 0
+    assert workspace.sync_main(["t3"]) == 0
+
+
+def test_workflow_sync_moves_between_home_and_default_with_shared_receipt(
+    workflow_setup, monkeypatch, capsys
+):
+    root, _, _, _, base, client, _ = workflow_setup
+    default = base / "workflows"
+    default.mkdir()
+    watched = base
+    unfinished = True
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    workflow_connection(root, monkeypatch)
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(watched), "single": False})
+
+    def call(tool, args):
+        if tool == "t3_workflow":
+            runs = [{"workflow": "development"}] if unfinished and args["status"] == "paused" else []
+            return {"runs": runs, "more": False}
+        return client(tool, args)
+
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", call))
+    assert workspace.sync_main(["t3"]) == 0
+    assert workspace.sync_main(["t3", "--check"]) == 0
+    watched = default
+    for options in (["--check"], []):
+        assert workspace.sync_main(["t3", *options]) == 2
+        assert "unfinished workflows still use the shared ownership receipt" in capsys.readouterr().err
+        assert (base / "development.ts").is_file()
+        assert not (default / "development.ts").exists()
+
+    unfinished = False
+    assert workspace.sync_main(["t3", "--check"]) == 1
+    assert (base / "development.ts").is_file()
+    assert workspace.sync_main(["t3"]) == 0
+    assert not (base / "development.ts").exists()
+    assert (default / "development.ts").is_file()
     assert workspace.sync_main(["t3", "--check"]) == 0
 
 

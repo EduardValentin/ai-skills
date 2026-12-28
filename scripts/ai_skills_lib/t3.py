@@ -345,6 +345,24 @@ def workflow_locations(base: Path, environment: str) -> Path:
     return installation_directory(base, f".ai-skills/workflow-locations/{digest(environment)}")
 
 
+def recorded_workflow_directories(locations: Path) -> set[Path]:
+    directories = set()
+    for marker in locations.iterdir():
+        entry = read_entry(marker)
+        if entry is None:
+            continue
+        if not isinstance(entry.content, bytes):
+            raise T3Error(f"invalid workflow directory marker: {marker}")
+        directory = Path(os.fsdecode(entry.content))
+        if (not directory.is_absolute() or entry.content != os.fsencode(directory)
+                or marker.name != digest(str(directory))):
+            raise T3Error(f"invalid workflow directory marker: {marker}")
+        if not directory.is_dir() or directory.resolve() != directory:
+            raise T3Error(f"recorded workflow directory is inaccessible or changed: {directory}")
+        directories.add(directory)
+    return directories
+
+
 def sync_environment(root: Path, projects: dict[Path, dict], environment: str, call: T3Call,
                      *, check: bool) -> int:
     result = sync_projects(root, {clone: selected["mcps"] for clone, selected in projects.items()},
@@ -352,13 +370,46 @@ def sync_environment(root: Path, projects: dict[Path, dict], environment: str, c
     base = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").expanduser().resolve()
     try:
         locations = workflow_locations(base, environment)
-        required = (any(selected["workflows"] for selected in projects.values())
-                    or (base / ".ai-skills" / f"{digest(environment)}.json").exists()
-                    or (locations.exists() and any(locations.iterdir())))
+        verified = locations.with_suffix(".verified")
+        verification = b"workflow directory verified\n"
+        initialized = read_owned_output(verified, fingerprint(verification)) is not None
+        previous = recorded_workflow_directories(locations) if locations.is_dir() else set()
+        home_receipt = base / ".ai-skills" / f"{digest(environment)}.json"
+        home_entry = read_entry(home_receipt)
+        required = not initialized or bool(previous) or home_entry is not None or any(
+            selected["workflows"] for selected in projects.values()
+        )
         directory = workflow_directory(root, environment, required=required)
         if directory is None:
             return result
+
+        home_directories = {base, base / "workflows"}
+        if home_entry is not None and previous.isdisjoint(home_directories):
+            owned, _ = load_receipt(home_receipt, home_entry)
+            candidates = {location for location in home_directories
+                          if any(os.path.lexists(location / name) for name in owned)}
+            if len(candidates) > 1:
+                raise T3Error(f"ambiguous workflow ownership receipt: {home_receipt}")
+            previous.update(candidates or {base if directory == base else base / "workflows"})
+        stale = previous - {directory}
+        # The home directory itself and its default workflow subdirectory share a receipt.
+        if directory in home_directories and (shared := stale & home_directories):
+            old_directory, = shared
+            cleanup = sync_workflows(root, base, environment, {}, directory=old_directory, check=check, call=call)
+            if check and cleanup:
+                return max(result, cleanup)
+            if read_entry(home_receipt) is not None:
+                raise T3Error(f"unfinished workflows still use the shared ownership receipt: {old_directory}")
+            stale.remove(old_directory)
         workflows = sync_workflows(root, base, environment, projects, directory=directory, check=check, call=call)
+        for old_directory in sorted(stale):
+            cleanup = sync_workflows(root, base, environment, {}, directory=old_directory, check=check, call=call)
+            workflows = max(workflows, cleanup)
+        if not initialized:
+            if check:
+                workflows = 1
+            else:
+                apply_install(base, [Change(verified, None, verification)])
     except (OSError, ValueError) as error:
         print(f"T3 workflow sync: {error}", file=sys.stderr)
         return 2
@@ -377,12 +428,9 @@ def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path
         fcntl.flock(lock, fcntl.LOCK_SH if check else fcntl.LOCK_EX)
         entry = read_entry(receipt)
         owned, _ = load_receipt(receipt, entry)
-        marker = None
-        registered = None
+        marker = workflow_locations(base, environment) / digest(str(directory))
         marker_content = os.fsencode(directory)
-        if installation_root != base:
-            marker = workflow_locations(base, environment) / digest(str(directory))
-            registered = read_owned_output(marker, fingerprint(marker_content))
+        registered = read_owned_output(marker, fingerprint(marker_content))
         changes = []
         connection = os.environ.get(CONNECTION_FILE)
         binding = json.dumps({
@@ -405,16 +453,19 @@ def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path
                 content = None
                 owned.pop(name)
             plan_change(changes, target, before, content)
-        plan_receipt(receipt, entry, owned, {}, changes)
+        if owned:
+            plan_receipt(receipt, entry, owned, {}, changes)
+        else:
+            plan_change(changes, receipt, entry, None)
         if check:
-            marker_drift = marker is not None and (registered is not None) != bool(owned)
+            marker_drift = (registered is not None) != bool(owned)
             return int(bool(changes) or marker_drift)
         # Keep cleanup discoverable even if publication or removal stops between the two roots.
-        if marker is not None and registered is None and (entry is not None or owned):
+        if registered is None and (entry is not None or owned):
             apply_install(base, [Change(marker, None, marker_content)])
             registered = read_owned_output(marker, fingerprint(marker_content))
         apply_install(installation_root, changes)
-        if marker is not None and registered is not None and not owned:
+        if registered is not None and not owned:
             apply_install(base, [Change(marker, registered, None)])
         return 0
     finally:
