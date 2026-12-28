@@ -287,3 +287,154 @@ def test_refreshes_binding_and_server_before_override_write(tmp_path, concurrent
     assert sync(tmp_path, call, desired) == 2
     assert client.writes == []
     assert not (tmp_path / ".sync").exists()
+
+
+@pytest.fixture
+def workflow_setup(checkout):
+    root, selected, app, linked = checkout
+    base = root.parent / "isolated-t3"
+    base.mkdir()
+    source = root / "workflows/development.ts"
+    source.parent.mkdir()
+    source.write_text('export const binding = "__AI_SKILLS_INSTALLATION__";\n')
+    (selected / "workspace.yml").write_text(
+        "skills: [demo]\nprojects:\n"
+        "  app: {workflows: [development], agents: [helper]}\n"
+    )
+    client = FakeT3()
+    project = client.add_project(app)
+    return root, selected, app, linked, base, client, project
+
+
+def test_sync_installs_a_shared_workflow_once_and_preserves_unmanaged_files(workflow_setup):
+    root, selected, app, _, base, _, _ = workflow_setup
+    (selected / "workspace.yml").write_text("workflows: [development]\n")
+    projects = {}
+    workspace.plan_repositories(root, projects)
+    assert set(projects) == {app, selected / "projects/infra"}
+    installed = base / "workflows/development.ts"
+    installed.parent.mkdir()
+    unrelated = installed.with_name("personal.ts")
+    unrelated.write_text("personal")
+    assert t3.sync_workflows(root, base, "fixture", projects, check=True) == 1
+    assert not installed.exists()
+    assert t3.sync_workflows(root, base, "fixture", projects, check=False) == 0
+    content = installed.read_text()
+    assert str(root) in content
+    inode = installed.stat().st_ino
+    assert t3.sync_workflows(root, base, "fixture", projects, check=True) == 0
+    assert t3.sync_workflows(root, base, "fixture", projects, check=False) == 0
+    assert installed.stat().st_ino == inode
+    installed.write_text("local edit")
+    with pytest.raises(ValueError, match="unmanaged or modified"):
+        t3.sync_workflows(root, base, "fixture", projects, check=False)
+    assert installed.read_text() == "local edit"
+    assert unrelated.read_text() == "personal"
+
+
+def test_workflow_eligibility_checks_registered_project_and_its_checkout(workflow_setup):
+    root, selected, app, linked, base, client, project = workflow_setup
+    infra = selected / "projects/infra"
+    other = client.add_project(infra)
+    assert t3.workflow_eligibility(root, base, client, "development", project, linked, None, []) == {
+        "checkout": str(linked), "worktree": str(linked),
+    }
+    with pytest.raises(t3.T3Error, match="does not select workflow"):
+        t3.workflow_eligibility(root, base, client, "development", other, infra, None, [])
+    with pytest.raises(t3.T3Error, match="registered project"):
+        t3.workflow_eligibility(root, base, client, "development", other, linked, None, [])
+
+
+@pytest.mark.parametrize(("inventory", "message"), [(set(), "missing"), (None, "unverifiable")])
+def test_workflow_checks_required_plugin_on_selected_provider(workflow_setup, monkeypatch, inventory, message):
+    root, selected, _, linked, base, client, project = workflow_setup
+    with (selected / "workspace.yml").open("a") as config:
+        config.write("required_plugins: [superpowers]\n")
+
+    def plugins(t3_base, instance, cwd, project_id):
+        assert (t3_base, instance, cwd, project_id) == (base, "selected-provider", linked, project)
+        return inventory
+
+    monkeypatch.setattr(t3, "provider_plugins", plugins)
+    with pytest.raises(t3.T3Error, match=f"{message}.*superpowers"):
+        t3.workflow_eligibility(
+            root, base, client, "development", project, linked, "selected-provider", [],
+        )
+
+
+def test_workflow_rejects_requested_role_with_missing_preload(workflow_setup, monkeypatch):
+    from dataclasses import replace
+
+    root, _, _, linked, base, client, project = workflow_setup
+    agent, = workspace.load_agents()
+    monkeypatch.setattr(workspace, "load_agents", lambda: [replace(agent, preload_skills=("unselected",))])
+    with pytest.raises(t3.T3Error, match="helper requires preload skills: unselected"):
+        t3.workflow_eligibility(root, base, client, "development", project, linked, None, ["helper"])
+
+
+def test_workflow_deselection_preserves_unfinished_definitions(workflow_setup):
+    root, _, app, _, base, _, _ = workflow_setup
+    selected = {app: {"workflows": ["development"]}}
+    assert t3.sync_workflows(root, base, "fixture", selected, check=False) == 0
+    installed = base / "workflows/development.ts"
+    active = True
+
+    def runs(tool, args):
+        assert tool == "t3_workflow"
+        if args["status"] != "paused":
+            return {"runs": [], "more": False}
+        if "before" not in args:
+            return {"runs": [{"workflow": "unrelated", "runId": "cursor"}], "more": True}
+        assert args["before"] == "cursor"
+        return {"runs": [{"workflow": "development", "runId": "old"}] if active else [], "more": False}
+
+    assert t3.sync_workflows(root, base, "fixture", {}, check=False, call=runs) == 0
+    assert installed.exists()
+    active = False
+    assert t3.sync_workflows(root, base, "fixture", {}, check=True, call=runs) == 1
+    assert installed.exists()
+    assert t3.sync_workflows(root, base, "fixture", {}, check=False, call=runs) == 0
+    assert not installed.exists()
+
+
+def test_provider_plugin_inventory_uses_selected_cli_and_checkout(tmp_path):
+    base = tmp_path / "t3"
+    settings = base / "userdata/settings.json"
+    settings.parent.mkdir(parents=True)
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    plugin_home = tmp_path / "provider with spaces"
+    plugin_home.mkdir()
+    cli = tmp_path / "provider fixture"
+    cli.write_text(
+        '#!/bin/sh\n'
+        '[ "$*" = "plugin list --json" ] || exit 1\n'
+        f'[ "$CLAUDE_CONFIG_DIR" = "{plugin_home}" ] || exit 1\n'
+        f'[ "$PWD" = "{checkout}" ] || exit 1\n'
+        "echo '[{\"id\": \"superpowers@fixture\", \"enabled\": true},"
+        "{\"id\": \"disabled@fixture\", \"enabled\": false}]'\n"
+    )
+    cli.chmod(0o700)
+    settings.write_text(json.dumps({"providerInstances": {
+        "selected": {"driver": "claudeAgent", "config": {"binaryPath": str(cli), "homePath": str(plugin_home)}},
+        "other": {"driver": "claudeAgent", "config": {"binaryPath": "/usr/bin/false"}},
+    }}))
+    assert t3.provider_plugins(base, "selected", checkout, "fixture") == {"superpowers@fixture"}
+    assert t3.provider_plugins(base, "other", checkout, "fixture") is None
+
+
+def test_codex_inventory_reads_config_overrides_for_selected_instance(tmp_path, monkeypatch):
+    settings = tmp_path / "userdata/settings.json"
+    settings.parent.mkdir()
+    cli = tmp_path / "codex"
+    monkeypatch.setenv("T3CODE_CODEX_LAUNCH_ARGS", "-c 'plugins.fixture.enabled=true'")
+    cli.write_text(
+        '#!/bin/sh\n'
+        '[ "$*" = "plugin list --json -c plugins.fixture.enabled=true" ] || exit 1\n'
+        "echo '{\"installed\": [{\"pluginId\": \"fixture@local\", \"enabled\": true}]}'\n"
+    )
+    cli.chmod(0o700)
+    settings.write_text(json.dumps({"providerInstances": {
+        "codex": {"driver": "codex", "config": {"binaryPath": str(cli), "launchArgs": "--disable plugins"}},
+    }}))
+    assert t3.provider_plugins(tmp_path, "codex", tmp_path, "fixture") == {"fixture@local"}

@@ -1,12 +1,16 @@
-"""Sync project registrations and project MCP overrides over T3's local MCP endpoint."""
+"""Sync T3 projects, MCP overrides and workflows, and resolve workflow eligibility."""
 
 from __future__ import annotations
 
+import argparse
+import fcntl
 import json
 import logging
 import os
 import re
+import shlex
 import stat
+import subprocess
 import sys
 from collections.abc import Callable
 from datetime import timedelta
@@ -15,10 +19,23 @@ from pathlib import Path
 from typing import TypeVar
 from urllib.parse import urlsplit
 
-from .checkouts import T3Call, canonical_t3_path, t3_records
-from .install import Change, Entry, apply_install, installation_directory, read_entry
+from scripts.sync_native_agents import read_agent_body
+
+from . import workspace
+from .checkouts import T3Call, canonical_t3_path, is_workspace_checkout, t3_records
+from .install import (
+    Change, Entry, apply_install, fingerprint, installation_directory, load_receipt,
+    plan_change, plan_receipt, read_entry, read_owned_output,
+)
 
 CONNECTION_FILE = "AI_SKILLS_T3_CONNECTION"
+WORKFLOW_INSTALLATION = '"__AI_SKILLS_INSTALLATION__"'
+WORKFLOW_COMMAND = (
+    "import os, sys; root = sys.argv.pop(1); os.environ['AI_SKILLS_REPO'] = root; "
+    "sys.path.insert(0, root); from scripts.ai_skills_lib.t3 import workflow_main; "
+    "raise SystemExit(workflow_main())"
+)
+
 Result = TypeVar("Result")
 
 
@@ -260,3 +277,219 @@ def sync_projects(root: Path, desired: dict[Path, dict], environment: str, call:
             print(f"T3 sync: {clone.relative_to(root)}: {detail}", file=sys.stderr)
             result = 2
     return result
+
+
+def sync_environment(root: Path, projects: dict[Path, dict], environment: str, call: T3Call,
+                     *, check: bool) -> int:
+    result = sync_projects(root, {clone: selected["mcps"] for clone, selected in projects.items()},
+                           environment, call, check=check)
+    base = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").expanduser().resolve()
+    if not base.exists() and not any(selected["workflows"] for selected in projects.values()):
+        return result
+    try:
+        workflows = sync_workflows(root, base, environment, projects, check=check, call=call)
+    except (OSError, ValueError) as error:
+        print(f"T3 workflow sync: {error}", file=sys.stderr)
+        return 2
+    return max(result, workflows)
+
+
+def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path, dict],
+                   *, check: bool, call: T3Call | None = None) -> int:
+    names = {name + ".ts" for clone, selected in projects.items()
+             if clone.is_dir() and clone.resolve() == clone for name in selected["workflows"]}
+    directory = installation_directory(base, "workflows")
+    receipt = installation_directory(base, ".ai-skills") / f"{digest(environment)}.json"
+    lock = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_SH if check else fcntl.LOCK_EX)
+        entry = read_entry(receipt)
+        owned, _ = load_receipt(receipt, entry)
+        changes = []
+        connection = os.environ.get(CONNECTION_FILE)
+        binding = json.dumps({
+            "python": sys.executable,
+            "args": ["-I", "-B", "-c", WORKFLOW_COMMAND, str(root), str(base), environment],
+            "connection": str(Path(connection).expanduser().resolve()) if connection else None,
+        })
+        for name in sorted(names | owned.keys()):
+            if not name.endswith(".ts") or not workspace.IDENTIFIER.fullmatch(name):
+                raise T3Error("invalid workflow name in installation receipt")
+            target = directory / name
+            before = read_owned_output(target, owned.get(name))
+            if name in names:
+                source = (root / "workflows" / name).read_text(encoding="utf-8")
+                content = source.replace(WORKFLOW_INSTALLATION, binding).encode("utf-8")
+                owned[name] = fingerprint(content)
+            else:
+                if before is not None and (call is None or unfinished_workflow(call, name[:-3])):
+                    continue
+                content = None
+                owned.pop(name)
+            plan_change(changes, target, before, content)
+        plan_receipt(receipt, entry, owned, {}, changes)
+        if check:
+            return int(bool(changes))
+        apply_install(base, changes)
+        return 0
+    finally:
+        os.close(lock)
+
+
+def unfinished_workflow(call: T3Call, name: str) -> bool:
+    try:
+        for status in ("running", "waiting", "paused"):
+            args = {"action": "list", "status": status, "limit": 100}
+            cursors = set()
+            while True:
+                page = call("t3_workflow", args)
+                runs, more = page["runs"], page["more"]
+                if not isinstance(runs, list) or type(more) is not bool:
+                    raise ValueError
+                if any(run["workflow"] == name for run in runs):
+                    return True
+                if not more:
+                    break
+                cursor = runs[-1]["runId"]
+                if not isinstance(cursor, str) or not cursor or cursor in cursors:
+                    raise ValueError
+                cursors.add(cursor)
+                args["before"] = cursor
+        return False
+    except (IndexError, KeyError, OSError, TypeError, ValueError):
+        raise T3Error("cannot verify unfinished workflow runs") from None
+
+
+def provider_plugins(base: Path, instance: str | None, checkout: Path, project: str) -> set[str] | None:
+    """Read enabled plugins from the selected provider's own CLI."""
+    if not instance:
+        return None
+    try:
+        settings = json.loads((base / "userdata/settings.json").read_text(encoding="utf-8"))
+        default = {"driver": instance} if instance in {"claudeAgent", "codex"} else {}
+        provider = settings.get("providerInstances", {}).get(instance, default)
+        config = provider.get("config", {})
+        project_instances = settings.get("projectSettingsOverrides", {}).get(project, {}).get("providerInstances", {})
+        if (not project_instances.get(instance, {}).get("enabled", True)
+                or not provider.get("enabled", True) or not config.get("enabled", True)
+                or provider.get("environment") or config.get("shadowHomePath")):
+            return None
+        driver = provider["driver"]
+        binary, home_variable, id_field = {
+            "claudeAgent": ("claude", "CLAUDE_CONFIG_DIR", "id"),
+            "codex": ("codex", "CODEX_HOME", "pluginId"),
+        }[driver]
+        launch_config = config.get("launchArgs", "")
+        if driver == "codex":
+            launch_config = os.environ.get("T3CODE_CODEX_LAUNCH_ARGS", "").strip() or launch_config
+        launch_args = shlex.split(launch_config)
+        if launch_args and driver != "codex":
+            return None
+        env = os.environ.copy()
+        env.pop(CONNECTION_FILE, None)
+        if home := config.get("homePath", "").strip():
+            home_path = Path(home).expanduser()
+            if not home_path.is_absolute():
+                return None
+            env[home_variable] = str(home_path)
+        args = [os.path.expanduser(config.get("binaryPath") or binary)]
+        if driver == "codex":
+            # The plugin command accepts config overrides after its subcommand.
+            args.extend(["plugin", "list", "--json", *launch_args])
+        else:
+            args.extend(["plugin", "list", "--json"])
+        result = subprocess.run(args, cwd=checkout, env=env, capture_output=True, check=True,
+                                text=True, timeout=15)
+        inventory = json.loads(result.stdout)
+        if driver == "codex":
+            inventory = inventory["installed"]
+        if not isinstance(inventory, list):
+            return None
+        enabled = set()
+        for item in inventory:
+            if not isinstance(item[id_field], str) or type(item["enabled"]) is not bool:
+                return None
+            if item["enabled"]:
+                enabled.add(item[id_field])
+        return enabled
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, project: str,
+                         checkout: Path, instance: str | None, roles: list[str],
+                         *, required_plugins: tuple[str, ...] = ()) -> dict[str, str]:
+    checkout = canonical_t3_path(checkout)
+    workspaces = installation_directory(root, "workspaces")
+    if not checkout.is_relative_to(workspaces):
+        raise T3Error("checkout is outside the managed workspaces")
+    parts = checkout.relative_to(workspaces).parts
+    if len(parts) < 3:
+        raise T3Error("checkout is not a managed project or worktree")
+    directory, project_name = workspaces / parts[0], parts[2]
+    if not is_workspace_checkout(directory, checkout):
+        raise T3Error("checkout is not a managed project or worktree")
+    clone = directory / "projects" / project_name
+    registered = matching_project(project_index(call), clone)
+    if registered is None or registered["id"] != project:
+        raise T3Error("checkout does not match the registered project")
+    selected = workspace.resolve(workspace.load_workspace(directory / "workspace.yml"), project_name)
+    if name not in selected["workflows"]:
+        raise T3Error(f"project does not select workflow {name}")
+
+    agents = {agent.agent_id: agent for agent in workspace.load_agents()} if roles else {}
+    skills = sorted(set(selected["skills"]) & workspace.skill_catalog(root).keys()) if roles else []
+    for role in roles:
+        if role not in selected["agents"] or role not in agents:
+            raise T3Error(f"project does not select role {role}")
+        try:
+            workspace.validate_preloads(agents[role], skills)
+        except ValueError as error:
+            raise T3Error(str(error)) from None
+
+    plugins = set(selected["required_plugins"]) | set(required_plugins)
+    if plugins:
+        if instance is None:
+            model = registered.get("defaultModelSelection") or {}
+            instance = model.get("instanceId")
+        inventory = provider_plugins(base, instance, checkout, project)
+        if inventory is None:
+            raise T3Error(f"unverifiable provider plugins: {', '.join(sorted(plugins))}")
+        missing = plugins - (inventory | {key.split("@", 1)[0] for key in inventory})
+        if missing:
+            raise T3Error(f"missing provider plugins: {', '.join(sorted(missing))}")
+    return {
+        "checkout": str(checkout),
+        "worktree": "" if checkout == clone else str(checkout),
+        **{role: read_agent_body(agents[role]).strip() for role in roles},
+    }
+
+
+def workflow_main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("base", type=Path)
+    parser.add_argument("environment")
+    parser.add_argument("workflow")
+    parser.add_argument("project")
+    parser.add_argument("checkout", type=Path)
+    parser.add_argument("--instance")
+    parser.add_argument("--role", action="append", default=[])
+    args = parser.parse_args()
+    root = workspace.repo_root()
+
+    def eligible(environment: str, call: T3Call) -> dict[str, str]:
+        if args.environment != environment:
+            raise T3Error("workflow installation belongs to a different T3 environment")
+        return workflow_eligibility(root, args.base, call, args.workflow, args.project, args.checkout,
+                                    args.instance, args.role,
+                                    required_plugins=("superpowers",) if args.workflow == "development" else ())
+
+    try:
+        print(json.dumps(with_client(root, eligible)))
+    except T3Error as error:
+        print(error, file=sys.stderr)
+        return 2
+    except (KeyError, OSError, TypeError, ValueError):
+        print("could not resolve workflow eligibility from the installed workspace", file=sys.stderr)
+        return 2
+    return 0

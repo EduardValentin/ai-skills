@@ -3,10 +3,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 
 const { workflow, step, agent, ask, stop, title, pullRequests } = T3;
 
-const AGENTS_DIR = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
+const INSTALLATION = "__AI_SKILLS_INSTALLATION__";
 const CONTINUE = "\nTo continue, start a new run under a new key";
 const LEDGER_DIR = path.join(os.homedir(), ".t3/ledger/development");
 const screenshotsDir = (run) => path.join(LEDGER_DIR, `${run.id}-screenshots`);
@@ -267,6 +268,58 @@ const facts = function* (name, read) {
   return result;
 };
 
+const verifiersFor = (payload) => payload.rendered ? VERIFIERS : ["qa-verifier"];
+
+const selectedRolePrompts = async (payload) => {
+  if (typeof INSTALLATION === "string") {
+    return { error: "Install this workflow with scripts/sync t3 before starting a new run." };
+  }
+  const { python, args, connection } = INSTALLATION;
+  const roles = new Set([...payload.reviews, ...verifiersFor(payload)]);
+  const workerData = {
+    python,
+    args: [
+      ...args, "development", payload.project, payload.checkout,
+      ...(payload.instanceId ? [`--instance=${payload.instanceId}`] : []),
+      ...[...roles].map((role) => `--role=${role}`),
+    ],
+    cwd: os.homedir(),
+    connection,
+  };
+  // The resolver calls this T3 server over MCP, so its synchronous subprocess must run off the server thread.
+  return new Promise((resolve) => {
+    try {
+      const worker = new Worker(`
+        const { parentPort, workerData } = require("node:worker_threads");
+        const { execFileSync } = require("node:child_process");
+        const { python, args, cwd, connection } = workerData;
+        try {
+          const output = execFileSync(python, args, {
+            cwd,
+            env: { ...process.env, ...(connection ? { AI_SKILLS_T3_CONNECTION: connection } : {}) },
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+            timeout: 45_000,
+          });
+          parentPort.postMessage(JSON.parse(output));
+        } catch (error) {
+          parentPort.postMessage({ error: String(error.stderr || "Workspace resolver failed.").trim().slice(0, 400) });
+        }
+      `, { eval: true, workerData });
+      worker.once("message", resolve);
+      worker.once("error", () => resolve({ error: "Workspace resolver worker failed." }));
+      worker.once("exit", () => resolve({ error: "Workspace resolver worker exited without a result." }));
+    } catch {
+      resolve({ error: "Could not start the workspace resolver worker." });
+    }
+  });
+};
+
+const agentProject = (payload) => ({
+  project: payload.project,
+  ...(payload.worktree && { workspace: { type: "existing_worktree", worktreePath: payload.worktree } }),
+});
+
 const withoutFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
 
 const planTasks = (text) => {
@@ -371,7 +424,7 @@ const unblock = function* (payload, name, first, { blocked, choices, retry }) {
 
 const runImplementer = function* (payload, name, tier, brief, choices) {
   const first = yield* agent(name, {
-    project: payload.project,
+    ...agentProject(payload),
     ...modelFor(payload, "implementer", tier),
     brief,
     returns: Implemented,
@@ -409,7 +462,7 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
   }
 
   const review = yield* agent(`review-task-${n}`, {
-    project: payload.project,
+    ...agentProject(payload),
     ...modelFor(payload, "task-reviewer", task.tier),
     brief: `${fill(prompts.taskReviewer, {
       "[BRIEF_FILE]": files.brief,
@@ -435,7 +488,7 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
     const fixed = yield* agent(`fix-task-${n}-${round}`, {
       ...(fresh
         ? {
-            project: payload.project,
+            ...agentProject(payload),
             ...modelFor(payload, "implementer", TIERS[Math.min(TIERS.indexOf(task.tier) + 1, TIERS.length - 1)]),
           }
         : { thread }),
@@ -454,7 +507,7 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
     const fix = yield* facts(`package-${n}-fix-${round}`, () => reviewPackage(payload, range.head));
     if (!fix.diff) continue;
     const again = yield* agent(`re-review-task-${n}-${round}`, {
-      project: payload.project,
+      ...agentProject(payload),
       ...modelFor(payload, "re-reviewer", "mechanical"),
       brief: `${fill(prompts.reReviewer, {
         "[BRIEF_FILE]": files.brief,
@@ -551,7 +604,7 @@ const describe = (findings) =>
 
 const inspect = function* (payload, roles, role, task) {
   const first = yield* agent(role, {
-    project: payload.project,
+    ...agentProject(payload),
     ...modelFor(payload, role),
     brief: `${roles[role]}\n\n## This run\n\n${workContext(payload)}\n\n${task}\n\n${REPORT_RULES}`,
     returns: Report,
@@ -630,7 +683,7 @@ const fixRound = function* (payload, stage, findings, fixer) {
   }
 
   const fixed = yield* agent(`fix-${stage}`, {
-    ...(fixer ? { thread: fixer } : { project: payload.project, ...modelFor(payload, "fixer") }),
+    ...(fixer ? { thread: fixer } : { ...agentProject(payload), ...modelFor(payload, "fixer") }),
     brief: `Fix the findings below on the branch, in the checkout, and commit each fix. Take each one the way the skill superpowers:receiving-code-review says. Follow the repository's instructions and add no attribution lines to commits. ${guard('give that finding the ruling "needs-owner"')}
 
 ${workContext(payload)}
@@ -679,7 +732,7 @@ const recheckReview = function* (payload, prompts, base, entries) {
   const broken = [];
   if (fix.diff) {
     const again = yield* agent("recheck-review", {
-      project: payload.project,
+      ...agentProject(payload),
       ...modelFor(payload, "re-reviewer", "integration"),
       brief: `${fill(prompts.reReviewer, {
         "[BRIEF_FILE]": payload.plan,
@@ -742,10 +795,10 @@ const writeLedger = (name, run, payload, entries) =>
     }),
   );
 
-workflow(
+const development = (version) => workflow(
   "development",
   {
-    version: 3,
+    version,
     payload: Payload,
     asks: {
       ruling: "Rule on a finding",
@@ -753,22 +806,28 @@ workflow(
     },
   },
   Effect.fn(function* (input, run) {
-    const request = { ...input, answers: [] };
+    const request = { ...input, answers: [], managed: version >= 4 };
     yield* title(`${request.execution ? "Development" : "After implementation"}: ${request.branch}`);
 
-    const roles = yield* step(
-      "roles",
-      { returns: Schema.Record(Schema.String, Schema.String) },
-      Effect.sync(() =>
-        Object.fromEntries(
-          [...REVIEWERS, ...VERIFIERS].map((role) => [
-            role,
-            withoutFrontmatter(fs.readFileSync(path.join(AGENTS_DIR, `${role}.md`), "utf8")),
-          ]),
-        ),
-      ),
-    );
+    const roles = request.managed
+      ? yield* step("workflow-eligibility", { returns: Facts }, Effect.promise(() => selectedRolePrompts(request)))
+      : yield* step(
+          "roles",
+          { returns: Facts },
+          Effect.sync(() => {
+            const directory = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
+            return Object.fromEntries([...REVIEWERS, ...VERIFIERS].map((role) => [
+              role,
+              withoutFrontmatter(fs.readFileSync(path.join(directory, `${role}.md`), "utf8")),
+            ]));
+          }),
+        );
 
+    if (request.managed) {
+      if (roles.error) return yield* stop(`Workflow eligibility failed: ${roles.error}`);
+      request.worktree = roles.worktree;
+      request.checkout = roles.checkout;
+    }
     const prompts = yield* facts("superpowers", () => templates(request.superpowers));
 
     let payload = request;
@@ -841,7 +900,7 @@ workflow(
     };
     yield* writeLedger("ledger-review", run, payload, [...built.entries, ...reviewed.entries]);
 
-    const verifiers = payload.rendered ? VERIFIERS : ["qa-verifier"];
+    const verifiers = verifiersFor(payload);
     const pictured = (role) => payload.rendered && role === "qa-verifier";
     const verified = [];
     for (const role of verifiers) {
@@ -922,7 +981,7 @@ workflow(
     if (payload.integration === "keep the branch") return summary;
 
     const opened = yield* agent("pull-request", {
-      project: payload.project,
+      ...agentProject(payload),
       ...modelFor(payload, "pull-request"),
       brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}${screenshots.length > 0 ? ` Show these screenshots in the description's "Screenshots" section and upload them as the using-github skill describes, writing the description file in their folder: ${screenshots.map(({ file, caption }) => `${file} (${caption})`).join("; ")}. If the repository is not on GitHub or the upload fails, open the pull request without them and say so.` : ""}\n\n${workContext(payload)}`,
       returns: Schema.Struct({ url: Schema.String }),
@@ -943,7 +1002,7 @@ workflow(
       const fixed = yield* agent(`fix-checks-${checkFixRounds}`, {
         ...(checkFixer
           ? { thread: checkFixer }
-          : { project: payload.project, ...modelFor(payload, "fixer") }),
+          : { ...agentProject(payload), ...modelFor(payload, "fixer") }),
         brief: `The checks on the pull request ${opened.value.url} are failing. Read the failing checks with the repository's own tools, fix them on the branch, commit and push, and end your turn only once the checks have started on the new commit. Add no attribution lines. ${guard("leave it and say so in your reply")}\n\n${workContext(payload)}`,
         timeout: "2 hours",
       });
@@ -958,3 +1017,6 @@ workflow(
     };
   }),
 );
+
+development(3);
+development(4);

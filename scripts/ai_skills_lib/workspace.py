@@ -211,16 +211,20 @@ def validate_workspace(
                     raise ValueError(f"unknown {kind} IDs: {', '.join(missing)}")
             for agent_id in effective["agents"]:
                 agent = agents[agent_id]
-                preloads = set(agent.preload_skills)
-                preloads.update(agent.codex.get("preload_skills", []))
-                preloads.update(agent.claude.get("skills", []))
-                missing = sorted(preloads - set(effective["skills"]))
-                if missing:
-                    raise ValueError(f"{agent_id} requires preload skills: {', '.join(missing)}")
+                validate_preloads(agent, effective["skills"])
         except ValueError as error:
             if project is None:
                 raise
             raise ValueError(f"project {project}: {error}") from None
+
+
+def validate_preloads(agent: NativeAgent, skills: list[str]) -> None:
+    preloads = set(agent.preload_skills)
+    preloads.update(agent.codex.get("preload_skills", []))
+    preloads.update(agent.claude.get("skills", []))
+    missing = sorted(preloads - set(skills))
+    if missing:
+        raise ValueError(f"{agent.agent_id} requires preload skills: {', '.join(missing)}")
 
 
 def skill_catalog(root: Path) -> dict[str, Path]:
@@ -290,16 +294,16 @@ def plan_repositories(root: Path, t3_projects: dict[Path, dict] | None = None) -
             checkouts = repositories.setdefault(discovered.exclude, {})
             checkouts.update(plan_project(config, project, discovered, skills, agents_by_id))
             if t3_projects is not None:
-                t3_projects[discovered.clone] = resolve(config, project)["mcps"]
+                t3_projects[discovered.clone] = resolve(config, project)
     return repositories
 
 
 def sync_t3(root: Path, projects: dict[Path, dict], *, check: bool) -> int:
-    from .t3 import T3Error, sync_projects, with_client
+    from .t3 import T3Error, sync_environment, with_client
 
     try:
         status = with_client(root, lambda environment, call:
-                             sync_projects(root, projects, environment, call, check=check))
+                             sync_environment(root, projects, environment, call, check=check))
     except T3Error as error:
         print(f"T3 sync: {error}", file=sys.stderr)
         status = 2
@@ -316,7 +320,7 @@ def sync_t3(root: Path, projects: dict[Path, dict], *, check: bool) -> int:
 def sync_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="scripts/sync", description="Sync native workspace installations.")
     parser.add_argument("mode", nargs="?", choices=["t3"],
-                        help="Also sync T3 projects and MCPs using AI_SKILLS_T3_CONNECTION.")
+                        help="Also sync T3 projects, MCPs and workflows using AI_SKILLS_T3_CONNECTION.")
     parser.add_argument("--check", action="store_true", help="Report changes without writing them.")
     args = parser.parse_args(argv)
     t3_projects = {} if args.mode == "t3" else None

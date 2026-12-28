@@ -148,6 +148,13 @@ def plan_change(
         changes.append(Change(path, before, content))
 
 
+def read_owned_output(path: Path, previous: dict | None) -> Entry | None:
+    before = read_entry(path)
+    if before is not None and previous != fingerprint(before.content):
+        raise ValueError(f"unmanaged or modified installation: {path}")
+    return before
+
+
 def recorded_outputs(root: Path, checkout: Path, outputs: dict) -> set[str]:
     prefix = checkout.relative_to(root).as_posix() + "/"
     return {name for name in outputs
@@ -165,9 +172,7 @@ def compare_outputs(
     for path in sorted(paths):
         installation_directory(root, os.fspath(path.parent.relative_to(root)))
         name = path.relative_to(root).as_posix()
-        before = read_entry(path)
-        if before is not None and previous.get(name) != fingerprint(before.content):
-            raise ValueError(f"unmanaged or modified installation: {path}")
+        before = read_owned_output(path, previous.get(name))
         content = desired.get(path)
         plan_change(changes, path, before, content)
         if content is None:

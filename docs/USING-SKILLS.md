@@ -144,6 +144,23 @@ selection can switch an inherited server for one project. Use
 `${ENV_VAR}` references when declaring a new MCP override. T3's one-time
 `secretRef` values require a save from the requesting thread.
 
+T3 sync also installs the union of workflows selected by discovered clones.
+Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. Sync
+writes to that home's `workflows/` directory and checks ownership before
+replacing or removing files. Move an existing manually installed
+`development.ts` to a backup outside the workflows directory before the
+first managed install. The managed file includes version 3 for unfinished
+runs and uses version 4 for new runs.
+
+New development runs verify the checkout and registered project, the
+project's workflow and role selections, and the selected roles' preloads.
+Pass the provider instance ID and the Superpowers skills folder in the
+workflow payload. The resolver lists enabled plugins through that
+instance's Claude Code or Codex CLI. If the inventory cannot be verified,
+for example when the instance has custom environment overrides, the run
+stops before starting agents. Install and enable missing plugins in the
+provider. Direct work remains available.
+
 With a configured connection, worktree removal requires
 `--confirm-no-external-sessions` and verifies activity through T3 before
 running the local removal checks.
