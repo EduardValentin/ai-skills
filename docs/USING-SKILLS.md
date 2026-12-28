@@ -380,9 +380,12 @@ absent there and in the unrelated independent repository.
   shared child in a disposable project registered at a linked worktree.
   Both identified the checkout, repository rules and a local fixture
   skill. Neither reported the parent workspace guidance or the local
-  agent name. This tested default discovery before sync and without the
-  managed root override. The completed setup still needs authenticated
-  parent and child verification.
+  agent name. A second authenticated test used `scripts/sync` and
+  `scripts/worktree create` at revision `0fd48b4`. Both Luna sessions
+  found the project-only skill and repository rules. Neither reported
+  the workspace guidance or selected agent. Both tests used default
+  launch settings. Discovery with the managed root override still needs
+  verification in T3.
 
 ## Next Steps
 
