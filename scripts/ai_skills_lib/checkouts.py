@@ -345,6 +345,8 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
             _, receipt_changes = plan_checkout_removal(root, task, removed=True)
             finish_checkout_removal(root, task, [*receipt_changes, Change(marker, pending, None)])
             return
+    elif os.path.lexists(staging):
+        raise ValueError(f"worktree retirement path is occupied: {staging}")
 
     check_removable(project, task)
     if call_t3 is not None:
@@ -354,6 +356,7 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
     if confirmation != required:
         flag = "--confirm-no-external-sessions" if uses_t3 else "--confirm-standalone-idle"
         raise ValueError(f"removal requires operator confirmation with {flag}")
+
     def check_activity(local_path: Path, *, check_remote: bool = True) -> None:
         check_local_activity(local_path)
         if not check_remote:

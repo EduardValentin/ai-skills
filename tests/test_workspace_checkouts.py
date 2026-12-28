@@ -605,3 +605,18 @@ def test_verify_requires_a_registered_workspace_worktree(lifecycle, workspace, c
     assert run_worktree(*args) == 0
     assert capsys.readouterr().out == f"{task}\n"
     assert outside.is_dir()
+
+
+def test_remove_leaves_preexisting_retirement_path_alone(lifecycle, workspace, capsys):
+    from scripts.ai_skills_lib.checkouts import removal_marker
+
+    app, task = lifecycle
+    assert create() == 0
+    reserved = task.with_name(".retiring-fix")
+    other = add_worktree(app, reserved / task.name)
+    (other / "local").write_text("unrelated data")
+    assert remove() == 2
+    assert "retirement path is occupied" in capsys.readouterr().err
+    assert not removal_marker(workspace.parents[1], task).exists()
+    assert task.is_dir()
+    assert (other / "local").read_text() == "unrelated data"

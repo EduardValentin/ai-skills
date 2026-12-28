@@ -257,9 +257,12 @@ deliberately.
 After settling the T3 thread and confirming any sessions outside the
 configured T3 environment are inactive, run
 `scripts/worktree remove maintain app fix-status --confirm-no-external-sessions`.
-The command checks T3 activity and local Git state before removing the
-clean worktree. Unavailable or incomplete T3 activity evidence blocks
-removal.
+The command checks T3 activity and local Git state, moves the checkout to
+a private staging directory, and checks its contents and activity again
+before deletion. If a check fails after the move, the command restores
+the original checkout. If retirement is interrupted, retry the same
+command to recover the staged checkout or finish clearing its receipt.
+Unavailable or incomplete T3 activity evidence blocks removal.
 
 ### Recovery
 
@@ -268,8 +271,8 @@ removal.
 2. If the workspace uses T3, keep its connection and workflow read credentials
    available. Review `scripts/sync t3 --check`, run `scripts/sync t3`, then
    repeat the check. Compare project and thread inventories before and after.
-   Sync removes owned, unchanged overrides and preserves external entries,
-   credentials, projects and threads.
+   Review any reported MCP changes in the project's T3 settings and apply
+   the intended changes manually.
 3. For a workflow code rollback, restore the definition from the prior
    source revision and apply it through `scripts/sync t3`. Check that the
    restored source still defines every version used by unfinished runs.
