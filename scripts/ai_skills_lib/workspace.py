@@ -218,10 +218,14 @@ def validate_workspace(
             raise ValueError(f"project {project}: {error}") from None
 
 
+def provider_preloads(agent: NativeAgent, harness: str) -> set[str]:
+    additional = (agent.codex.get("preload_skills", []) if harness == "codex"
+                  else agent.claude.get("skills", []))
+    return set(agent.preload_skills) | set(additional)
+
+
 def validate_preloads(agent: NativeAgent, skills: list[str]) -> None:
-    preloads = set(agent.preload_skills)
-    preloads.update(agent.codex.get("preload_skills", []))
-    preloads.update(agent.claude.get("skills", []))
+    preloads = provider_preloads(agent, "codex") | provider_preloads(agent, "claude")
     missing = sorted(preloads - set(skills))
     if missing:
         raise ValueError(f"{agent.agent_id} requires preload skills: {', '.join(missing)}")

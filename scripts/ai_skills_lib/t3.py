@@ -584,6 +584,20 @@ def workflow_model(instance: str, driver: str, model: str, effort: str | None = 
     return selection
 
 
+def checkout_preloads(agent, harness: str, checkout: Path, catalog: dict[str, Path]) -> list[Path]:
+    names = sorted(workspace.provider_preloads(agent, harness))
+    if not names:
+        return []
+    directory = installation_directory(checkout, ".agents/skills" if harness == "codex" else ".claude/skills")
+    paths = []
+    for name in names:
+        link = directory / name
+        if not link.is_symlink() or link.resolve() != catalog[name].resolve():
+            raise T3Error(f"{agent.agent_id} requires checkout-local preload {name}; run scripts/sync")
+        paths.append(link / "SKILL.md")
+    return paths
+
+
 def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, project: str,
                          checkout: Path, instance: str | None, roles: list[str],
                          *, branch_review_instance: str | None = None,
@@ -609,7 +623,8 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
         raise T3Error(f"project does not select workflow {name}")
 
     agents = {agent.agent_id: agent for agent in workspace.load_agents()} if roles else {}
-    skills = sorted(set(selected["skills"]) & workspace.skill_catalog(root).keys()) if roles else []
+    catalog = workspace.skill_catalog(root) if roles else {}
+    skills = sorted(set(selected["skills"]) & catalog.keys())
     for role in roles:
         if role not in selected["agents"] or role not in agents:
             raise T3Error(f"project does not select role {role}")
@@ -623,11 +638,13 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
         instance = default.get("instanceId") or default.get("provider")
 
     model_facts = {}
+    preloads = {}
     if roles:
         driver, _ = provider_configuration(base, instance, project)
         harness, effort_key, _, _ = MODEL_OPTIONS[driver]
         selections = {}
         for role in roles:
+            preloads[role] = checkout_preloads(agents[role], harness, checkout, catalog)
             settings = getattr(agents[role], harness)
             selections[role] = workflow_model(instance, driver, settings.get("model", ""),
                                               settings.get(effort_key))
@@ -651,11 +668,18 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
             missing = plugins - (inventory | {key.split("@", 1)[0] for key in inventory})
             if missing:
                 raise T3Error(f"missing provider plugins: {', '.join(sorted(missing))}{label}")
+    prompts = {}
+    for role in roles:
+        body = read_agent_body(agents[role]).strip()
+        if preloads[role]:
+            body += "\n\nRead these required checkout-local skills before starting:\n"
+            body += "\n".join(f"- {path}" for path in preloads[role])
+        prompts[role] = body
     return {
         **model_facts,
         "checkout": str(checkout),
         "worktree": "" if checkout == clone else str(checkout),
-        **{role: read_agent_body(agents[role]).strip() for role in roles},
+        **prompts,
     }
 
 
