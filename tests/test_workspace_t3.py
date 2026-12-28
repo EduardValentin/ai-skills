@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from copy import deepcopy
 
 import pytest
@@ -687,6 +688,73 @@ def test_workflow_deselection_cleans_previous_server_directory(
     workflow_connection(root, monkeypatch, read_token=False)
     assert workspace.sync_main(["t3", "--check"]) == 0
     assert workspace.sync_main(["t3"]) == 0
+
+
+@pytest.mark.parametrize("old_default", [False, True])
+def test_workflow_sync_prunes_marker_for_removed_former_directory(
+    workflow_setup, monkeypatch, capsys, old_default
+):
+    root, selected, _, _, base, client, _ = workflow_setup
+    previous = base / "workflows" if old_default else base.parent / "previous workflows"
+    current = base.parent / "current workflows"
+    previous.mkdir()
+    current.mkdir()
+    watched = previous
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    workflow_connection(root, monkeypatch)
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(watched), "single": False})
+
+    def call(tool, args):
+        if tool == "t3_workflow":
+            return {"runs": [], "more": False}
+        return client(tool, args)
+
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", call))
+    selection = (selected / "workspace.yml").read_text()
+    assert workspace.sync_main(["t3"]) == 0
+    assert (previous / "development.ts").is_file()
+    locations = t3.workflow_locations(base, "fixture")
+    previous_marker, = locations.iterdir()
+    shutil.rmtree(previous)
+
+    (selected / "workspace.yml").write_text("skills: [demo]\n")
+    assert workspace.sync_main([]) == 0
+    workflow_connection(root, monkeypatch, read_token=False)
+    for options in (["--check"], []):
+        assert workspace.sync_main(["t3", *options]) == 2
+        assert "workflowReadToken" in capsys.readouterr().err
+        assert previous_marker.is_file()
+
+    workflow_connection(root, monkeypatch)
+    assert workspace.sync_main(["t3"]) == 2
+    assert "T3 did not report an accessible absolute workflow directory" in capsys.readouterr().err
+    assert previous_marker.is_file()
+
+    watched = current
+    previous.symlink_to(current)
+    assert workspace.sync_main(["t3"]) == 2
+    assert "recorded workflow directory is inaccessible or changed" in capsys.readouterr().err
+    assert previous.is_symlink()
+    assert previous_marker.is_file()
+    previous.unlink()
+
+    assert workspace.sync_main(["t3", "--check"]) == 1
+    assert previous_marker.is_file()
+    assert not list(current.iterdir())
+    (selected / "workspace.yml").write_text(selection)
+    assert workspace.sync_main(["t3"]) == 0
+    assert (current / "development.ts").is_file()
+    assert not previous.exists()
+    assert not previous_marker.exists()
+    assert workspace.sync_main(["t3", "--check"]) == 0
+
+    (selected / "workspace.yml").write_text("skills: [demo]\n")
+    assert workspace.sync_main(["t3"]) == 0
+    assert not (current / "development.ts").exists()
+    assert not list(locations.iterdir())
+    workflow_connection(root, monkeypatch, read_token=False)
+    assert workspace.sync_main(["t3", "--check"]) == 0
 
 
 def test_workflow_sync_moves_between_home_and_default_with_shared_receipt(

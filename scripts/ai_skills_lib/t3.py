@@ -357,7 +357,7 @@ def recorded_workflow_directories(locations: Path) -> set[Path]:
         if (not directory.is_absolute() or entry.content != os.fsencode(directory)
                 or marker.name != digest(str(directory))):
             raise T3Error(f"invalid workflow directory marker: {marker}")
-        if not directory.is_dir() or directory.resolve() != directory:
+        if directory.resolve() != directory or (os.path.lexists(directory) and not directory.is_dir()):
             raise T3Error(f"recorded workflow directory is inaccessible or changed: {directory}")
         directories.add(directory)
     return directories
@@ -395,7 +395,8 @@ def sync_environment(root: Path, projects: dict[Path, dict], environment: str, c
         # The home directory itself and its default workflow subdirectory share a receipt.
         if directory in home_directories and (shared := stale & home_directories):
             old_directory, = shared
-            cleanup = sync_workflows(root, base, environment, {}, directory=old_directory, check=check, call=call)
+            cleanup = sync_workflows(root, base, environment, {}, directory=old_directory,
+                                     check=check, call=call, retired=True)
             if check and cleanup:
                 return max(result, cleanup)
             if read_entry(home_receipt) is not None:
@@ -403,7 +404,8 @@ def sync_environment(root: Path, projects: dict[Path, dict], environment: str, c
             stale.remove(old_directory)
         workflows = sync_workflows(root, base, environment, projects, directory=directory, check=check, call=call)
         for old_directory in sorted(stale):
-            cleanup = sync_workflows(root, base, environment, {}, directory=old_directory, check=check, call=call)
+            cleanup = sync_workflows(root, base, environment, {}, directory=old_directory,
+                                     check=check, call=call, retired=True)
             workflows = max(workflows, cleanup)
         if not initialized:
             if check:
@@ -417,20 +419,32 @@ def sync_environment(root: Path, projects: dict[Path, dict], environment: str, c
 
 
 def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path, dict],
-                   *, directory: Path, check: bool, call: T3Call | None = None) -> int:
+                   *, directory: Path, check: bool, call: T3Call | None = None,
+                   retired: bool = False) -> int:
     names = {name + ".ts" for clone, selected in projects.items()
              if clone.is_dir() and clone.resolve() == clone for name in selected["workflows"]}
     installation_root = base if directory == base / "workflows" else directory
     installation_directory(installation_root, str(directory.relative_to(installation_root)))
     receipt = installation_directory(installation_root, ".ai-skills") / f"{digest(environment)}.json"
-    lock = os.open(installation_root, os.O_RDONLY | os.O_DIRECTORY)
+    marker = workflow_locations(base, environment) / digest(str(directory))
+    marker_content = os.fsencode(directory)
+    marker_fingerprint = fingerprint(marker_content)
+    try:
+        lock = os.open(installation_root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        if not retired or directory.resolve() != directory or os.path.lexists(directory):
+            raise
+        registered = read_owned_output(marker, marker_fingerprint)
+        if check:
+            return int(registered is not None)
+        if registered is not None:
+            apply_install(base, [Change(marker, registered, None)])
+        return 0
     try:
         fcntl.flock(lock, fcntl.LOCK_SH if check else fcntl.LOCK_EX)
         entry = read_entry(receipt)
         owned, _ = load_receipt(receipt, entry)
-        marker = workflow_locations(base, environment) / digest(str(directory))
-        marker_content = os.fsencode(directory)
-        registered = read_owned_output(marker, fingerprint(marker_content))
+        registered = read_owned_output(marker, marker_fingerprint)
         changes = []
         connection = os.environ.get(CONNECTION_FILE)
         binding = json.dumps({
@@ -463,7 +477,7 @@ def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path
         # Keep cleanup discoverable even if publication or removal stops between the two roots.
         if registered is None and (entry is not None or owned):
             apply_install(base, [Change(marker, None, marker_content)])
-            registered = read_owned_output(marker, fingerprint(marker_content))
+            registered = read_owned_output(marker, marker_fingerprint)
         apply_install(installation_root, changes)
         if registered is not None and not owned:
             apply_install(base, [Change(marker, registered, None)])

@@ -163,12 +163,13 @@ back to that directory for an authenticated cleanup.
 
 Sync uses the server's current directory for selected workflows. It also
 checks earlier recorded directories for definitions it can remove, keeping
-files with unfinished runs in place. Keep the read token available until
-the last managed workflow has been removed. Sync checks ownership before
-replacing or removing files. Move an existing manually installed
-`development.ts` to a backup outside the watched directory before the
-first managed install. The managed file includes version 3 for unfinished
-runs and uses version 4 for new runs.
+files with unfinished runs in place. If a former directory has been deleted,
+authenticated sync clears its recorded location. Keep the read token
+available until the last managed workflow has been removed. Sync checks
+ownership before replacing or removing files. Move an existing manually
+installed `development.ts` to a backup outside the watched directory before
+the first managed install. The managed file includes version 3 for
+unfinished runs and uses version 4 for new runs.
 
 New development runs verify the checkout and registered project, the
 project's workflow and role selections, and the selected roles' preloads.
