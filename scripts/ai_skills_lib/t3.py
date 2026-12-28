@@ -202,12 +202,6 @@ def server_changes(inherited: dict, current: dict, desired: dict, owned: dict) -
                 raise T3Error("MCP enabled override requires an environment server")
             if not toggle and name in inherited:
                 raise T3Error("unmanaged environment MCP server conflicts with a selection")
-            values = [*wanted.get("env", {}).values(), *wanted.get("headers", {}).values(),
-                      wanted.get("oauth", {}).get("clientSecret")]
-            if any(isinstance(value, dict) and "secretRef" in value for value in values):
-                raise T3Error("T3 one-time secret references require an in-thread save")
-            if existing is None and any(isinstance(value, dict) and "stored" in value for value in values):
-                raise T3Error("MCP override has no owned stored secret to retain")
         target = server_view(wanted) if wanted is not None else None
         if target != existing:
             changes[name] = wanted
@@ -217,10 +211,9 @@ def server_changes(inherited: dict, current: dict, desired: dict, owned: dict) -
 def sync_overrides(root: Path, call: T3Call, environment: str, inherited: dict, clone: Path,
                    project: dict | None, desired: dict, *, check: bool) -> bool:
     if project is None:
-        server_changes(inherited, {}, desired, {})
-        if check:
-            return True
-        project = register(call, clone)
+        report_manual_overrides(root, clone, {}, server_changes(inherited, {}, desired, {}))
+        return False
+
     project_id = project["id"]
     key = digest([environment, project_id, str(clone)])
     receipt = installation_directory(root, ".sync/t3") / f"{key}.json"
@@ -229,37 +222,27 @@ def sync_overrides(root: Path, call: T3Call, environment: str, inherited: dict, 
         raise T3Error("invalid T3 MCP ownership receipt")
     owned = json.loads(entry.content) if entry is not None else {}
     if not isinstance(owned, dict) or not all(
-        isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) for value in owned.values()
+        workspace.IDENTIFIER.fullmatch(name)
+        and isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+        for name, value in owned.items()
     ):
         raise T3Error("invalid T3 MCP ownership receipt")
     current = read_servers(call, projectId=project_id)
     changes = server_changes(inherited, current, desired, owned)
     stale = owned.keys() - (current.keys() | desired.keys())
-    if check:
-        return bool(changes or stale)
-
-    for name, server in changes.items():
-        verified = call("t3_project_read", {"projectId": project_id})
-        if (verified["id"] != project_id or canonical_t3_path(verified["workspaceRoot"]) != clone
-                or verified.get("archivedAt") is not None):
-            raise T3Error("T3 project identity changed before MCP update")
-        if (read_servers(call).get(name) != inherited.get(name)
-                or read_servers(call, projectId=project_id).get(name) != current.get(name)):
-            raise T3Error("MCP server changed before update")
-        updated = call("t3_mcp_server_update", {"projectId": project_id, "name": name, "server": server})
-        expected = server_view(server) if server is not None else None
-        if updated["servers"].get(name) != expected:
-            raise T3Error("T3 did not confirm the requested MCP override")
-        if server is None:
-            owned.pop(name)
-        else:
-            owned[name] = digest(expected)
-        entry = save_receipt(root, receipt, entry, owned)
-    if stale:
+    report_manual_overrides(root, clone, current, changes)
+    if stale and not check:
         for name in stale:
             del owned[name]
         save_receipt(root, receipt, entry, owned)
-    return False
+    return bool(changes or (stale and check))
+
+
+def report_manual_overrides(root: Path, clone: Path, current: dict, changes: dict) -> None:
+    for name, server in changes.items():
+        action = "remove" if server is None else "update" if name in current else "create"
+        print(f"T3 MCP manual change: {clone.relative_to(root)}: {action} {name} "
+              "(the T3 API lacks conditional writes)")
 
 
 def save_receipt(root: Path, path: Path, entry: Entry | None, owned: dict) -> Entry | None:
@@ -272,14 +255,19 @@ def sync_projects(root: Path, desired: dict[Path, dict], environment: str, call:
                   *, check: bool) -> int:
     result = 0
     projects = project_index(call)
-    inherited = read_servers(call)
     for clone, servers in desired.items():
         if clone.is_symlink() or not clone.is_dir() or clone.resolve() != clone:
             continue
         try:
             project = matching_project(projects, clone)
-            if sync_overrides(root, call, environment, inherited, clone, project, servers, check=check):
-                print(f"T3 sync needed: {clone.relative_to(root)}")
+            if project is None:
+                if check:
+                    print(f"T3 sync needed: {clone.relative_to(root)}")
+                    result = max(result, 1)
+                else:
+                    project = register(call, clone)
+            if sync_overrides(root, call, environment, read_servers(call), clone, project, servers,
+                              check=check):
                 result = max(result, 1)
         except Exception as error:
             detail = str(error) if isinstance(error, T3Error) else "T3 project or MCP operation failed"

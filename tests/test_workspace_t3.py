@@ -79,10 +79,9 @@ def test_paginates_and_matches_canonical_path_despite_duplicate_titles(tmp_path)
     alias.symlink_to(clone, target_is_directory=True)
     client.add_project(tmp_path / "other")
     project = client.add_project(alias)
-    assert sync(tmp_path, client, {clone: {"demo": {"command": "demo"}}}) == 0
-    assert client.writes == [("t3_mcp_server_update", {
-        "projectId": project, "name": "demo", "server": {"command": "demo"},
-    })]
+    assert sync(tmp_path, client, {clone: {}}) == 0
+    assert client.writes == []
+    assert ("t3_mcp_servers_read", {"projectId": project}) in client.calls
     assert ("t3_project_list", {"cursor": 1}) in client.calls
 
 
@@ -157,27 +156,24 @@ def test_same_name_unmanaged_server_is_conflict_even_if_equal(tmp_path, capsys, 
     assert client.writes == []
 
 
-def test_receipt_only_removes_unchanged_owned_override_and_preserves_env_references(tmp_path, capsys):
+@pytest.mark.parametrize("check", [False, True])
+def test_mcp_creation_is_manual_and_redacted(tmp_path, capsys, check):
     client = FakeT3()
-    project = client.add_project(tmp_path)
+    clone = tmp_path / "app"
+    clone.mkdir()
     client.environment["inherited"] = {"command": "base", "env": {"TOKEN": {"stored": True}}}
-    projects = {tmp_path: {"demo": {"command": "demo", "env": {"TOKEN": "${DEMO_TOKEN}"}},
-                           "inherited": {"enabled": False}}}
-    assert sync(tmp_path, client, projects) == 0
-    assert client.overrides[project]["demo"]["env"] == {"TOKEN": "${DEMO_TOKEN}"}
-    assert all("DEMO_TOKEN" not in path.read_text() for path in (tmp_path / ".sync").rglob("*.json"))
-    assert sync(tmp_path, client, projects) == 0
-    assert len(client.writes) == 2
-    client.overrides[project]["demo"]["env"]["TOKEN"] = {"stored": True}
-    assert sync(tmp_path, client, {tmp_path: {}}) == 2
-    assert "changed" in capsys.readouterr().err
-    assert len(client.writes) == 2
-    assert sync(tmp_path, client, {tmp_path: {"demo": projects[tmp_path]["demo"],
-                                            "inherited": {"enabled": False}}}, check=True) == 2
-    client.overrides[project]["demo"]["env"]["TOKEN"] = "${DEMO_TOKEN}"
-    assert sync(tmp_path, client, {tmp_path: {}}) == 0
-    assert client.overrides[project] == {}
-    assert client.environment["inherited"]["env"] == {"TOKEN": {"stored": True}}
+    projects = {clone: {"demo": {"command": "private-command", "env": {"TOKEN": "${DEMO_TOKEN}"}},
+                        "inherited": {"enabled": False}}}
+    assert sync(tmp_path, client, projects, check=check) == 1
+    assert not (tmp_path / ".sync").exists()
+    assert client.writes == ([] if check else [
+        ("t3_project_create", {"workspaceRoot": str(clone), "title": "app"}),
+    ])
+    assert all(not value for value in client.overrides.values())
+    output = capsys.readouterr().out
+    assert "create demo" in output and "create inherited" in output
+    assert "conditional writes" in output
+    assert "private-command" not in output and "DEMO_TOKEN" not in output
 
 
 @pytest.mark.parametrize("endpoint", [
@@ -251,19 +247,6 @@ def test_worktree_remove_uses_configured_client_and_blocks_active_thread(
     assert linked.is_dir()
 
 
-def test_denied_override_update_does_not_claim_ownership(tmp_path):
-    client = FakeT3()
-    project = client.add_project(tmp_path)
-    desired = {tmp_path: {"demo": {"command": "demo"}}}
-    client.deny = True
-    assert sync(tmp_path, client, desired) == 2
-    assert not (tmp_path / ".sync").exists()
-    assert client.overrides[project] == {}
-    client.deny = False
-    assert sync(tmp_path, client, desired) == 0
-    assert sync(tmp_path, client, desired, check=True) == 0
-
-
 def test_invalid_pagination_prevents_all_mutation(tmp_path):
     client = FakeT3()
     clone = tmp_path / "app"
@@ -279,24 +262,34 @@ def test_invalid_pagination_prevents_all_mutation(tmp_path):
     assert client.writes == []
 
 
-@pytest.mark.parametrize("concurrent_edit", ["project", "server"])
-def test_refreshes_binding_and_server_before_override_write(tmp_path, concurrent_edit):
+@pytest.mark.parametrize("action", ["create", "update", "remove"])
+def test_mcp_drift_never_uses_unconditional_writes(tmp_path, capsys, action):
     client = FakeT3()
     project = client.add_project(tmp_path)
-    desired = {tmp_path: {"demo": {"command": "demo"}}}
+    overrides = client.overrides[project]
+    if action != "create":
+        original = {"enabled": True, "command": "old", "args": [], "env": {}}
+        overrides["demo"] = original
+        folder = tmp_path / ".sync/t3"
+        folder.mkdir(parents=True)
+        receipt = folder / f'{t3.digest(["fixture-environment", project, str(tmp_path)])}.json'
+        receipt.write_text(json.dumps({"demo": t3.digest(original)}))
+    desired = {} if action == "remove" else {"demo": {"command": "requested"}}
+
+    concurrent = {"command": "operator-edit"}
 
     def call(tool, args):
         result = client(tool, args)
-        if tool == "t3_project_read":
-            if concurrent_edit == "project":
-                result["workspaceRoot"] = str(tmp_path / "repointed")
-            else:
-                client.overrides[project]["demo"] = {"command": "user-override"}
+        if tool == "t3_mcp_servers_read" and "projectId" in args:
+            overrides["demo"] = concurrent
         return result
 
-    assert sync(tmp_path, call, desired) == 2
+    assert sync(tmp_path, call, {tmp_path: desired}) == 1
     assert client.writes == []
-    assert not (tmp_path / ".sync").exists()
+    assert overrides["demo"] == concurrent
+    assert f"{action} demo" in capsys.readouterr().out
+    if action != "create":
+        assert json.loads(receipt.read_text()) == {"demo": t3.digest(original)}
 
 
 @pytest.fixture

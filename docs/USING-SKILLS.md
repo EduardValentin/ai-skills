@@ -174,17 +174,24 @@ path.
 | `workflowReadToken` | A separate T3 bearer session with the `filesystem:read` scope, required for workflow sync |
 
 Use the [T3 external MCP guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/outside-agents.md)
-to authorize the connection. Applying project or MCP changes requires T3
-write access.
+to authorize the connection. Project registration requires T3 write access.
 
 Run `scripts/sync t3 --check` to inspect drift and `scripts/sync t3` to
 apply changes. Both commands report portable and T3 results separately.
 Check commands exit 0 when clean, 1 for drift and 2 on error.
-T3 sync reuses projects by canonical clone path and manages only
-project overrides it has recorded in `.sync/t3/`. An `enabled`-only
-selection can switch an inherited server for one project. Use
-`${ENV_VAR}` references when declaring a new MCP override. T3's one-time
-`secretRef` values require a save from the requesting thread.
+T3 sync reuses projects by canonical clone path. T3 0.1.17 lacks
+conditional MCP writes, so both modes report proposed override changes
+by project, server name and action. Apply mode returns 1 for pending
+manual changes and still registers projects and syncs workflows.
+
+Use the project's MCP settings in T3 to review and apply the reported
+changes. Sync preserves unmanaged servers and reports same-name
+overrides as conflicts. It uses existing receipts in `.sync/t3/` to
+identify previously managed overrides, and never claims ownership of
+manual entries. An `enabled`-only selection can flag a desired toggle
+for an inherited server. Use `${ENV_VAR}` references when declaring
+credentials. T3's one-time `secretRef` values require a save from the
+requesting thread.
 
 T3 sync also installs the union of workflows selected by discovered clones.
 Install `websockets>=15,<16` in the same Python environment for workflow
