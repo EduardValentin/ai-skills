@@ -354,6 +354,10 @@ const modelFor = (payload, role, tier) => {
   return { model: { instanceId: payload.instanceId, model, options: [{ id: "effort", value: effort }] } };
 };
 
+const shouldPublish = (payload) => payload.managed
+  ? payload.integration === "pull request"
+  : payload.integration !== "keep the branch";
+
 const decided = (payload) =>
   payload.answers.length > 0
     ? `\n\nThe owner decided these during this run, and they stand beside the spec:\n${payload.answers.map((line) => `- ${line}`).join("\n")}`
@@ -979,7 +983,7 @@ const development = (version) => workflow(
       ...(summary.open > 0 ? [`${summary.open} finding(s) open`] : []),
       ...summary.partly.map((finding) => `partly fixed: ${finding}`),
     ];
-    if (payload.integration === "keep the branch") return summary;
+    if (!shouldPublish(payload)) return summary;
 
     const opened = yield* agent("pull-request", {
       ...agentProject(payload),
