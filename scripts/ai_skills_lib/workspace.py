@@ -137,6 +137,8 @@ def validate_mcp_fields(server: dict) -> None:
 
     for field in ("env", "headers"):
         for key, value in mapping(server.get(field, {}), f"MCP {field}").items():
+            if isinstance(value, str):
+                validate_mcp_url_argument(value)
             if credential_field(key) or not isinstance(value, str):
                 require_reference(value)
     if "oauth" in server:

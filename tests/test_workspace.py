@@ -188,6 +188,23 @@ def test_mcp_rejects_literal_credentials_without_echoing_them(server):
     assert "literal-credential" not in str(error.value)
 
 
+@pytest.mark.parametrize(("transport", "field", "name", "url"), [
+    ({"command": "run"}, "env", "DATABASE_URL",
+     "postgresql://user:literal-credential@example.invalid/db"),
+    ({"command": "run"}, "env", "PROXY", "https://example.invalid/?access_token=literal-credential"),
+    ({"url": "https://example.invalid/mcp"}, "headers", "Referer",
+     "\u00a0https:\n//user:literal-credential@example.invalid/"),
+])
+def test_mcp_url_values_reject_credentials_and_allow_references(transport, field, name, url):
+    server = transport | {field: {name: url}}
+    with pytest.raises(ValueError, match="credentials") as caught:
+        resolve({"mcps": {"demo": server}}, None)
+    assert "literal-credential" not in str(caught.value)
+
+    server[field][name] = "${ENDPOINT_FROM_ENV}"
+    assert resolve({"mcps": {"demo": server}}, None)["mcps"]["demo"] == server
+
+
 def test_mcp_keeps_urls_without_credentials_in_arguments():
     args = [
         "https://example.invalid/mcp?mode=test",
