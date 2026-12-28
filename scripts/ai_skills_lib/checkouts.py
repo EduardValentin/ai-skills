@@ -260,6 +260,10 @@ def check_local_activity(checkout: Path) -> None:
 def check_removable(project: ProjectCheckouts, checkout: Path) -> None:
     if checkout not in project.worktrees:
         raise ValueError(f"path is not a registered workspace worktree: {checkout}")
+    check_git_idle(checkout)
+
+
+def check_git_idle(checkout: Path) -> None:
     git_dir = git_path(checkout, "--git-dir")
     if os.path.lexists(git_dir / "locked") or os.path.lexists(git_dir / "index.lock"):
         raise ValueError(f"worktree is locked: {checkout}")
@@ -286,17 +290,53 @@ def finish_checkout_removal(root: Path, task: Path, changes: list[Change]) -> No
         raise ValueError(f"worktree removed at {task}; retry removal to retire its receipt: {detail}") from error
 
 
+def restore_checkout(clone: Path, task: Path, retired: Path) -> None:
+    if retired not in registered_checkouts(clone) or not is_linked_checkout(
+        retired, git_path(clone, "--git-common-dir")
+    ):
+        raise ValueError(f"staged worktree needs manual recovery at {retired}")
+    try:
+        git(clone, "worktree", "move", "--", str(retired), str(task))
+    except subprocess.CalledProcessError:
+        raise ValueError(f"could not restore worktree to {task}; recover it at {retired}") from None
+
+
+def check_checkout_contents(checkout: Path, owned: set[str]) -> None:
+    index = git(checkout, "ls-files", "-v", "-z")
+    if any(entry[0] == "S" or entry[0].islower() for entry in index.split("\0") if entry):
+        raise ValueError(f"worktree has hidden index entries: {checkout}")
+    entries = git(checkout, "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+                  "status", "--porcelain=v1", "--ignored", "--untracked-files=all",
+                  "--ignore-submodules=none", "-z")
+    for entry in filter(None, entries.split("\0")):
+        if not entry.startswith("!! "):
+            raise ValueError(f"worktree has outstanding changes: {checkout}")
+        if entry[3:] not in owned:
+            raise ValueError(f"worktree contains an ignored user file: {checkout / entry[3:]}")
+
+
 def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task: Path,
                     call_t3: T3Call | None, confirmation: str | None) -> None:
-    from .install import Change, apply_install, plan_checkout_removal, read_entry
+    from .install import Change, apply_install, installation_directory, plan_checkout_removal, read_entry
     from .t3 import CONNECTION_FILE, T3Error, with_client
 
     marker = removal_marker(root, task)
     marker_content = b"ai-skills worktree removal\n"
     pending = read_entry(marker)
+    staging = task.with_name(f".retiring-{task.name}")
+    retired = staging / task.name
     if pending is not None:
         if pending.content != marker_content:
             raise ValueError(f"invalid pending worktree removal: {marker}")
+        if os.path.lexists(staging):
+            installation_directory(task.parent, staging.name)
+            info = staging.stat()
+            if info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise ValueError(f"worktree retirement directory is not private: {staging}")
+            if os.path.lexists(retired):
+                restore_checkout(project.clone, task, retired)
+                project = discover_checkouts(workspace)[project.clone.name]
+            staging.rmdir()
         if not os.path.lexists(task) and task not in registered_checkouts(project.clone):
             _, receipt_changes = plan_checkout_removal(root, task, removed=True)
             finish_checkout_removal(root, task, [*receipt_changes, Change(marker, pending, None)])
@@ -323,17 +363,7 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
     check_removable(current, task)
     generated, receipt_changes = plan_checkout_removal(root, task)
     owned = {change.path.relative_to(task).as_posix() for change in generated}
-    index = git(task, "ls-files", "-v", "-z")
-    if any(entry[0] == "S" or entry[0].islower() for entry in index.split("\0") if entry):
-        raise ValueError(f"worktree has hidden index entries: {task}")
-    entries = git(task, "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
-                  "status", "--porcelain=v1", "--ignored", "--untracked-files=all",
-                  "--ignore-submodules=none", "-z")
-    for entry in filter(None, entries.split("\0")):
-        if not entry.startswith("!! "):
-            raise ValueError(f"worktree has outstanding changes: {task}")
-        if entry[3:] not in owned:
-            raise ValueError(f"worktree contains an ignored user file: {task / entry[3:]}")
+    check_checkout_contents(task, owned)
     if pending is None:
         # Keep recovery evidence before Git can remove the checkout.
         apply_install(root, [Change(marker, None, marker_content)])
@@ -341,9 +371,23 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
         if pending is None or pending.content != marker_content:
             raise ValueError(f"could not verify pending worktree removal: {marker}")
     check_removable(current, task)
-    if any(read_entry(change.path) != change.before for change in generated):
-        raise ValueError(f"generated files changed during removal checks: {task}")
-    git(project.clone, "worktree", "remove", "--", str(task))
+    staging.mkdir(mode=0o700)
+    try:
+        git(project.clone, "worktree", "move", "--", str(task), str(retired))
+        if not is_linked_checkout(retired, git_path(project.clone, "--git-common-dir")):
+            raise ValueError(f"staged worktree could not be verified: {retired}")
+        check_checkout_contents(retired, owned)
+        for change in generated:
+            path = retired / change.path.relative_to(task)
+            installation_directory(retired, str(path.parent.relative_to(retired)))
+            if read_entry(path) != change.before:
+                raise ValueError(f"generated files changed during removal checks: {retired}")
+        check_git_idle(retired)
+        git(project.clone, "worktree", "remove", "--", str(retired))
+    finally:
+        if os.path.lexists(retired):
+            restore_checkout(project.clone, task, retired)
+        staging.rmdir()
     finish_checkout_removal(root, task, [*receipt_changes, Change(marker, pending, None)])
 
 

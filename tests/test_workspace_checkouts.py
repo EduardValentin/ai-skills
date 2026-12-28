@@ -514,3 +514,27 @@ def test_remove_uses_t3_thread_details(lifecycle, capsys, evidence, expected):
     assert all(tool in {"t3_project_list", "t3_thread_list", "t3_thread_read"} for tool, _ in calls)
     if evidence == "detached-other":
         assert detached.is_dir()
+
+
+def test_remove_preserves_ignored_file_created_during_marker_write(lifecycle, capsys, monkeypatch):
+    from scripts.ai_skills_lib import install
+
+    app, task = lifecycle
+    assert create() == 0
+    with (app / ".git/info/exclude").open("a") as exclude:
+        exclude.write("/local.txt\n")
+
+    apply = install.apply_install
+
+    def add_ignored_file(root, changes):
+        result = apply(root, changes)
+        if any("worktree-removals" in change.path.parts for change in changes):
+            (task / "local.txt").write_text("keep this content")
+        return result
+
+    monkeypatch.setattr(install, "apply_install", add_ignored_file)
+    assert remove() == 2
+    assert "ignored user file" in capsys.readouterr().err
+    assert (task / "local.txt").read_text() == "keep this content"
+    assert str(task) in git(app, "worktree", "list", "--porcelain")
+    assert not task.with_name(".retiring-fix").exists()
