@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 from scripts.sync_native_agents import read_agent_body
 
 from . import workspace
-from .checkouts import T3Call, canonical_t3_path, is_workspace_checkout, t3_records
+from .checkouts import T3Call, canonical_t3_path, has_head_commit, is_workspace_checkout, t3_records
 from .install import (
     Change, Entry, apply_install, fingerprint, installation_directory, load_receipt,
     plan_change, plan_receipt, read_entry, read_owned_output,
@@ -615,6 +615,8 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
     if not is_workspace_checkout(directory, checkout):
         raise T3Error("checkout is not a managed project or worktree")
     clone = directory / "projects" / project_name
+    if not has_head_commit(clone):
+        raise T3Error("project must have a HEAD commit before using T3 workflows")
     registered = matching_project(project_index(call), clone)
     if registered is None or registered["id"] != project:
         raise T3Error("checkout does not match the registered project")

@@ -36,6 +36,10 @@ def real_directory(path: Path) -> bool:
     return not path.is_symlink() and path.is_dir()
 
 
+def has_head_commit(clone: Path) -> bool:
+    return bool(git(clone, "rev-parse", "--verify", "HEAD^{commit}", check=False))
+
+
 def git_path(checkout: Path, *args: str) -> Path:
     return Path(git(checkout, "rev-parse", "--path-format=absolute", *args))
 

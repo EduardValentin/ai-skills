@@ -193,7 +193,9 @@ for an inherited server. Use `${ENV_VAR}` references when declaring
 credentials. T3's one-time `secretRef` values require a save from the
 requesting thread.
 
-T3 sync also installs the union of workflows selected by discovered clones.
+Clones without a HEAD commit receive portable setup. They become eligible
+for T3 registration, MCP drift checks and workflows after the first commit.
+T3 sync installs the union of workflows selected by eligible clones.
 Install `websockets>=15,<16` in the same Python environment for workflow
 sync. Issue a scoped session on the server with `t3 auth session issue`
 using `--scope filesystem:read`, and save its bearer token privately as

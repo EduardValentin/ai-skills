@@ -895,3 +895,40 @@ def test_custom_workflow_tracking_survives_failed_publication(workflow_setup, mo
     assert t3.sync_workflows(root, base, "fixture", {}, directory=watched, check=True) == 1
     assert t3.sync_workflows(root, base, "fixture", {}, directory=watched, check=False) == 0
     assert list(locations.iterdir()) == []
+
+
+def test_unborn_clone_stays_local_until_first_commit(workflow_setup, monkeypatch):
+    from tests.test_workspace_sync import git
+
+    root, selected, _, _, base, client, _ = workflow_setup
+    clone = selected / "projects/unborn"
+    clone.mkdir()
+    git(clone, "init")
+    (selected / "workspace.yml").write_text(
+        "skills: [demo]\nprojects:\n"
+        "  unborn: {workflows: [development], mcps: {demo: {command: demo}}}\n"
+    )
+    watched = base / "workflows"
+    watched.mkdir()
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    workflow_connection(root, monkeypatch)
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(watched), "single": False})
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", client))
+    assert workspace.sync_main(["t3"]) == 0
+    assert (clone / SKILL).is_symlink()
+    assert not (watched / "development.ts").exists()
+    assert all(project["workspaceRoot"] != str(clone) for project in client.projects)
+
+    prior_registration = FakeT3()
+    project = prior_registration.add_project(clone)
+    with pytest.raises(t3.T3Error, match="must have a HEAD commit"):
+        t3.workflow_eligibility(root, base, prior_registration, "development", project, clone, None, [])
+
+    git(clone, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+        "commit", "--allow-empty", "-m", "First commit")
+    assert workspace.sync_main(["t3"]) == 1
+    assert (watched / "development.ts").is_file()
+    assert sum(project["workspaceRoot"] == str(clone) for project in client.projects) == 1
+    assert t3.workflow_eligibility(root, base, prior_registration, "development", project,
+                                   clone, None, [])["checkout"] == str(clone)

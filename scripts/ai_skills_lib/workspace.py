@@ -16,7 +16,7 @@ import yaml
 
 from scripts.sync_native_agents import ManifestLoader, NativeAgent, load_agents, repo_root
 
-from .checkouts import ProjectCheckouts, discover_checkouts, is_workspace_checkout
+from .checkouts import ProjectCheckouts, discover_checkouts, has_head_commit, is_workspace_checkout
 from .install import NativeInstall, apply_install, compare_install, installation_directory, plan_native_install
 
 
@@ -297,7 +297,7 @@ def plan_repositories(root: Path, t3_projects: dict[Path, dict] | None = None) -
         for project, discovered in discover_checkouts(directory).items():
             checkouts = repositories.setdefault(discovered.exclude, {})
             checkouts.update(plan_project(config, project, discovered, skills, agents_by_id))
-            if t3_projects is not None:
+            if t3_projects is not None and has_head_commit(discovered.clone):
                 t3_projects[discovered.clone] = resolve(config, project)
     return repositories
 
