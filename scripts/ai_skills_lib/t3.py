@@ -498,21 +498,31 @@ def unfinished_workflow(call: T3Call, name: str) -> bool:
         raise T3Error("cannot verify unfinished workflow runs") from None
 
 
-def provider_plugins(base: Path, instance: str | None, checkout: Path, project: str) -> set[str] | None:
-    """Read enabled plugins from the selected provider's own CLI."""
-    if not instance:
-        return None
+def provider_configuration(base: Path, instance: str | None, project: str) -> tuple[str, dict]:
+    default = {"driver": instance} if instance in {"claudeAgent", "codex"} else {}
     try:
-        settings = json.loads((base / "userdata/settings.json").read_text(encoding="utf-8"))
-        default = {"driver": instance} if instance in {"claudeAgent", "codex"} else {}
+        try:
+            settings = json.loads((base / "userdata/settings.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            settings = {}
         provider = settings.get("providerInstances", {}).get(instance, default)
         config = provider.get("config", {})
         project_instances = settings.get("projectSettingsOverrides", {}).get(project, {}).get("providerInstances", {})
-        if (not project_instances.get(instance, {}).get("enabled", True)
+        driver = provider["driver"]
+        if (driver not in {"claudeAgent", "codex"}
+                or not project_instances.get(instance, {}).get("enabled", True)
                 or not provider.get("enabled", True) or not config.get("enabled", True)
                 or provider.get("environment") or config.get("shadowHomePath")):
-            return None
-        driver = provider["driver"]
+            raise ValueError
+        return driver, config
+    except (AttributeError, KeyError, OSError, TypeError, ValueError):
+        raise T3Error("unsupported or unverifiable workflow provider instance") from None
+
+
+def provider_plugins(base: Path, instance: str | None, checkout: Path, project: str) -> set[str] | None:
+    """Read enabled plugins from the selected provider's own CLI."""
+    try:
+        driver, config = provider_configuration(base, instance, project)
         binary, home_variable, id_field = {
             "claudeAgent": ("claude", "CLAUDE_CONFIG_DIR", "id"),
             "codex": ("codex", "CODEX_HOME", "pluginId"),
@@ -554,10 +564,32 @@ def provider_plugins(base: Path, instance: str | None, checkout: Path, project: 
         return None
 
 
+MODEL_OPTIONS = {
+    "codex": ("codex", "model_reasoning_effort", "reasoningEffort",
+              {"none", "minimal", "low", "medium", "high", "xhigh"}),
+    "claudeAgent": ("claude", "effort", "effort", {"low", "medium", "high", "max"}),
+}
+
+
+def workflow_model(instance: str, driver: str, model: str, effort: str | None = None) -> dict:
+    _, _, option, efforts = MODEL_OPTIONS[driver]
+    if (not model or (effort is not None and effort not in efforts)
+            or (driver == "codex" and (model in {"haiku", "sonnet", "opus", "fable", "inherit"}
+                                      or model.startswith("claude-")))
+            or (driver == "claudeAgent" and model.startswith("gpt-"))):
+        raise T3Error("unsupported model or effort for the selected workflow provider")
+    selection = {"instanceId": instance, "model": model}
+    if effort is not None:
+        selection["options"] = [{"id": option, "value": effort}]
+    return selection
+
+
 def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, project: str,
                          checkout: Path, instance: str | None, roles: list[str],
                          *, branch_review_instance: str | None = None,
-                         required_plugins: tuple[str, ...] = ()) -> dict[str, str]:
+                         required_plugins: tuple[str, ...] = (),
+                         model: str | None = None, branch_review_model: str | None = None,
+                         branch_review_effort: str | None = None) -> dict[str, str]:
     checkout = canonical_t3_path(checkout)
     workspaces = installation_directory(root, "workspaces")
     if not checkout.is_relative_to(workspaces):
@@ -586,11 +618,30 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
         except ValueError as error:
             raise T3Error(str(error)) from None
 
+    if instance is None:
+        default = registered.get("defaultModelSelection") or {}
+        instance = default.get("instanceId") or default.get("provider")
+
+    model_facts = {}
+    if roles:
+        driver, _ = provider_configuration(base, instance, project)
+        harness, effort_key, _, _ = MODEL_OPTIONS[driver]
+        selections = {}
+        for role in roles:
+            settings = getattr(agents[role], harness)
+            selections[role] = workflow_model(instance, driver, settings.get("model", ""),
+                                              settings.get(effort_key))
+        if model is not None:
+            selections["workflowOverride"] = workflow_model(instance, driver, model)
+        if branch_review_instance is not None:
+            review_driver, _ = provider_configuration(base, branch_review_instance, project)
+            selections["branch-reviewer"] = workflow_model(
+                branch_review_instance, review_driver, branch_review_model or "", branch_review_effort,
+            )
+        model_facts = {"instance": instance, "driver": driver, "models": json.dumps(selections)}
+
     plugins = set(selected["required_plugins"]) | set(required_plugins)
     if plugins:
-        if instance is None:
-            model = registered.get("defaultModelSelection") or {}
-            instance = model.get("instanceId")
         instances = dict.fromkeys((instance, branch_review_instance) if branch_review_instance else (instance,))
         for provider in instances:
             label = f" on provider {provider}" if provider else " on the project default provider"
@@ -601,6 +652,7 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
             if missing:
                 raise T3Error(f"missing provider plugins: {', '.join(sorted(missing))}{label}")
     return {
+        **model_facts,
         "checkout": str(checkout),
         "worktree": "" if checkout == clone else str(checkout),
         **{role: read_agent_body(agents[role]).strip() for role in roles},
@@ -615,7 +667,10 @@ def workflow_main() -> int:
     parser.add_argument("project")
     parser.add_argument("checkout", type=Path)
     parser.add_argument("--instance")
+    parser.add_argument("--model")
     parser.add_argument("--branch-review-instance")
+    parser.add_argument("--branch-review-model")
+    parser.add_argument("--branch-review-effort")
     parser.add_argument("--role", action="append", default=[])
     args = parser.parse_args()
     root = workspace.repo_root()
@@ -625,7 +680,9 @@ def workflow_main() -> int:
             raise T3Error("workflow installation belongs to a different T3 environment")
         return workflow_eligibility(root, args.base, call, args.workflow, args.project, args.checkout,
                                     args.instance, args.role,
-                                    branch_review_instance=args.branch_review_instance,
+                                    model=args.model, branch_review_instance=args.branch_review_instance,
+                                    branch_review_model=args.branch_review_model,
+                                    branch_review_effort=args.branch_review_effort,
                                     required_plugins=("superpowers",) if args.workflow == "development" else ())
 
     try:

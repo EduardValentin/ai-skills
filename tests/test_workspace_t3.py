@@ -375,6 +375,55 @@ def test_workflow_rejects_requested_role_with_missing_preload(workflow_setup, mo
         t3.workflow_eligibility(root, base, client, "development", project, linked, None, ["helper"])
 
 
+@pytest.mark.parametrize(("driver", "instance", "fixed", "option"), [
+    ("codex", None, "gpt-6.3-astra", "reasoningEffort"),
+    ("claudeAgent", "primary", "fable", "effort"),
+])
+def test_workflow_uses_provider_specific_fixed_models(
+    workflow_setup, monkeypatch, driver, instance, fixed, option,
+):
+    from dataclasses import replace
+
+    root, _, _, linked, base, client, project = workflow_setup
+    settings = base / "userdata/settings.json"
+    settings.parent.mkdir()
+    settings.write_text(json.dumps({"providerInstances": {
+        "primary": {"driver": driver},
+        "review": {"driver": "codex"},
+        "unsupported": {"driver": "other"},
+    }}))
+    client.projects[0]["defaultModelSelection"] = {"instanceId": "primary"}
+    agent, = workspace.load_agents()
+    monkeypatch.setattr(workspace, "load_agents", lambda: [replace(
+        agent, codex={"model": "gpt-6.3-astra", "model_reasoning_effort": "high"},
+        claude={"model": "fable", "effort": "high"},
+    )])
+    monkeypatch.setattr(t3, "read_agent_body", lambda _: "Synthetic instructions.")
+    model = "gpt-6-luna" if driver == "codex" else "sonnet"
+    facts = t3.workflow_eligibility(
+        root, base, client, "development", project, linked, instance, ["helper"],
+        model=model, branch_review_instance="review",
+        branch_review_model="gpt-6.2-sol", branch_review_effort="medium",
+    )
+    assert facts["driver"] == driver
+    assert facts["instance"] == "primary"
+    assert facts["helper"] == "Synthetic instructions."
+    assert json.loads(facts["models"]) == {
+        "helper": {"instanceId": "primary", "model": fixed,
+                   "options": [{"id": option, "value": "high"}]},
+        "workflowOverride": {"instanceId": "primary", "model": model},
+        "branch-reviewer": {"instanceId": "review", "model": "gpt-6.2-sol",
+                            "options": [{"id": "reasoningEffort", "value": "medium"}]},
+    }
+    with pytest.raises(t3.T3Error, match="unsupported or unverifiable workflow provider"):
+        t3.workflow_eligibility(root, base, client, "development", project, linked,
+                                "unsupported", ["helper"])
+    with pytest.raises(t3.T3Error, match="unsupported model or effort"):
+        t3.workflow_eligibility(root, base, client, "development", project, linked, instance,
+                                ["helper"], branch_review_instance="review",
+                                branch_review_model="fable")
+
+
 def test_workflow_deselection_preserves_unfinished_definitions(workflow_setup):
     root, _, app, _, base, _, _ = workflow_setup
     selected = {app: {"workflows": ["development"]}}

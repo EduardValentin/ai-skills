@@ -29,6 +29,14 @@ const TIER_MODELS = {
   integration: { model: "opus", effort: "medium" },
   architecture: { model: "fable", effort: "high" },
 };
+const CODEX_WORKFLOW_MODELS = {
+  mechanical: { model: "gpt-6-luna", effort: "medium" },
+  integration: { model: "gpt-6.2-sol", effort: "medium" },
+  architecture: { model: "gpt-6.3-astra", effort: "high" },
+  "branch-reviewer": { model: "gpt-6.3-astra", effort: "high" },
+  fixer: { model: "gpt-6.2-sol", effort: "medium" },
+  "pull-request": { model: "gpt-6-luna", effort: "medium" },
+};
 const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
 const TASK_FIX_ROUNDS = 5;
@@ -281,7 +289,12 @@ const selectedRolePrompts = async (payload) => {
     args: [
       ...args, "development", payload.project, payload.checkout,
       ...(payload.instanceId ? [`--instance=${payload.instanceId}`] : []),
-      ...(payload.branchReview ? [`--branch-review-instance=${payload.branchReview.instanceId}`] : []),
+      ...(payload.model !== undefined ? [`--model=${payload.model}`] : []),
+      ...(payload.branchReview ? [
+        `--branch-review-instance=${payload.branchReview.instanceId}`,
+        `--branch-review-model=${payload.branchReview.model}`,
+        ...(payload.branchReview.effort !== undefined ? [`--branch-review-effort=${payload.branchReview.effort}`] : []),
+      ] : []),
       ...[...roles].map((role) => `--role=${role}`),
     ],
     cwd: os.homedir(),
@@ -338,6 +351,17 @@ const planTasks = (text) => {
 };
 
 const modelFor = (payload, role, tier) => {
+  if (payload.managed) {
+    if (payload.roleModels[role]) return { model: payload.roleModels[role] };
+    if (payload.roleModels.workflowOverride) return { model: payload.roleModels.workflowOverride };
+    const codex = payload.driver === "codex";
+    const policy = codex ? CODEX_WORKFLOW_MODELS[tier ?? role] : tier ? TIER_MODELS[tier] : ROLE_MODELS[role];
+    return { model: {
+      instanceId: payload.instanceId,
+      model: policy.model,
+      options: [{ id: codex ? "reasoningEffort" : "effort", value: policy.effort }],
+    } };
+  }
   if (role === "branch-reviewer" && payload.branchReview) {
     const { instanceId, model, effort } = payload.branchReview;
     return {
@@ -832,6 +856,9 @@ const development = (version) => workflow(
       if (roles.error) return yield* stop(`Workflow eligibility failed: ${roles.error}`);
       request.worktree = roles.worktree;
       request.checkout = roles.checkout;
+      request.instanceId = roles.instance;
+      request.driver = roles.driver;
+      request.roleModels = JSON.parse(roles.models);
     }
     const prompts = yield* facts("superpowers", () => templates(request.superpowers));
 
