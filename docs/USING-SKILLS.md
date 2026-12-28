@@ -114,6 +114,40 @@ server can add fields and must agree wherever both set the same field.
 Keep credentials in environment or stored credential references, such as
 `${API_TOKEN}` or `{stored: true}`.
 
+### T3 project sync
+
+Install the optional MCP Python SDK in the Python environment that runs sync.
+
+```sh
+python3 -m pip install 'mcp>=1.26,<2'
+```
+
+Use a T3 OAuth access token for the local MCP endpoint. Store it in a JSON
+file outside Git with mode `0600`. Set `AI_SKILLS_T3_CONNECTION` to the file
+path. The file has three fields.
+
+| Field | Value |
+| --- | --- |
+| `url` | The exact loopback MCP URL, such as `http://127.0.0.1:3773/mcp` |
+| `environmentId` | The expected ID from `t3_environment_read` |
+| `accessToken` | The OAuth access token from the approved T3 connection |
+
+Use the [T3 external MCP guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/outside-agents.md)
+to authorize the connection. Applying project or MCP changes requires T3
+write access.
+
+Run `scripts/sync t3 --check` to inspect drift and `scripts/sync t3` to
+apply changes. Both commands report portable and T3 results separately.
+T3 sync reuses projects by canonical checkout path and manages only
+project overrides it has recorded in `.sync/t3/`. An `enabled`-only
+selection can switch an inherited server for one project. Use
+`${ENV_VAR}` references when declaring a new MCP override. T3's one-time
+`secretRef` values require a save from the requesting thread.
+
+With a configured connection, worktree removal requires
+`--confirm-no-external-sessions` and verifies activity through T3 before
+running the local removal checks.
+
 ## Workspace Knowledge
 
 Key the workspace's project index by clone directory name. A fictional

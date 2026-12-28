@@ -288,6 +288,7 @@ def finish_checkout_removal(root: Path, task: Path, changes: list[Change]) -> No
 def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task: Path,
                     call_t3: T3Call | None, confirmation: str | None) -> None:
     from .install import Change, apply_install, plan_checkout_removal, read_entry
+    from .t3 import CONNECTION_FILE, T3Error, with_client
 
     marker = removal_marker(root, task)
     marker_content = b"ai-skills worktree removal\n"
@@ -303,10 +304,16 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
     check_removable(project, task)
     if call_t3 is not None:
         check_t3_activity(call_t3, project.clone, task)
-    required = "external" if call_t3 is not None else "standalone"
+    uses_t3 = call_t3 is not None or CONNECTION_FILE in os.environ
+    required = "external" if uses_t3 else "standalone"
     if confirmation != required:
-        flag = "--confirm-no-external-sessions" if call_t3 is not None else "--confirm-standalone-idle"
+        flag = "--confirm-no-external-sessions" if uses_t3 else "--confirm-standalone-idle"
         raise ValueError(f"removal requires operator confirmation with {flag}")
+    if uses_t3 and call_t3 is None:
+        try:
+            with_client(root, lambda _environment, call: check_t3_activity(call, project.clone, task))
+        except T3Error:
+            raise ValueError(f"T3 activity is unknown for {task}") from None
     check_local_activity(task)
 
     current = discover_checkouts(workspace).get(project.clone.name)

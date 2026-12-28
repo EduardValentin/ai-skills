@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import json
+from copy import deepcopy
+
+import pytest
+
+from scripts.ai_skills_lib import checkouts, t3, workspace
+from tests.test_workspace_sync import SKILL, checkout
+
+
+class FakeT3:
+    def __init__(self):
+        self.projects = []
+        self.environment = {}
+        self.overrides = {}
+        self.threads = [{"threadId": "keep-this-thread"}]
+        self.calls = []
+        self.deny = False
+        self.lose_create = False
+
+    def add_project(self, path, *, archived=False):
+        project_id = str(len(self.projects) + 1)
+        self.projects.append(dict(id=project_id, title="app", workspaceRoot=str(path),
+                                  archivedAt="2026-01-01T00:00:00Z" if archived else None))
+        self.overrides[project_id] = {}
+        return project_id
+
+    def __call__(self, tool, args):
+        self.calls.append((tool, deepcopy(args)))
+        if tool == "t3_project_list":
+            cursor = args.get("cursor", 0)
+            return deepcopy(dict(projects=self.projects[cursor:cursor + 1],
+                                 nextCursor=cursor + 1 if cursor + 1 < len(self.projects) else None))
+        if tool == "t3_project_read":
+            return deepcopy(next(p for p in self.projects if p["id"] == args["projectId"]))
+        if tool == "t3_mcp_servers_read":
+            servers = self.overrides[args["projectId"]] if "projectId" in args else self.environment
+            return {"servers": deepcopy(servers)}
+        if self.deny:
+            raise OSError("denied: fixture-bearer-secret")
+        if tool == "t3_project_create":
+            project_id = self.add_project(args["workspaceRoot"])
+            self.projects[-1]["title"] = args["title"]
+            if self.lose_create:
+                self.lose_create = False
+                raise TimeoutError("write reply lost")
+            return deepcopy(self.projects[-1])
+        if tool == "t3_mcp_server_update":
+            servers = self.overrides[args["projectId"]]
+            server = args["server"]
+            if server is None:
+                servers.pop(args["name"])
+            else:
+                defaults = {"enabled": True}
+                if "command" in server:
+                    defaults.update(args=[], env={})
+                if "url" in server:
+                    defaults.update(headers={})
+                servers[args["name"]] = defaults | deepcopy(server)
+            return {"servers": deepcopy(servers)}
+        raise AssertionError(tool)
+
+    @property
+    def writes(self):
+        return [call for call in self.calls if call[0] in {"t3_project_create", "t3_mcp_server_update"}]
+
+
+def sync(root, client, projects, *, check=False):
+    return t3.sync_projects(root, projects, "fixture-environment", client, check=check)
+
+
+def test_paginates_and_matches_canonical_path_despite_duplicate_titles(tmp_path):
+    client = FakeT3()
+    clone = tmp_path / "app"
+    clone.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(clone, target_is_directory=True)
+    client.add_project(tmp_path / "other")
+    project = client.add_project(alias)
+    assert sync(tmp_path, client, {clone: {"demo": {"command": "demo"}}}) == 0
+    assert client.writes == [("t3_mcp_server_update", {
+        "projectId": project, "name": "demo", "server": {"command": "demo"},
+    })]
+    assert ("t3_project_list", {"cursor": 1}) in client.calls
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_archived_and_ambiguous_projects_are_reported(tmp_path, capsys, ambiguous):
+    client = FakeT3()
+    client.add_project(tmp_path, archived=not ambiguous)
+    if ambiguous:
+        client.add_project(tmp_path)
+    assert sync(tmp_path, client, {tmp_path: {}}) == 2
+    assert ("ambiguous" if ambiguous else "archived") in capsys.readouterr().err
+    assert client.writes == []
+
+
+def test_relist_after_lost_create_read_only_check_and_repeat(tmp_path):
+    client = FakeT3()
+    client.lose_create = True
+    clone = tmp_path / "app"
+    clone.mkdir()
+    threads = deepcopy(client.threads)
+    projects = {clone: {}, tmp_path / "missing": {}}
+    assert sync(tmp_path, client, projects, check=True) == 1
+    assert client.writes == []
+    assert not (tmp_path / ".sync").exists()
+    assert sync(tmp_path, client, projects) == 0
+    assert sync(tmp_path, client, projects) == 0
+    assert sync(tmp_path, client, projects, check=True) == 0
+    assert client.writes == [("t3_project_create", {"workspaceRoot": str(clone), "title": "app"})]
+    assert len(client.projects) == 1
+    assert client.threads == threads
+
+
+def test_denied_t3_writes_leave_local_install_and_redact_error(checkout, monkeypatch, capsys):
+    _, selected, app, _ = checkout
+    (selected / "workspace.yml").write_text("skills: [demo]\nprojects: {missing: {}}\n")
+    client = FakeT3()
+    client.deny = True
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture-environment", client))
+    assert workspace.sync_main(["t3"]) == 2
+    assert (app / SKILL).is_symlink()
+    captured = capsys.readouterr()
+    assert "Local sync: OK" in captured.out
+    assert "T3 sync: failed" in captured.err
+    assert "fixture-bearer-secret" not in captured.out + captured.err
+    client.deny = False
+    assert workspace.sync_main(["t3"]) == 0
+    assert workspace.sync_main(["t3", "--check"]) == 0
+    assert len(client.projects) == 2
+
+
+@pytest.mark.parametrize("scope", ["environment", "project"])
+def test_same_name_unmanaged_server_is_conflict_even_if_equal(tmp_path, capsys, scope):
+    client = FakeT3()
+    project = client.add_project(tmp_path)
+    desired = {"command": "demo", "env": {"TOKEN": "${DEMO_TOKEN}"}}
+    servers = client.environment if scope == "environment" else client.overrides[project]
+    servers["demo"] = {"enabled": True, "args": [], **desired}
+    servers["unrelated"] = {"env": {"TOKEN": "private-value"}}
+    assert sync(tmp_path, client, {tmp_path: {"demo": desired}}) == 2
+    captured = capsys.readouterr()
+    assert "unmanaged" in captured.err
+    assert "private-value" not in captured.out + captured.err
+    assert client.writes == []
+
+
+def test_receipt_only_removes_unchanged_owned_override_and_preserves_env_references(tmp_path, capsys):
+    client = FakeT3()
+    project = client.add_project(tmp_path)
+    client.environment["inherited"] = {"command": "base", "env": {"TOKEN": {"stored": True}}}
+    projects = {tmp_path: {"demo": {"command": "demo", "env": {"TOKEN": "${DEMO_TOKEN}"}},
+                           "inherited": {"enabled": False}}}
+    assert sync(tmp_path, client, projects) == 0
+    assert client.overrides[project]["demo"]["env"] == {"TOKEN": "${DEMO_TOKEN}"}
+    assert all("DEMO_TOKEN" not in path.read_text() for path in (tmp_path / ".sync").rglob("*.json"))
+    assert sync(tmp_path, client, projects) == 0
+    assert len(client.writes) == 2
+    client.overrides[project]["demo"]["env"]["TOKEN"] = {"stored": True}
+    assert sync(tmp_path, client, {tmp_path: {}}) == 2
+    assert "changed" in capsys.readouterr().err
+    assert len(client.writes) == 2
+    assert sync(tmp_path, client, {tmp_path: {"demo": projects[tmp_path]["demo"],
+                                            "inherited": {"enabled": False}}}, check=True) == 2
+    client.overrides[project]["demo"]["env"]["TOKEN"] = "${DEMO_TOKEN}"
+    assert sync(tmp_path, client, {tmp_path: {}}) == 0
+    assert client.overrides[project] == {}
+    assert client.environment["inherited"]["env"] == {"TOKEN": {"stored": True}}
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://example.test:1234/mcp", "http://127.0.0.1:1234/mcp?a=1",
+    "http://user@127.0.0.1:1234/mcp", "http://127.0.0.1:1234/other",
+])
+def test_connection_file_rejects_non_bound_endpoints(tmp_path, monkeypatch, endpoint):
+    config = tmp_path / "connection.json"
+    config.write_text(json.dumps({"url": endpoint, "environmentId": "fixture",
+                                 "accessToken": "fixture-credential"}))
+    config.chmod(0o600)
+    monkeypatch.setenv(t3.CONNECTION_FILE, str(config))
+    with pytest.raises(t3.T3Error, match="non-loopback MCP endpoint") as caught:
+        t3.connection_details(tmp_path / "checkout")
+    assert "fixture-credential" not in str(caught.value)
+
+
+def test_connection_file_requires_external_private_file(tmp_path, monkeypatch):
+    config = tmp_path / "connection.json"
+    endpoint = "http://127.0.0.1:1234/mcp"
+    config.write_text(json.dumps({"url": endpoint, "environmentId": "fixture",
+                                 "accessToken": "fixture-credential"}))
+    monkeypatch.setenv(t3.CONNECTION_FILE, str(config))
+    config.chmod(0o644)
+    with pytest.raises(t3.T3Error):
+        t3.connection_details(tmp_path / "checkout")
+    config.chmod(0o600)
+    with pytest.raises(t3.T3Error):
+        t3.connection_details(tmp_path)
+    assert t3.connection_details(tmp_path / "checkout") == (endpoint, "fixture", "fixture-credential")
+
+
+def test_worktree_remove_uses_configured_client_and_blocks_active_child(checkout, monkeypatch, capsys):
+    _, _, app, linked = checkout
+    client = FakeT3()
+    project = client.add_project(app)
+    calls = []
+
+    def call(tool, args):
+        calls.append((tool, args))
+        if tool == "t3_thread_list":
+            return {"threads": [{"projectId": project, "threadId": "child", "status": "running",
+                                 "settled": False}], "nextCursor": None, "total": 1}
+        if tool == "t3_worktree_list":
+            return {"refs": [{"name": "current", "current": True, "worktreePath": str(linked)}],
+                    "nextCursor": None, "totalCount": 1}
+        return client(tool, args)
+
+    monkeypatch.setenv(t3.CONNECTION_FILE, "/private/fixture/connection.json")
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", call))
+    args = ["remove", "demo", "app", "fix"]
+    assert checkouts.worktree_main([*args, "--confirm-standalone-idle"]) == 2
+    assert "--confirm-no-external-sessions" in capsys.readouterr().err
+    assert not calls
+    assert checkouts.worktree_main([*args, "--confirm-no-external-sessions"]) == 2
+    assert "an active T3 session" in capsys.readouterr().err
+    assert ("t3_thread_list", {"includeSubagents": True, "projectId": project}) in calls
+    assert linked.is_dir()
+    assert client.writes == []
+
+    def unavailable(*_):
+        raise t3.T3Error("unavailable")
+
+    monkeypatch.setattr(t3, "with_client", unavailable)
+    assert checkouts.worktree_main([*args, "--confirm-no-external-sessions"]) == 2
+    assert "T3 activity is unknown" in capsys.readouterr().err
+    assert linked.is_dir()
+
+
+def test_denied_override_update_does_not_claim_ownership(tmp_path):
+    client = FakeT3()
+    project = client.add_project(tmp_path)
+    desired = {tmp_path: {"demo": {"command": "demo"}}}
+    client.deny = True
+    assert sync(tmp_path, client, desired) == 2
+    assert not (tmp_path / ".sync").exists()
+    assert client.overrides[project] == {}
+    client.deny = False
+    assert sync(tmp_path, client, desired) == 0
+    assert sync(tmp_path, client, desired, check=True) == 0
+
+
+def test_invalid_pagination_prevents_all_mutation(tmp_path):
+    client = FakeT3()
+    clone = tmp_path / "app"
+    clone.mkdir()
+
+    def call(tool, args):
+        if tool == "t3_project_list":
+            return {"projects": [], "nextCursor": 1}
+        return client(tool, args)
+
+    with pytest.raises(ValueError, match="invalid T3 pagination"):
+        sync(tmp_path, call, {clone: {}})
+    assert client.writes == []
+
+
+@pytest.mark.parametrize("concurrent_edit", ["project", "server"])
+def test_refreshes_binding_and_server_before_override_write(tmp_path, concurrent_edit):
+    client = FakeT3()
+    project = client.add_project(tmp_path)
+    desired = {tmp_path: {"demo": {"command": "demo"}}}
+
+    def call(tool, args):
+        result = client(tool, args)
+        if tool == "t3_project_read":
+            if concurrent_edit == "project":
+                result["workspaceRoot"] = str(tmp_path / "repointed")
+            else:
+                client.overrides[project]["demo"] = {"command": "user-override"}
+        return result
+
+    assert sync(tmp_path, call, desired) == 2
+    assert client.writes == []
+    assert not (tmp_path / ".sync").exists()

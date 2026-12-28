@@ -66,7 +66,7 @@ The method is superpowers' own; the workflow only fixes who runs when. A
 ## Documentation
 
 - [Using the skills](docs/USING-SKILLS.md) covers installation, selection,
-  updates, removal, and native agents.
+  updates, removal, native agents, and optional T3 project sync.
 - [Creating skills](docs/CREATING-SKILLS.md) explains how to write, test, and
   retire a skill.
 

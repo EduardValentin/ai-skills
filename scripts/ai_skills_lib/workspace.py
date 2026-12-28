@@ -279,7 +279,7 @@ def plan_project(
     }
 
 
-def plan_repositories(root: Path) -> dict:
+def plan_repositories(root: Path, t3_projects: dict[Path, dict] | None = None) -> dict:
     skills = skill_catalog(root)
     agents = load_agents()
     agents_by_id = {agent.agent_id: agent for agent in agents}
@@ -289,33 +289,64 @@ def plan_repositories(root: Path) -> dict:
         for project, discovered in discover_checkouts(directory).items():
             checkouts = repositories.setdefault(discovered.exclude, {})
             checkouts.update(plan_project(config, project, discovered, skills, agents_by_id))
+            if t3_projects is not None:
+                t3_projects[discovered.clone] = resolve(config, project)["mcps"]
     return repositories
+
+
+def sync_t3(root: Path, projects: dict[Path, dict], *, check: bool) -> int:
+    from .t3 import T3Error, sync_projects, with_client
+
+    try:
+        status = with_client(root, lambda environment, call:
+                             sync_projects(root, projects, environment, call, check=check))
+    except T3Error as error:
+        print(f"T3 sync: {error}", file=sys.stderr)
+        status = 2
+    except (Exception, KeyboardInterrupt):
+        print("T3 sync: project or MCP operation failed", file=sys.stderr)
+        status = 2
+    if status == 2:
+        print("T3 sync: failed", file=sys.stderr)
+    else:
+        print("T3 sync: changes needed" if status else "T3 sync: OK")
+    return status
 
 
 def sync_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="scripts/sync", description="Sync native workspace installations.")
+    parser.add_argument("mode", nargs="?", choices=["t3"],
+                        help="Also sync T3 projects and MCPs using AI_SKILLS_T3_CONNECTION.")
     parser.add_argument("--check", action="store_true", help="Report changes without writing them.")
     args = parser.parse_args(argv)
+    t3_projects = {} if args.mode == "t3" else None
     try:
         root = repo_root()
         lock = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
             fcntl.flock(lock, fcntl.LOCK_SH if args.check else fcntl.LOCK_EX)
-            changes = compare_install(root, plan_repositories(root))
+            changes = compare_install(root, plan_repositories(root, t3_projects))
             if args.check:
                 for change in changes:
                     print(f"Sync needed: {change.path.relative_to(root)}")
-                return int(bool(changes))
-            apply_install(root, changes)
+            else:
+                apply_install(root, changes)
+            local_status = int(args.check and bool(changes))
+            if t3_projects is not None:
+                print("Local sync: changes needed" if local_status else "Local sync: OK", flush=True)
+                return max(local_status, sync_t3(root, t3_projects, check=args.check))
         finally:
             os.close(lock)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
-        return 2
     except KeyboardInterrupt:
         print("Sync interrupted", file=sys.stderr)
-        return 2
-    return 0
+    else:
+        return local_status
+    if t3_projects is not None:
+        print("Local sync: failed", file=sys.stderr)
+        print("T3 sync: skipped", file=sys.stderr)
+    return 2
 
 
 def main() -> int:
