@@ -381,7 +381,7 @@ absent there and in the unrelated independent repository.
   Both identified the checkout, repository rules and a local fixture
   skill. Neither reported the parent workspace guidance or the local
   agent name. A second authenticated test used `scripts/sync` and
-  `scripts/worktree create` at revision `0fd48b4`. Both Luna sessions
+  `scripts/worktree create` at revision `6086d4b`. Both Luna sessions
   found the project-only skill and repository rules. Neither reported
   the workspace guidance or selected agent. Both tests used default
   launch settings. Discovery with the managed root override still needs
