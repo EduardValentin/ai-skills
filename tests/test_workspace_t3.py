@@ -316,18 +316,18 @@ def test_sync_installs_a_shared_workflow_once_and_preserves_unmanaged_files(work
     installed.parent.mkdir()
     unrelated = installed.with_name("personal.ts")
     unrelated.write_text("personal")
-    assert t3.sync_workflows(root, base, "fixture", projects, check=True) == 1
+    assert t3.sync_workflows(root, base, "fixture", projects, directory=base / "workflows", check=True) == 1
     assert not installed.exists()
-    assert t3.sync_workflows(root, base, "fixture", projects, check=False) == 0
+    assert t3.sync_workflows(root, base, "fixture", projects, directory=base / "workflows", check=False) == 0
     content = installed.read_text()
     assert str(root) in content
     inode = installed.stat().st_ino
-    assert t3.sync_workflows(root, base, "fixture", projects, check=True) == 0
-    assert t3.sync_workflows(root, base, "fixture", projects, check=False) == 0
+    assert t3.sync_workflows(root, base, "fixture", projects, directory=base / "workflows", check=True) == 0
+    assert t3.sync_workflows(root, base, "fixture", projects, directory=base / "workflows", check=False) == 0
     assert installed.stat().st_ino == inode
     installed.write_text("local edit")
     with pytest.raises(ValueError, match="unmanaged or modified"):
-        t3.sync_workflows(root, base, "fixture", projects, check=False)
+        t3.sync_workflows(root, base, "fixture", projects, directory=base / "workflows", check=False)
     assert installed.read_text() == "local edit"
     assert unrelated.read_text() == "personal"
 
@@ -375,7 +375,7 @@ def test_workflow_rejects_requested_role_with_missing_preload(workflow_setup, mo
 def test_workflow_deselection_preserves_unfinished_definitions(workflow_setup):
     root, _, app, _, base, _, _ = workflow_setup
     selected = {app: {"workflows": ["development"]}}
-    assert t3.sync_workflows(root, base, "fixture", selected, check=False) == 0
+    assert t3.sync_workflows(root, base, "fixture", selected, directory=base / "workflows", check=False) == 0
     installed = base / "workflows/development.ts"
     active = True
 
@@ -388,12 +388,12 @@ def test_workflow_deselection_preserves_unfinished_definitions(workflow_setup):
         assert args["before"] == "cursor"
         return {"runs": [{"workflow": "development", "runId": "old"}] if active else [], "more": False}
 
-    assert t3.sync_workflows(root, base, "fixture", {}, check=False, call=runs) == 0
+    assert t3.sync_workflows(root, base, "fixture", {}, directory=base / "workflows", check=False, call=runs) == 0
     assert installed.exists()
     active = False
-    assert t3.sync_workflows(root, base, "fixture", {}, check=True, call=runs) == 1
+    assert t3.sync_workflows(root, base, "fixture", {}, directory=base / "workflows", check=True, call=runs) == 1
     assert installed.exists()
-    assert t3.sync_workflows(root, base, "fixture", {}, check=False, call=runs) == 0
+    assert t3.sync_workflows(root, base, "fixture", {}, directory=base / "workflows", check=False, call=runs) == 0
     assert not installed.exists()
 
 
@@ -462,33 +462,70 @@ def test_workflow_rejects_mixed_providers_if_branch_review_plugins_fail(
     assert checked == ["primary", "branch-review"]
 
 
-def test_workflow_sync_uses_configured_workflow_directory(workflow_setup, monkeypatch):
+def workflow_connection(root, monkeypatch, *, read_token=True):
+    connection = root.parent / "connection.json"
+    config = {"url": "http://127.0.0.1:1234/mcp", "environmentId": "fixture",
+              "accessToken": "fixture-mcp-token"}
+    if read_token:
+        config["workflowReadToken"] = "fixture-workflow-token"
+    connection.write_text(json.dumps(config))
+    connection.chmod(0o600)
+    monkeypatch.setenv(t3.CONNECTION_FILE, str(connection))
+
+
+def test_workflow_sync_uses_server_directory_without_shell_override(workflow_setup, monkeypatch):
     root, _, _, _, base, client, _ = workflow_setup
     watched = base.parent / "custom workflow files"
     watched.mkdir()
+    workflow_connection(root, monkeypatch)
     monkeypatch.setenv("T3CODE_HOME", str(base))
-    monkeypatch.setenv("T3CODE_WORKFLOWS", str(watched))
+    monkeypatch.delenv("T3CODE_WORKFLOWS", raising=False)
     monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", client))
+
+    def location(endpoint, token):
+        assert (endpoint, token) == ("http://127.0.0.1:1234/mcp", "fixture-workflow-token")
+        return {"directory": str(watched), "single": False}
+
+    monkeypatch.setattr(t3, "read_workflow_definitions", location, raising=False)
     assert workspace.sync_main(["t3", "--check"]) == 1
-    assert workspace.sync_main(["t3"]) == 0
     installed = watched / "development.ts"
+    assert not installed.exists()
+    assert workspace.sync_main(["t3"]) == 0
     assert installed.is_file()
     assert not (base / "workflows").exists()
+    monkeypatch.setenv("T3CODE_WORKFLOWS", str(base / "wrong"))
     assert workspace.sync_main(["t3", "--check"]) == 0
     installed.write_text("external edit")
     assert workspace.sync_main(["t3"]) == 2
     assert installed.read_text() == "external edit"
 
 
-def test_workflow_sync_rejects_single_file_override(workflow_setup, monkeypatch, capsys):
+def test_workflow_sync_rejects_server_single_file_mode(workflow_setup, monkeypatch, capsys):
     root, _, _, _, base, client, _ = workflow_setup
     single = base.parent / "existing.ts"
     single.write_text("external definition")
+    workflow_connection(root, monkeypatch)
     monkeypatch.setenv("T3CODE_HOME", str(base))
-    monkeypatch.setenv("T3CODE_WORKFLOWS", str(single))
+    monkeypatch.delenv("T3CODE_WORKFLOWS", raising=False)
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", client))
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(single.parent), "single": True}, raising=False)
+    for options in (["--check"], []):
+        assert workspace.sync_main(["t3", *options]) == 2
+        assert "single-file workflow" in capsys.readouterr().err
+    assert single.read_text() == "external definition"
+    assert not (base / "workflows").exists()
+
+
+def test_workflow_sync_fails_closed_when_server_directory_cannot_be_read(workflow_setup, monkeypatch, capsys):
+    root, _, _, _, base, client, _ = workflow_setup
+    workflow_connection(root, monkeypatch, read_token=False)
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    fallback = base / "workflows"
+    fallback.mkdir()
+    monkeypatch.setenv("T3CODE_WORKFLOWS", str(fallback))
     monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", client))
     for options in (["--check"], []):
         assert workspace.sync_main(["t3", *options]) == 2
-        assert "T3CODE_WORKFLOWS must name an absolute workflow directory" in capsys.readouterr().err
-    assert single.read_text() == "external definition"
-    assert not (base / "workflows").exists()
+        assert "workflowReadToken" in capsys.readouterr().err
+    assert list(fallback.iterdir()) == []

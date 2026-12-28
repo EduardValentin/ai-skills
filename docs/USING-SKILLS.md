@@ -124,13 +124,14 @@ python3 -m pip install 'mcp>=1.26,<2'
 
 Use a T3 OAuth access token for the local MCP endpoint. Store it in a JSON
 file outside Git with mode `0600`. Set `AI_SKILLS_T3_CONNECTION` to the file
-path. The file has three fields.
+path.
 
 | Field | Value |
 | --- | --- |
 | `url` | The exact loopback MCP URL, such as `http://127.0.0.1:3773/mcp` |
 | `environmentId` | The expected ID from `t3_environment_read` |
 | `accessToken` | The OAuth access token from the approved T3 connection |
+| `workflowReadToken` | A separate T3 bearer session with the `filesystem:read` scope, required for workflow sync |
 
 Use the [T3 external MCP guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/outside-agents.md)
 to authorize the connection. Applying project or MCP changes requires T3
@@ -145,14 +146,19 @@ selection can switch an inherited server for one project. Use
 `secretRef` values require a save from the requesting thread.
 
 T3 sync also installs the union of workflows selected by discovered clones.
-Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. If the
-server uses `T3CODE_WORKFLOWS`, export the same absolute directory for sync.
-Sync otherwise uses the home's `workflows/` directory. Single-file
-overrides are unsupported. Sync checks ownership before replacing or
-removing files. Move an existing manually installed
-`development.ts` to a backup outside the workflows directory before the
-first managed install. The managed file includes version 3 for unfinished
-runs and uses version 4 for new runs.
+Install `websockets>=15,<16` in the same Python environment for workflow
+sync. Issue a scoped session on the server with `t3 auth session issue`
+using `--scope filesystem:read`, and save its bearer token privately as
+`workflowReadToken`. Sync reads the active directory over T3's WebSocket
+API at the same loopback origin as MCP. This includes an override set
+only on the server. Check and apply report an error if the server does
+not return an accessible directory or reports single-file mode.
+
+Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. Sync
+checks ownership before replacing or removing files. Move an existing
+manually installed `development.ts` to a backup outside the watched
+directory before the first managed install. The managed file includes
+version 3 for unfinished runs and uses version 4 for new runs.
 
 New development runs verify the checkout and registered project, the
 project's workflow and role selections, and the selected roles' preloads.

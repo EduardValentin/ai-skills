@@ -43,7 +43,11 @@ class T3Error(ValueError):
     """An operator-facing error containing no credentials or remote text."""
 
 
-def connection_details(root: Path) -> tuple[str, str, str]:
+def valid_token(token: object) -> bool:
+    return isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9._~+/=-]+", token) is not None
+
+
+def read_connection(root: Path) -> dict:
     if not os.environ.get(CONNECTION_FILE):
         raise T3Error(f"set {CONNECTION_FILE} to a private T3 connection file")
     try:
@@ -64,11 +68,16 @@ def connection_details(root: Path) -> tuple[str, str, str]:
             raise ValueError
         if not isinstance(environment, str) or not environment.strip():
             raise ValueError
-        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]+", token):
+        if not valid_token(token):
             raise ValueError
     except (OSError, KeyError, TypeError, ValueError):
         raise T3Error("invalid private T3 connection file or non-loopback MCP endpoint") from None
-    return endpoint, environment, token
+    return config
+
+
+def connection_details(root: Path) -> tuple[str, str, str]:
+    config = read_connection(root)
+    return config["url"], config["environmentId"], config["accessToken"]
 
 
 def with_client(root: Path, action: Callable[[str, T3Call], Result]) -> Result:
@@ -279,16 +288,71 @@ def sync_projects(root: Path, desired: dict[Path, dict], environment: str, call:
     return result
 
 
+def read_workflow_definitions(endpoint: str, token: str) -> dict:
+    try:
+        from websockets.exceptions import WebSocketException
+        from websockets.sync.client import connect
+    except ImportError:
+        raise T3Error("install websockets>=15,<16 to verify the T3 workflow directory") from None
+
+    url = urlsplit(endpoint)
+    scheme = "wss" if url.scheme == "https" else "ws"
+    try:
+        with connect(f"{scheme}://{url.netloc}/ws?orchestrationProtocol=2",
+                     additional_headers={"Authorization": f"Bearer {token}"},
+                     proxy=None, open_timeout=10, close_timeout=1) as socket:
+            socket.send(json.dumps({
+                "_tag": "Request", "id": "1", "tag": "workflows.getDefinition",
+                "payload": {}, "headers": [],
+            }))
+            response = json.loads(socket.recv(timeout=10))
+        if isinstance(response, list):
+            response, = response
+        if response["_tag"] != "Exit" or str(response["requestId"]) != "1":
+            raise ValueError
+        result = response["exit"]
+        if result["_tag"] != "Success" or not isinstance(result["value"], dict):
+            raise ValueError
+        return result["value"]
+    except (KeyError, OSError, TypeError, ValueError, WebSocketException):
+        raise T3Error("could not read the T3 workflow directory from the server") from None
+
+
+def workflow_directory(root: Path, environment: str, *, required: bool) -> Path | None:
+    if not required and not os.environ.get(CONNECTION_FILE):
+        return None
+    config = read_connection(root)
+    token = config.get("workflowReadToken")
+    if token is None and not required:
+        return None
+    if not valid_token(token) or token == config["accessToken"]:
+        raise T3Error("set a separate workflowReadToken in the private T3 connection file to verify the workflow directory")
+    if config["environmentId"] != environment:
+        raise T3Error("T3 workflow directory lookup belongs to a different environment")
+    definition = read_workflow_definitions(config["url"], token)
+    if definition.get("single") is True:
+        raise T3Error("T3 single-file workflow mode is unsupported")
+    path = definition.get("directory")
+    if definition.get("single") is not False or not isinstance(path, str):
+        raise T3Error("T3 did not report a workflow directory")
+    directory = Path(path)
+    if not directory.is_absolute() or not directory.is_dir():
+        raise T3Error("T3 did not report an accessible absolute workflow directory")
+    return directory.resolve()
+
+
 def sync_environment(root: Path, projects: dict[Path, dict], environment: str, call: T3Call,
                      *, check: bool) -> int:
     result = sync_projects(root, {clone: selected["mcps"] for clone, selected in projects.items()},
                            environment, call, check=check)
     base = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").expanduser().resolve()
-    if (not base.exists() and "T3CODE_WORKFLOWS" not in os.environ
-            and not any(selected["workflows"] for selected in projects.values())):
-        return result
     try:
-        workflows = sync_workflows(root, base, environment, projects, check=check, call=call)
+        required = (any(selected["workflows"] for selected in projects.values())
+                    or (base / ".ai-skills" / f"{digest(environment)}.json").exists())
+        directory = workflow_directory(root, environment, required=required)
+        if directory is None:
+            return result
+        workflows = sync_workflows(root, base, environment, projects, directory=directory, check=check, call=call)
     except (OSError, ValueError) as error:
         print(f"T3 workflow sync: {error}", file=sys.stderr)
         return 2
@@ -296,19 +360,10 @@ def sync_environment(root: Path, projects: dict[Path, dict], environment: str, c
 
 
 def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path, dict],
-                   *, check: bool, call: T3Call | None = None) -> int:
+                   *, directory: Path, check: bool, call: T3Call | None = None) -> int:
     names = {name + ".ts" for clone, selected in projects.items()
              if clone.is_dir() and clone.resolve() == clone for name in selected["workflows"]}
-    installation_root = base
-    directory = base / "workflows"
-    if (override := os.environ.get("T3CODE_WORKFLOWS")) is not None:
-        watched = Path(override)
-        if (not watched.is_absolute() or not watched.is_dir()
-                or re.fullmatch(r"[A-Za-z0-9_][\w.-]*\.(ts|mts|js|mjs)", watched.name, re.ASCII)):
-            raise T3Error("T3CODE_WORKFLOWS must name an absolute workflow directory that already exists")
-        directory = watched.resolve()
-        if directory != base / "workflows":
-            installation_root = directory
+    installation_root = base if directory == base / "workflows" else directory
     installation_directory(installation_root, str(directory.relative_to(installation_root)))
     receipt = installation_directory(installation_root, ".ai-skills") / f"{digest(environment)}.json"
     lock = os.open(installation_root, os.O_RDONLY | os.O_DIRECTORY)
