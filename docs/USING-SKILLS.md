@@ -155,7 +155,11 @@ only on the server. Check and apply report an error if the server does
 not return an accessible directory or reports single-file mode.
 
 Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. Sync
-checks ownership before replacing or removing files. Move an existing
+records custom directories there so it can require the read token until
+the last managed workflow is removed. If you synced a custom directory
+before this tracking was added, run sync with the read token once to
+record or clean up that installation. Sync checks ownership before
+replacing or removing files. Move an existing
 manually installed `development.ts` to a backup outside the watched
 directory before the first managed install. The managed file includes
 version 3 for unfinished runs and uses version 4 for new runs.

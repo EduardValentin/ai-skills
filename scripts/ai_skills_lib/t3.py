@@ -341,14 +341,20 @@ def workflow_directory(root: Path, environment: str, *, required: bool) -> Path 
     return directory.resolve()
 
 
+def workflow_locations(base: Path, environment: str) -> Path:
+    return installation_directory(base, f".ai-skills/workflow-locations/{digest(environment)}")
+
+
 def sync_environment(root: Path, projects: dict[Path, dict], environment: str, call: T3Call,
                      *, check: bool) -> int:
     result = sync_projects(root, {clone: selected["mcps"] for clone, selected in projects.items()},
                            environment, call, check=check)
     base = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").expanduser().resolve()
     try:
+        locations = workflow_locations(base, environment)
         required = (any(selected["workflows"] for selected in projects.values())
-                    or (base / ".ai-skills" / f"{digest(environment)}.json").exists())
+                    or (base / ".ai-skills" / f"{digest(environment)}.json").exists()
+                    or (locations.exists() and any(locations.iterdir())))
         directory = workflow_directory(root, environment, required=required)
         if directory is None:
             return result
@@ -371,6 +377,12 @@ def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path
         fcntl.flock(lock, fcntl.LOCK_SH if check else fcntl.LOCK_EX)
         entry = read_entry(receipt)
         owned, _ = load_receipt(receipt, entry)
+        marker = None
+        registered = None
+        marker_content = os.fsencode(directory)
+        if installation_root != base:
+            marker = workflow_locations(base, environment) / digest(str(directory))
+            registered = read_owned_output(marker, fingerprint(marker_content))
         changes = []
         connection = os.environ.get(CONNECTION_FILE)
         binding = json.dumps({
@@ -395,8 +407,15 @@ def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path
             plan_change(changes, target, before, content)
         plan_receipt(receipt, entry, owned, {}, changes)
         if check:
-            return int(bool(changes))
+            marker_drift = marker is not None and (registered is not None) != bool(owned)
+            return int(bool(changes) or marker_drift)
+        # Keep cleanup discoverable even if publication or removal stops between the two roots.
+        if marker is not None and registered is None and (entry is not None or owned):
+            apply_install(base, [Change(marker, None, marker_content)])
+            registered = read_owned_output(marker, fingerprint(marker_content))
         apply_install(installation_root, changes)
+        if marker is not None and registered is not None and not owned:
+            apply_install(base, [Change(marker, registered, None)])
         return 0
     finally:
         os.close(lock)

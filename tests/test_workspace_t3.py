@@ -529,3 +529,74 @@ def test_workflow_sync_fails_closed_when_server_directory_cannot_be_read(workflo
         assert workspace.sync_main(["t3", *options]) == 2
         assert "workflowReadToken" in capsys.readouterr().err
     assert list(fallback.iterdir()) == []
+
+
+def test_custom_workflow_deselection_requires_credentials_until_cleanup(
+    workflow_setup, monkeypatch, capsys
+):
+    root, selected, _, _, base, client, _ = workflow_setup
+    watched = base.parent / "custom workflow files"
+    watched.mkdir()
+    workflow_connection(root, monkeypatch)
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(watched), "single": False})
+    unfinished = True
+
+    def call(tool, args):
+        if tool == "t3_workflow":
+            runs = [{"workflow": "development"}] if unfinished and args["status"] == "paused" else []
+            return {"runs": runs, "more": False}
+        return client(tool, args)
+
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", call))
+    assert workspace.sync_main(["t3"]) == 0
+    installed = watched / "development.ts"
+    assert installed.is_file()
+
+    (selected / "workspace.yml").write_text("skills: [demo]\n")
+    workflow_connection(root, monkeypatch, read_token=False)
+    for options in (["--check"], []):
+        assert workspace.sync_main(["t3", *options]) == 2
+        assert "workflowReadToken" in capsys.readouterr().err
+        assert installed.is_file()
+
+    workflow_connection(root, monkeypatch)
+    assert workspace.sync_main(["t3"]) == 0
+    assert installed.is_file()
+    workflow_connection(root, monkeypatch, read_token=False)
+    assert workspace.sync_main(["t3", "--check"]) == 2
+
+    unfinished = False
+    workflow_connection(root, monkeypatch)
+    assert workspace.sync_main(["t3", "--check"]) == 1
+    assert installed.is_file()
+    assert workspace.sync_main(["t3"]) == 0
+    assert not installed.exists()
+    workflow_connection(root, monkeypatch, read_token=False)
+    assert workspace.sync_main(["t3", "--check"]) == 0
+
+
+def test_custom_workflow_tracking_survives_failed_publication(workflow_setup, monkeypatch):
+    root, _, app, _, base, _, _ = workflow_setup
+    watched = base.parent / "custom workflow files"
+    watched.mkdir()
+    selected = {app: {"workflows": ["development"]}}
+    original_apply = t3.apply_install
+
+    def fail_publication(installation_root, changes):
+        if installation_root == watched:
+            raise OSError("fixture publication failure")
+        original_apply(installation_root, changes)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(t3, "apply_install", fail_publication)
+        with pytest.raises(OSError, match="fixture publication failure"):
+            t3.sync_workflows(root, base, "fixture", selected, directory=watched, check=False)
+
+    assert not (watched / "development.ts").exists()
+    locations = t3.workflow_locations(base, "fixture")
+    assert len(list(locations.iterdir())) == 1
+    assert t3.sync_workflows(root, base, "fixture", {}, directory=watched, check=True) == 1
+    assert t3.sync_workflows(root, base, "fixture", {}, directory=watched, check=False) == 0
+    assert list(locations.iterdir()) == []
