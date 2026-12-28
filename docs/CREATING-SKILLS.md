@@ -82,8 +82,11 @@ project instructions in the project repository.
 
 Run `scripts/sync` and `scripts/sync --check` in a disposable checkout to
 verify local installations. T3 Code is only needed to exercise its project
-registration, MCP overrides and workflows. Use its authorized connection
-with `scripts/sync t3` and `scripts/sync t3 --check`. Keep installer
+registration, MCP drift reporting and workflow installation. Use its
+authorized connection with `scripts/sync t3` and `scripts/sync t3 --check`.
+Sync binds managed workflows to their workspace when it installs them.
+Keep versions with unfinished runs available and raise the version for new
+runs when changing the workflow. Keep installer
 outputs and credentials outside the tracked source. The public
 `npx skills` commands use an external installer. See the
 [workspace setup and recovery guide](USING-SKILLS.md#workspace-setup).

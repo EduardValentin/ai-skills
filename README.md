@@ -49,7 +49,7 @@ With Python 3.11+, PyYAML and Git, run `scripts/sync` to prepare local
 checkouts and `scripts/sync --check` to check for drift. T3 Code is optional
 for local skills, native agents, guidance and Git worktrees. Use
 `scripts/sync t3` and `scripts/sync t3 --check` with an authorized local T3
-connection for project registration, project MCP overrides and workflows.
+connection for project registration, project MCP drift reporting and workflow installation.
 See the [workspace setup and recovery guide](docs/USING-SKILLS.md#workspace-setup)
 for the trust requirements and dependencies.
 
