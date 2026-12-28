@@ -37,21 +37,37 @@ scripts/check
 `scripts/check` validates workspace selections offline, checks every skill with
 the official `skills-ref` tool, and runs the tests under `tests/`.
 
+## Workspace Setup
+
+A local checkout groups project clones into `workspaces/explore/`,
+`workspaces/maintain/`, and `workspaces/job/`. Each workspace has a
+`workspace.yml` for selections and an `AGENTS.md` for shared guidance.
+Keep independent Git clones under `projects/<project>/` and their task
+checkouts under `worktrees/<project>/<task>/` inside the workspace.
+
+With Python 3.11+, PyYAML and Git, run `scripts/sync` to prepare local
+checkouts and `scripts/sync --check` to check for drift. T3 Code is optional
+for local skills, native agents, guidance and Git worktrees. Use
+`scripts/sync t3` and `scripts/sync t3 --check` with an authorized local T3
+connection for project registration, project MCP overrides and workflows.
+See the [workspace setup and recovery guide](docs/USING-SKILLS.md#workspace-setup)
+for the trust requirements and dependencies.
+
+The public `npx skills` commands above use the external installer.
+Workspace sync manages its own checkout-local outputs. Keep existing
+external installations and company tools under their own installer.
+
 ## Workflows
 
-`workflows/` holds [T3 Code workflows](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md):
-scripts that run a fixed sequence of agents and leave only the judgement to
-them. Copy a workflow into T3 Code's folder to install it:
-
-```bash
-cp workflows/development.ts ~/.t3/workflows/
-```
+`workflows/` holds [T3 Code workflows](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/workflows.md).
+Select a workflow in `workspace.yml` and run `scripts/sync t3` to install it
+in the running T3 environment. Enable Workflows in that environment.
 
 `development` takes an approved plan through implementation, review, fixes,
 your rulings, verification of the running app and, when asked, a pull request.
 When the work changes a rendered surface, the pull request description shows
 the QA agent's highlighted screenshots.
-It reads the role prompts from the synced agents in `~/.claude/agents`, and
+It resolves role prompts from the selected project’s workspace configuration and
 writes one line per task and per finding to `~/.t3/ledger/development/`. Its
 payload is the `Payload` schema at the top of the file. Start it with:
 

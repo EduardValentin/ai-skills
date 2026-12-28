@@ -73,6 +73,21 @@ python3 scripts/sync_native_agents.py push
 python3 scripts/sync_native_agents.py check
 ```
 
+## Workspace Delivery
+
+Select the skill by folder name in `workspaces/<workspace>/workspace.yml`.
+Put a project-specific skill under the clone's directory name in
+`projects`. Keep shared guidance in the workspace's `AGENTS.md` and leave
+project instructions in the project repository.
+
+Run `scripts/sync` and `scripts/sync --check` in a disposable checkout to
+verify local installations. T3 Code is only needed to exercise its project
+registration, MCP overrides and workflows. Use its authorized connection
+with `scripts/sync t3` and `scripts/sync t3 --check`. Keep installer
+outputs and credentials outside the tracked source. The public
+`npx skills` commands use an external installer. See the
+[workspace setup and recovery guide](USING-SKILLS.md#workspace-setup).
+
 ## Retiring A Skill
 
 Delete the skill's folder; git history keeps it. Remove existing installs with
@@ -82,4 +97,6 @@ used only by that skill, run the sync, and delete its tests under
 
 ## Before A Pull Request
 
-Branch from the current `origin/main` and run `scripts/check`.
+Branch from the current `origin/main` and run `scripts/check`. This is the
+repository gate. It checks selections offline, validates skills and runs
+the script tests.

@@ -99,6 +99,46 @@ Use command filters when only selected manifest agents should be synchronized.
 The repository copy is canonical. Do not edit an installed skill or generated
 agent copy because a later install or sync can replace it.
 
+## Workspace Setup
+
+Portable setup needs Git, Python 3.11+ and PyYAML. Clone the tooling
+repository, then put each project in its own Git clone under the chosen
+workspace. For example, from the tooling root:
+
+```sh
+python3 -m pip install PyYAML==6.0.3
+git clone <repository-url> workspaces/maintain/projects/app
+scripts/sync
+scripts/sync --check
+scripts/worktree create maintain app fix-status --base main
+```
+
+The new branch and checkout are named `fix-status`. The checkout lives at
+`workspaces/maintain/worktrees/app/fix-status/`. Sync discovers linked
+worktrees from each clone's Git registry and prepares the ones in this
+layout. It links selected skills in `.agents/skills/` and `.claude/skills/`
+and renders agents into `.codex/agents/` and `.claude/agents/`. Git's local
+exclude file keeps generated paths out of status. Sync records ownership
+under `.sync/` and preserves external, tracked or locally modified files.
+Use the external installer for its own installations and company tools.
+
+Review and trust the tooling checkout, the workspace and the project
+before enabling agent discovery. Selected skills can run bundled scripts.
+Project instructions stay under project control. For Codex and Claude to
+read the same rules, commit project `AGENTS.md` and a relative
+`CLAUDE.md` symlink to it. Git carries both into linked worktrees.
+The workspace also has a `CLAUDE.md` symlink to its own `AGENTS.md`. A project
+with only `AGENTS.md` is a Codex-compatible control and misses project
+rules in the tested Claude Code version.
+
+Worktree removal uses `lsof` for local activity checks. When a standalone
+worktree is clean and all sessions are inactive, remove it with this command.
+For a T3-managed project, use the T3 removal procedure below.
+
+```sh
+scripts/worktree remove maintain app fix-status --confirm-standalone-idle
+```
+
 ## Workspace Selections
 
 `workspaces/explore/`, `workspaces/maintain/`, and `workspaces/job/` each
@@ -139,7 +179,8 @@ write access.
 
 Run `scripts/sync t3 --check` to inspect drift and `scripts/sync t3` to
 apply changes. Both commands report portable and T3 results separately.
-T3 sync reuses projects by canonical checkout path and manages only
+Check commands exit 0 when clean, 1 for drift and 2 on error.
+T3 sync reuses projects by canonical clone path and manages only
 project overrides it has recorded in `.sync/t3/`. An `enabled`-only
 selection can switch an inherited server for one project. Use
 `${ENV_VAR}` references when declaring a new MCP override. T3's one-time
@@ -181,9 +222,53 @@ for example when the instance has custom environment overrides, the run
 stops before starting agents. Install and enable missing plugins in the
 provider. Direct work remains available.
 
-With a configured connection, worktree removal requires
-`--confirm-no-external-sessions` and verifies activity through T3 before
-running the local removal checks.
+Register or reuse the T3 project at its clone path and select the
+managed provider instance for its threads. To bind a new thread to an
+existing Git-registered checkout, pass this `workspaceStrategy` on launch
+with the absolute worktree path:
+
+```json
+{
+  "type": "existing_worktree",
+  "worktreePath": "/path/to/ai-skills/workspaces/maintain/worktrees/app/fix-status"
+}
+```
+
+Pass a `modelSelection` when the project has no default model. Open the
+checkouts needed for the task and authorize cross-project access
+deliberately.
+
+After settling the T3 thread and confirming any sessions outside the
+configured T3 environment are inactive, run
+`scripts/worktree remove maintain app fix-status --confirm-no-external-sessions`.
+The command checks T3 activity and local Git state before removing the
+clean worktree. Unavailable or incomplete T3 activity evidence blocks
+removal.
+
+### Recovery
+
+1. Restore the last known good `workspace.yml` selections. Review
+   `scripts/sync --check`, then run `scripts/sync`. Check again for drift.
+2. If the workspace uses T3, keep its connection and workflow read credentials
+   available. Review `scripts/sync t3 --check`, run `scripts/sync t3`, then
+   repeat the check. Compare project and thread inventories before and after.
+   Sync removes owned, unchanged overrides and preserves external entries,
+   credentials, projects and threads.
+3. For a workflow code rollback, restore the definition from the prior
+   source revision and apply it through `scripts/sync t3`. Check that the
+   restored source still defines every version used by unfinished runs.
+   Preserve those versions in the rollback source or settle the affected
+   runs before applying. When a workflow is deselected, sync retains its
+   definition while runs are unfinished. After they settle, run sync again
+   to complete removal.
+4. Keep ownership receipts in place during recovery. If sync reports a
+   conflict, compare the installed file or setting with its source and
+   preserve any external changes before retrying.
+
+Use the disposable pilot results to decide whether to roll out. Once the
+repository is confirmed private, onboard one personal project and verify
+its discovery, no-op sync and rollback before expanding to Job or a
+company-managed installation.
 
 ## Workspace Knowledge
 
@@ -272,11 +357,13 @@ absent there and in the unrelated independent repository.
   from `<base-dir>/workflows/` under an explicit `--base-dir`. See the
   [T3 workflow guide](https://github.com/pingdotgg/t3code/blob/v0.1.17/docs/user/workflows.md).
 
-The pilot still needs to verify discovery in a linked-worktree child
-session and observe direct task behavior in a disposable project on an
-authenticated T3 installation. The terminal probes verify which
-instructions reach the model input. Keep portable workspace sync
-independent of the T3 integration.
+- An authenticated T3 0.1.17 baseline used gpt-6-luna for a parent and
+  shared child in a disposable project registered at a linked worktree.
+  Both identified the checkout, repository rules and a local fixture
+  skill. Neither reported the parent workspace guidance or the local
+  agent name. This tested default discovery before sync and without the
+  managed root override. The completed setup still needs authenticated
+  parent and child verification.
 
 ## Next Steps
 
