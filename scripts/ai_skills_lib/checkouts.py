@@ -403,6 +403,7 @@ def remove_checkout(root: Path, workspace: Path, project: ProjectCheckouts, task
             if read_entry(path) != change.before:
                 raise ValueError(f"generated files changed during removal checks: {retired}")
         check_git_idle(retired)
+        check_activity(retired)
         git(project.clone, "worktree", "remove", "--", str(retired))
     finally:
         if os.path.lexists(retired):

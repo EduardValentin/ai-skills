@@ -540,7 +540,7 @@ def test_remove_preserves_ignored_file_created_during_marker_write(lifecycle, ca
     assert not task.with_name(".retiring-fix").exists()
 
 
-@pytest.mark.parametrize("resume_at", ["marker", "move"])
+@pytest.mark.parametrize("resume_at", ["marker", "move", "staged-scan"])
 def test_remove_restores_checkout_when_t3_thread_resumes(
     lifecycle, capsys, monkeypatch, resume_at,
 ):
@@ -577,15 +577,18 @@ def test_remove_restores_checkout_when_t3_thread_resumes(
         monkeypatch.setattr(install, "apply_install", resume_after_marker)
     else:
         git_call = checkouts.git
+        retired = task.with_name(".retiring-fix") / task.name
 
-        def resume_after_move(path, *args, **kwargs):
+        def resume_during_git_call(path, *args, **kwargs):
             nonlocal resumed
             result = git_call(path, *args, **kwargs)
-            if args[:2] == ("worktree", "move"):
+            if resume_at == "move" and args[:2] == ("worktree", "move"):
+                resumed = True
+            if resume_at == "staged-scan" and path == retired and args[0] == "ls-files":
                 resumed = True
             return result
 
-        monkeypatch.setattr(checkouts, "git", resume_after_move)
+        monkeypatch.setattr(checkouts, "git", resume_during_git_call)
     assert remove(call_t3=call, confirmation="--confirm-no-external-sessions") == 2
     assert "active T3 session" in capsys.readouterr().err
     assert reads >= 2
