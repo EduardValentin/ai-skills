@@ -208,29 +208,30 @@ def canonical_t3_path(value: str) -> Path:
     return path.resolve()
 
 
-def t3_thread_checkout(call: T3Call, thread_id: str) -> Path:
-    refs = t3_records(call, "t3_worktree_list", "refs", "name", threadId=thread_id,
-                      refKind="local", count_field="totalCount")
-    current = [ref for ref in refs if ref["current"] is True]
-    if len(current) != 1:
-        raise ValueError("T3 thread has no unique current checkout")
-    return canonical_t3_path(current[0]["worktreePath"])
-
-
 def has_unsettled_t3_thread(call: T3Call, clone: Path, checkout: Path) -> bool:
     active_statuses = {"preparing", "queued", "starting", "running", "waiting"}
     for project in t3_records(call, "t3_project_list", "projects", "id"):
-        if canonical_t3_path(project["workspaceRoot"]) != clone:
+        project_root = canonical_t3_path(project["workspaceRoot"])
+        if project_root not in {clone, checkout}:
             continue
+        project_id = project["id"]
         threads = t3_records(call, "t3_thread_list", "threads", "threadId", count_field="total",
-                             projectId=project["id"], includeSubagents=True)
-        for thread in threads:
-            if thread["projectId"] != project["id"] or type(thread["settled"]) is not bool:
+                             projectId=project_id, includeSubagents=True)
+        for listed in threads:
+            thread_id = listed["threadId"]
+            if listed["projectId"] != project_id:
                 raise ValueError("unverified T3 thread")
-            if (thread["settled"] and thread["status"] not in active_statuses
-                    and not thread.get("pendingBackgroundTasks")):
-                continue
-            if t3_thread_checkout(call, thread["threadId"]) == checkout:
+            detail = call("t3_thread_read", {"threadId": thread_id, "beforePosition": 0,
+                                             "limit": 1, "runLimit": 1})["thread"]
+            if (detail["threadId"] != thread_id or detail["projectId"] != project_id
+                    or type(detail["settled"]) is not bool or not isinstance(detail["status"], str)):
+                raise ValueError("unverified T3 thread detail")
+            path = detail["worktreePath"]
+            thread_checkout = project_root if path is None else canonical_t3_path(path)
+            if thread_checkout == checkout and (
+                not detail["settled"] or detail["status"] in active_statuses
+                or detail.get("activeRunId") is not None or detail.get("pendingBackgroundTasks")
+            ):
                 return True
     return False
 

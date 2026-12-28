@@ -455,16 +455,19 @@ def test_remove_refuses_unsafe_checkout(lifecycle, capsys, monkeypatch, problem)
 
 @pytest.mark.parametrize(("evidence", "expected"), [
     ("active-child", "active"), ("missing-path", "unknown"), ("cursor-loop", "unknown"),
-    ("detached-child", "unknown"), ("null-path", "unknown"),
-    ("unavailable", "unknown"), ("standalone-override", "active"), ("settled", None),
+    ("detached-other", None), ("root-thread", None), ("unavailable", "unknown"),
+    ("standalone-override", "active"), ("settled-detail", None), ("wrong-project", "unknown"),
 ])
-def test_remove_uses_read_only_t3_listings(lifecycle, capsys, evidence, expected):
+def test_remove_uses_t3_thread_details(lifecycle, capsys, evidence, expected):
     app, task = lifecycle
     assert create() == 0
     alias = app.parent / "alias"
     alias.symlink_to(app)
     worktree_alias = task.with_name("alias")
     worktree_alias.symlink_to(task)
+    detached = app.parent / "detached"
+    if evidence == "detached-other":
+        git(app, "worktree", "add", "--detach", str(detached))
     calls = []
 
     def call(tool, args):
@@ -481,24 +484,23 @@ def test_remove_uses_read_only_t3_listings(lifecycle, capsys, evidence, expected
                                      "settled": False, "status": "idle"}],
                         "nextCursor": 1, "total": 2}
             return {"threads": [{"threadId": "child", "projectId": "p",
-                                 "settled": evidence == "settled", "status": "idle"}],
+                                 "settled": evidence != "settled-detail", "status": "idle"}],
                     "nextCursor": None, "total": 2}
-        assert tool == "t3_worktree_list"
-        assert args["refKind"] == "local"
-        if args["threadId"] == "parent":
-            return {"refs": [{"name": "main", "current": True, "worktreePath": str(app)}],
-                    "isRepo": True, "isAtRepositoryRoot": True, "nextCursor": None, "totalCount": 1}
-        assert args["threadId"] == "child"
+        assert tool == "t3_thread_read"
+        assert args["beforePosition"] == 0
+        thread_id = args["threadId"]
+        if thread_id == "parent":
+            return {"thread": {"threadId": thread_id, "projectId": "p", "status": "idle",
+                               "settled": True, "worktreePath": None}}
         if evidence == "unavailable":
             raise OSError("Unavailable")
-        if "cursor" not in args:
-            return {"refs": [{"name": "main", "current": False, "worktreePath": str(app)}],
-                    "isRepo": True, "isAtRepositoryRoot": True, "nextCursor": 1, "totalCount": 2}
-        current = {"name": "fix", "current": evidence != "detached-child"}
+        detail = {"threadId": thread_id, "projectId": "other" if evidence == "wrong-project" else "p",
+                  "status": "idle", "settled": evidence == "settled-detail", "branch": None}
         if evidence != "missing-path":
-            current["worktreePath"] = None if evidence == "null-path" else str(worktree_alias)
-        return {"refs": [current], "isRepo": True, "isAtRepositoryRoot": True,
-                "nextCursor": None, "totalCount": 2}
+            detail["worktreePath"] = {
+                "root-thread": None, "detached-other": str(detached),
+            }.get(evidence, str(worktree_alias))
+        return {"thread": detail}
 
     confirmation = ("--confirm-standalone-idle" if evidence == "standalone-override"
                     else "--confirm-no-external-sessions")
@@ -509,4 +511,6 @@ def test_remove_uses_read_only_t3_listings(lifecycle, capsys, evidence, expected
         assert expected in capsys.readouterr().err
         assert (task / ".agents/skills/demo").is_symlink()
     assert ("t3_project_list", {"cursor": 1}) in calls
-    assert all(tool in {"t3_project_list", "t3_thread_list", "t3_worktree_list"} for tool, _ in calls)
+    assert all(tool in {"t3_project_list", "t3_thread_list", "t3_thread_read"} for tool, _ in calls)
+    if evidence == "detached-other":
+        assert detached.is_dir()

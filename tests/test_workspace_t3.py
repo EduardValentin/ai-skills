@@ -200,20 +200,24 @@ def test_connection_file_requires_external_private_file(tmp_path, monkeypatch):
     assert t3.connection_details(tmp_path / "checkout") == (endpoint, "fixture", "fixture-credential")
 
 
-def test_worktree_remove_uses_configured_client_and_blocks_active_child(checkout, monkeypatch, capsys):
+@pytest.mark.parametrize("direct_registration", [False, True])
+def test_worktree_remove_uses_configured_client_and_blocks_active_thread(
+    checkout, monkeypatch, capsys, direct_registration
+):
     _, _, app, linked = checkout
     client = FakeT3()
-    project = client.add_project(app)
+    parent = client.add_project(app)
+    project = client.add_project(linked) if direct_registration else parent
     calls = []
 
     def call(tool, args):
         calls.append((tool, args))
         if tool == "t3_thread_list":
-            return {"threads": [{"projectId": project, "threadId": "child", "status": "running",
-                                 "settled": False}], "nextCursor": None, "total": 1}
-        if tool == "t3_worktree_list":
-            return {"refs": [{"name": "current", "current": True, "worktreePath": str(linked)}],
-                    "nextCursor": None, "totalCount": 1}
+            threads = [{"projectId": project, "threadId": "child"}] if args["projectId"] == project else []
+            return {"threads": threads, "nextCursor": None, "total": len(threads)}
+        if tool == "t3_thread_read":
+            return {"thread": {"projectId": project, "threadId": "child", "status": "running",
+                               "settled": False, "worktreePath": None if direct_registration else str(linked)}}
         return client(tool, args)
 
     monkeypatch.setenv(t3.CONNECTION_FILE, "/private/fixture/connection.json")
