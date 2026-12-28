@@ -438,3 +438,57 @@ def test_codex_inventory_reads_config_overrides_for_selected_instance(tmp_path, 
         "codex": {"driver": "codex", "config": {"binaryPath": str(cli), "launchArgs": "--disable plugins"}},
     }}))
     assert t3.provider_plugins(tmp_path, "codex", tmp_path, "fixture") == {"fixture@local"}
+
+
+@pytest.mark.parametrize(("review_plugins", "failure"), [(set(), "missing"), (None, "unverifiable")])
+def test_workflow_rejects_mixed_providers_if_branch_review_plugins_fail(
+    workflow_setup, monkeypatch, review_plugins, failure
+):
+    root, selected, _, linked, base, client, project = workflow_setup
+    with (selected / "workspace.yml").open("a") as config:
+        config.write("required_plugins: [superpowers]\n")
+    client.projects[0]["defaultModelSelection"] = {"instanceId": "primary", "model": "sonnet"}
+    checked = []
+
+    def plugins(t3_base, instance, cwd, project_id):
+        assert (t3_base, cwd, project_id) == (base, linked, project)
+        checked.append(instance)
+        return {"superpowers@fixture"} if instance == "primary" else review_plugins
+
+    monkeypatch.setattr(t3, "provider_plugins", plugins)
+    with pytest.raises(t3.T3Error, match=f"{failure}.*superpowers.*branch-review"):
+        t3.workflow_eligibility(root, base, client, "development", project, linked, None, [],
+                                branch_review_instance="branch-review")
+    assert checked == ["primary", "branch-review"]
+
+
+def test_workflow_sync_uses_configured_workflow_directory(workflow_setup, monkeypatch):
+    root, _, _, _, base, client, _ = workflow_setup
+    watched = base.parent / "custom workflow files"
+    watched.mkdir()
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    monkeypatch.setenv("T3CODE_WORKFLOWS", str(watched))
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", client))
+    assert workspace.sync_main(["t3", "--check"]) == 1
+    assert workspace.sync_main(["t3"]) == 0
+    installed = watched / "development.ts"
+    assert installed.is_file()
+    assert not (base / "workflows").exists()
+    assert workspace.sync_main(["t3", "--check"]) == 0
+    installed.write_text("external edit")
+    assert workspace.sync_main(["t3"]) == 2
+    assert installed.read_text() == "external edit"
+
+
+def test_workflow_sync_rejects_single_file_override(workflow_setup, monkeypatch, capsys):
+    root, _, _, _, base, client, _ = workflow_setup
+    single = base.parent / "existing.ts"
+    single.write_text("external definition")
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    monkeypatch.setenv("T3CODE_WORKFLOWS", str(single))
+    monkeypatch.setattr(t3, "with_client", lambda root, action: action("fixture", client))
+    for options in (["--check"], []):
+        assert workspace.sync_main(["t3", *options]) == 2
+        assert "T3CODE_WORKFLOWS must name an absolute workflow directory" in capsys.readouterr().err
+    assert single.read_text() == "external definition"
+    assert not (base / "workflows").exists()

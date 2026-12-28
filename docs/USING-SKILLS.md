@@ -145,9 +145,11 @@ selection can switch an inherited server for one project. Use
 `secretRef` values require a save from the requesting thread.
 
 T3 sync also installs the union of workflows selected by discovered clones.
-Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. Sync
-writes to that home's `workflows/` directory and checks ownership before
-replacing or removing files. Move an existing manually installed
+Use the running server's `T3CODE_HOME` if it differs from `~/.t3`. If the
+server uses `T3CODE_WORKFLOWS`, export the same absolute directory for sync.
+Sync otherwise uses the home's `workflows/` directory. Single-file
+overrides are unsupported. Sync checks ownership before replacing or
+removing files. Move an existing manually installed
 `development.ts` to a backup outside the workflows directory before the
 first managed install. The managed file includes version 3 for unfinished
 runs and uses version 4 for new runs.
@@ -155,8 +157,9 @@ runs and uses version 4 for new runs.
 New development runs verify the checkout and registered project, the
 project's workflow and role selections, and the selected roles' preloads.
 Pass the provider instance ID and the Superpowers skills folder in the
-workflow payload. The resolver lists enabled plugins through that
-instance's Claude Code or Codex CLI. If the inventory cannot be verified,
+workflow payload. The resolver lists enabled plugins through the primary
+instance's Claude Code or Codex CLI and does the same for any separate
+branch review instance. If an inventory cannot be verified,
 for example when the instance has custom environment overrides, the run
 stops before starting agents. Install and enable missing plugins in the
 provider. Direct work remains available.

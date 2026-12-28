@@ -281,6 +281,7 @@ const selectedRolePrompts = async (payload) => {
     args: [
       ...args, "development", payload.project, payload.checkout,
       ...(payload.instanceId ? [`--instance=${payload.instanceId}`] : []),
+      ...(payload.branchReview ? [`--branch-review-instance=${payload.branchReview.instanceId}`] : []),
       ...[...roles].map((role) => `--role=${role}`),
     ],
     cwd: os.homedir(),

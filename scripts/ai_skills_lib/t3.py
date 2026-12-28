@@ -284,7 +284,8 @@ def sync_environment(root: Path, projects: dict[Path, dict], environment: str, c
     result = sync_projects(root, {clone: selected["mcps"] for clone, selected in projects.items()},
                            environment, call, check=check)
     base = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").expanduser().resolve()
-    if not base.exists() and not any(selected["workflows"] for selected in projects.values()):
+    if (not base.exists() and "T3CODE_WORKFLOWS" not in os.environ
+            and not any(selected["workflows"] for selected in projects.values())):
         return result
     try:
         workflows = sync_workflows(root, base, environment, projects, check=check, call=call)
@@ -298,9 +299,19 @@ def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path
                    *, check: bool, call: T3Call | None = None) -> int:
     names = {name + ".ts" for clone, selected in projects.items()
              if clone.is_dir() and clone.resolve() == clone for name in selected["workflows"]}
-    directory = installation_directory(base, "workflows")
-    receipt = installation_directory(base, ".ai-skills") / f"{digest(environment)}.json"
-    lock = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    installation_root = base
+    directory = base / "workflows"
+    if (override := os.environ.get("T3CODE_WORKFLOWS")) is not None:
+        watched = Path(override)
+        if (not watched.is_absolute() or not watched.is_dir()
+                or re.fullmatch(r"[A-Za-z0-9_][\w.-]*\.(ts|mts|js|mjs)", watched.name, re.ASCII)):
+            raise T3Error("T3CODE_WORKFLOWS must name an absolute workflow directory that already exists")
+        directory = watched.resolve()
+        if directory != base / "workflows":
+            installation_root = directory
+    installation_directory(installation_root, str(directory.relative_to(installation_root)))
+    receipt = installation_directory(installation_root, ".ai-skills") / f"{digest(environment)}.json"
+    lock = os.open(installation_root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(lock, fcntl.LOCK_SH if check else fcntl.LOCK_EX)
         entry = read_entry(receipt)
@@ -330,7 +341,7 @@ def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path
         plan_receipt(receipt, entry, owned, {}, changes)
         if check:
             return int(bool(changes))
-        apply_install(base, changes)
+        apply_install(installation_root, changes)
         return 0
     finally:
         os.close(lock)
@@ -418,7 +429,8 @@ def provider_plugins(base: Path, instance: str | None, checkout: Path, project: 
 
 def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, project: str,
                          checkout: Path, instance: str | None, roles: list[str],
-                         *, required_plugins: tuple[str, ...] = ()) -> dict[str, str]:
+                         *, branch_review_instance: str | None = None,
+                         required_plugins: tuple[str, ...] = ()) -> dict[str, str]:
     checkout = canonical_t3_path(checkout)
     workspaces = installation_directory(root, "workspaces")
     if not checkout.is_relative_to(workspaces):
@@ -452,12 +464,15 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
         if instance is None:
             model = registered.get("defaultModelSelection") or {}
             instance = model.get("instanceId")
-        inventory = provider_plugins(base, instance, checkout, project)
-        if inventory is None:
-            raise T3Error(f"unverifiable provider plugins: {', '.join(sorted(plugins))}")
-        missing = plugins - (inventory | {key.split("@", 1)[0] for key in inventory})
-        if missing:
-            raise T3Error(f"missing provider plugins: {', '.join(sorted(missing))}")
+        instances = dict.fromkeys((instance, branch_review_instance) if branch_review_instance else (instance,))
+        for provider in instances:
+            label = f" on provider {provider}" if provider else " on the project default provider"
+            inventory = provider_plugins(base, provider, checkout, project)
+            if inventory is None:
+                raise T3Error(f"unverifiable provider plugins: {', '.join(sorted(plugins))}{label}")
+            missing = plugins - (inventory | {key.split("@", 1)[0] for key in inventory})
+            if missing:
+                raise T3Error(f"missing provider plugins: {', '.join(sorted(missing))}{label}")
     return {
         "checkout": str(checkout),
         "worktree": "" if checkout == clone else str(checkout),
@@ -473,6 +488,7 @@ def workflow_main() -> int:
     parser.add_argument("project")
     parser.add_argument("checkout", type=Path)
     parser.add_argument("--instance")
+    parser.add_argument("--branch-review-instance")
     parser.add_argument("--role", action="append", default=[])
     args = parser.parse_args()
     root = workspace.repo_root()
@@ -482,6 +498,7 @@ def workflow_main() -> int:
             raise T3Error("workflow installation belongs to a different T3 environment")
         return workflow_eligibility(root, args.base, call, args.workflow, args.project, args.checkout,
                                     args.instance, args.role,
+                                    branch_review_instance=args.branch_review_instance,
                                     required_plugins=("superpowers",) if args.workflow == "development" else ())
 
     try:
