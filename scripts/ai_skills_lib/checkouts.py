@@ -58,6 +58,48 @@ def registered_checkouts(clone: Path) -> list[Path]:
     ]
 
 
+def clone_registrations(clone: Path) -> list[Path]:
+    if not real_directory(clone) or git(
+        clone, "rev-parse", "--show-toplevel", check=False
+    ) != str(clone):
+        return []
+    registered = registered_checkouts(clone)
+    return registered if registered and registered[0] == clone else []
+
+
+def is_linked_checkout(checkout: Path, common_dir: Path) -> bool:
+    return (
+        real_directory(checkout)
+        and git(checkout, "rev-parse", "--show-toplevel", check=False) == str(checkout)
+        and git_path(checkout, "--git-common-dir") == common_dir
+        and has_worktree_backlink(checkout)
+    )
+
+
+def is_workspace_checkout(workspace: Path, checkout: Path) -> bool:
+    if not checkout.is_relative_to(workspace):
+        return False
+    match checkout.relative_to(workspace).parts:
+        case ("projects", project) | ("worktrees", project, _):
+            clone = workspace / "projects" / project
+        case _:
+            return False
+
+    if not real_directory(clone.parent):
+        return False
+    registered = clone_registrations(clone)
+    if checkout == clone:
+        return bool(registered)
+
+    worktrees = workspace / "worktrees"
+    return (
+        checkout in registered[1:]
+        and real_directory(worktrees)
+        and real_directory(checkout.parent)
+        and is_linked_checkout(checkout, git_path(clone, "--git-common-dir"))
+    )
+
+
 def discover_checkouts(workspace: Path) -> dict[str, ProjectCheckouts]:
     workspace = workspace.resolve()
     projects = workspace / "projects"
@@ -67,12 +109,8 @@ def discover_checkouts(workspace: Path) -> dict[str, ProjectCheckouts]:
     discovered = {}
     worktrees = workspace / "worktrees"
     for clone in sorted(projects.iterdir()):
-        if not real_directory(clone) or git(
-            clone, "rev-parse", "--show-toplevel", check=False
-        ) != str(clone):
-            continue
-        registered = registered_checkouts(clone)
-        if not registered or registered[0] != clone:
+        registered = clone_registrations(clone)
+        if not registered:
             continue
 
         parent = worktrees / clone.name
@@ -81,11 +119,7 @@ def discover_checkouts(workspace: Path) -> dict[str, ProjectCheckouts]:
             common_dir = git_path(clone, "--git-common-dir")
             linked = tuple(
                 path for path in sorted(registered[1:])
-                if path.parent == parent
-                and real_directory(path)
-                and git(path, "rev-parse", "--show-toplevel", check=False) == str(path)
-                and git_path(path, "--git-common-dir") == common_dir
-                and has_worktree_backlink(path)
+                if path.parent == parent and is_linked_checkout(path, common_dir)
             )
         discovered[clone.name] = ProjectCheckouts(
             clone, linked, git_path(clone, "--git-path", "info/exclude")

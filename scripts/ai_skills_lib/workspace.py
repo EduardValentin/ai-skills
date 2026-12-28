@@ -16,7 +16,7 @@ import yaml
 
 from scripts.sync_native_agents import ManifestLoader, NativeAgent, load_agents, repo_root
 
-from .checkouts import ProjectCheckouts, discover_checkouts
+from .checkouts import ProjectCheckouts, discover_checkouts, is_workspace_checkout
 from .install import NativeInstall, apply_install, compare_install, installation_directory, plan_native_install
 
 
@@ -261,11 +261,8 @@ def codex_launch_args(workspace: Path, checkout: Path) -> list[str]:
     """Return the root override for a verified workspace checkout."""
     workspace = workspace.resolve()
     checkout = checkout.resolve()
-    if not checkout.is_relative_to(workspace) or not (workspace / "workspace.yml").is_file():
-        return []
-    for project in discover_checkouts(workspace).values():
-        if checkout == project.clone or checkout in project.worktrees:
-            return ["-c", 'project_root_markers=["workspace.yml"]']
+    if (workspace / "workspace.yml").is_file() and is_workspace_checkout(workspace, checkout):
+        return ["-c", 'project_root_markers=["workspace.yml"]']
     return []
 
 

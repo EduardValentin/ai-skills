@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.ai_skills_lib import checkouts
 from scripts.ai_skills_lib.workspace import (
     check_workspaces,
     codex_launch_args,
@@ -38,6 +39,16 @@ def test_codex_launch_args_only_apply_to_verified_checkouts(tmp_path, monkeypatc
         "commit", "-qm", "Initial commit", "--allow-empty")
     git("worktree", "add", "--detach", str(worktree))
     git("worktree", "add", "--detach", str(unrelated))
+    sibling = worktree.with_name("a-sibling")
+    git("worktree", "add", "--detach", str(sibling))
+    real_git = checkouts.git
+
+    def git_with_disappearing_sibling(path, *args, **kwargs):
+        if path == sibling and args[-1] == "--git-common-dir":
+            raise subprocess.CalledProcessError(128, ["git", *args])
+        return real_git(path, *args, **kwargs)
+
+    monkeypatch.setattr(checkouts, "git", git_with_disappearing_sibling)
     unregistered = worktree.with_name("unregistered")
     unregistered.mkdir()
 
