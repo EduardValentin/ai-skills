@@ -17,9 +17,11 @@ Gathered reports and the designer's `visual-spec.md` and `mocks/` go, never comm
 
 ## Session Start
 
-Name the chat session by the ticket id and title, or a short request title. Create the work folder.
+Name the chat session by the ticket id and title, or a short request title. Fetch the remote and use the default branch or the branch the owner names as the base. Starting this workflow authorizes checkout setup.
 
-Fetch the remote and set up an isolated workspace with `superpowers:using-git-worktrees` on the default branch or the branch the owner names; starting this workflow is the owner's consent.
+When the T3 project is registered at `<ai-skills>/workspaces/<workspace>/projects/<project>`, use a workspace worktree. From the ai-skills checkout, run `scripts/worktree create <workspace> <project> <task> --base <base>` if the task checkout does not exist. This prepares it under `workspaces/<workspace>/worktrees/<project>/<task>`. Run `scripts/worktree verify <workspace> <project> <task>` and use the path it prints. If verification fails, resolve checkout setup before gathering or planning.
+
+For projects outside a managed workspace, use `superpowers:using-git-worktrees` to set up an isolated checkout. Create the work folder once the checkout is ready.
 
 ## Gathering
 
@@ -50,7 +52,7 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 | Field | Value |
 |---|---|
 | `project` | the T3 Code project's id, not its path |
-| `checkout`, `branch`, `base` | the worktree, its branch, and the commit it started from |
+| `checkout`, `branch`, `base` | the verified workspace worktree path for managed projects, its branch, and the commit it started from |
 | `spec`, `plan` | their absolute paths |
 | `reviews` | the selection, plus `design-system-reviewer` when `visual-spec.md` exists |
 | `rendered` | whether the work changes a rendered surface |

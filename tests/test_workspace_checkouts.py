@@ -592,3 +592,16 @@ def test_remove_restores_checkout_when_t3_thread_resumes(
     assert (task / "tracked").is_file()
     assert str(task) in git(app, "worktree", "list", "--porcelain")
     assert not task.with_name(".retiring-fix").exists()
+
+
+def test_verify_requires_a_registered_workspace_worktree(lifecycle, workspace, capsys):
+    app, task = lifecycle
+    outside = add_worktree(app, workspace / "projects/app/.worktrees/fix")
+    args = ("verify", "test workspace", "app", "fix")
+    assert run_worktree(*args) == 2
+    assert "not a registered workspace worktree" in capsys.readouterr().err
+    assert create() == 0
+    capsys.readouterr()
+    assert run_worktree(*args) == 0
+    assert capsys.readouterr().out == f"{task}\n"
+    assert outside.is_dir()

@@ -414,7 +414,8 @@ def worktree_main(argv: list[str] | None = None, *, call_t3: T3Call | None = Non
     commands = parser.add_subparsers(dest="command", required=True)
     create = commands.add_parser("create", help="Create and prepare a workspace checkout.")
     remove = commands.add_parser("remove", allow_abbrev=False, help="Remove a verified inactive checkout.")
-    for command in (create, remove):
+    verify = commands.add_parser("verify", help="Print the path of a registered workspace checkout.")
+    for command in (create, remove, verify):
         command.add_argument("workspace")
         command.add_argument("project")
         command.add_argument("task")
@@ -433,7 +434,7 @@ def worktree_main(argv: list[str] | None = None, *, call_t3: T3Call | None = Non
         root = repo_root()
         lock = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            fcntl.flock(lock, fcntl.LOCK_SH if args.command == "verify" else fcntl.LOCK_EX)
             workspace = installation_directory(root, f"workspaces/{args.workspace}")
             if not (workspace / "workspace.yml").is_file():
                 raise ValueError(f"workspace configuration is missing: {workspace}")
@@ -444,6 +445,10 @@ def worktree_main(argv: list[str] | None = None, *, call_t3: T3Call | None = Non
             task = parent / args.task
             if args.command == "create":
                 create_checkout(root, workspace, project, task, args.base)
+            elif args.command == "verify":
+                if task not in project.worktrees:
+                    raise ValueError(f"path is not a registered workspace worktree: {task}")
+                print(task)
             else:
                 remove_checkout(root, workspace, project, task, call_t3, args.confirmation)
         finally:

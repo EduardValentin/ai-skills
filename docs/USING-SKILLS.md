@@ -219,6 +219,13 @@ installed `development.ts` to a backup outside the watched directory before
 the first managed install. The managed file includes version 3 for
 unfinished runs and uses version 4 for new runs.
 
+For a managed development handoff, create the task checkout with
+`scripts/worktree create <workspace> <project> <task> --base <base>` or reuse
+an existing workspace worktree. Before gathering or planning, run
+`scripts/worktree verify <workspace> <project> <task>` and pass the printed
+absolute path as `checkout`. The path is under
+`workspaces/<workspace>/worktrees/<project>/<task>`.
+
 New development runs verify the checkout and registered project, the
 project's workflow and role selections, and the selected roles' preloads.
 Pass the provider instance ID and the Superpowers skills folder in the
