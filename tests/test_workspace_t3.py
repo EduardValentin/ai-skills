@@ -932,3 +932,32 @@ def test_unborn_clone_stays_local_until_first_commit(workflow_setup, monkeypatch
     assert sum(project["workspaceRoot"] == str(clone) for project in client.projects) == 1
     assert t3.workflow_eligibility(root, base, prior_registration, "development", project,
                                    clone, None, [])["checkout"] == str(clone)
+
+
+@pytest.mark.parametrize("check", [False, True])
+@pytest.mark.parametrize("redirect", ["default", "custom-parent"])
+def test_workflow_sync_refuses_symlinked_directory(
+    workflow_setup, monkeypatch, capsys, check, redirect,
+):
+    root, _, _, _, base, client, _ = workflow_setup
+    target = root.parent / "unrelated"
+    target.mkdir()
+    original = target / "keep.ts"
+    original.write_text("unchanged")
+    if redirect == "default":
+        reported = base / "workflows"
+        reported.symlink_to(target, target_is_directory=True)
+    else:
+        external = root.parent / "through-link"
+        external.symlink_to(root.parent, target_is_directory=True)
+        reported = external / target.name
+    monkeypatch.setenv("T3CODE_HOME", str(base))
+    workflow_connection(root, monkeypatch)
+    monkeypatch.setattr(t3, "read_workflow_definitions",
+                        lambda *args: {"directory": str(reported), "single": False})
+    projects = {}
+    workspace.plan_repositories(root, projects)
+    assert t3.sync_environment(root, projects, "fixture", client, check=check) == 2
+    assert "directory is a symlink" in capsys.readouterr().err
+    assert list(target.iterdir()) == [original]
+    assert original.read_text() == "unchanged"

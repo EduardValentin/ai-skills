@@ -306,6 +306,13 @@ def read_workflow_definitions(endpoint: str, token: str) -> dict:
         raise T3Error("could not read the T3 workflow directory from the server") from None
 
 
+def check_workflow_directory_path(directory: Path) -> None:
+    if not directory.is_absolute() or ".." in directory.parts:
+        raise T3Error("T3 workflow directory must be an absolute path without parent traversal")
+    anchor = Path(directory.anchor)
+    installation_directory(anchor, str(directory.relative_to(anchor)))
+
+
 def workflow_directory(root: Path, environment: str, *, required: bool) -> Path | None:
     if not required and not os.environ.get(CONNECTION_FILE):
         return None
@@ -324,9 +331,10 @@ def workflow_directory(root: Path, environment: str, *, required: bool) -> Path 
     if definition.get("single") is not False or not isinstance(path, str):
         raise T3Error("T3 did not report a workflow directory")
     directory = Path(path)
-    if not directory.is_absolute() or not directory.is_dir():
+    check_workflow_directory_path(directory)
+    if not directory.is_dir():
         raise T3Error("T3 did not report an accessible absolute workflow directory")
-    return directory.resolve()
+    return directory
 
 
 def workflow_locations(base: Path, environment: str) -> Path:
@@ -345,8 +353,10 @@ def recorded_workflow_directories(locations: Path) -> set[Path]:
         if (not directory.is_absolute() or entry.content != os.fsencode(directory)
                 or marker.name != digest(str(directory))):
             raise T3Error(f"invalid workflow directory marker: {marker}")
-        if directory.resolve() != directory or (os.path.lexists(directory) and not directory.is_dir()):
-            raise T3Error(f"recorded workflow directory is inaccessible or changed: {directory}")
+        try:
+            check_workflow_directory_path(directory)
+        except ValueError as error:
+            raise T3Error(f"recorded workflow directory is inaccessible or changed: {directory}") from error
         directories.add(directory)
     return directories
 
@@ -409,6 +419,7 @@ def sync_environment(root: Path, projects: dict[Path, dict], environment: str, c
 def sync_workflows(root: Path, base: Path, environment: str, projects: dict[Path, dict],
                    *, directory: Path, check: bool, call: T3Call | None = None,
                    retired: bool = False) -> int:
+    check_workflow_directory_path(directory)
     names = {name + ".ts" for clone, selected in projects.items()
              if clone.is_dir() and clone.resolve() == clone for name in selected["workflows"]}
     installation_root = base if directory == base / "workflows" else directory
