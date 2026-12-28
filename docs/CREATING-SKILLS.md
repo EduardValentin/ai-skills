@@ -88,6 +88,22 @@ outputs and credentials outside the tracked source. The public
 `npx skills` commands use an external installer. See the
 [workspace setup and recovery guide](USING-SKILLS.md#workspace-setup).
 
+### Check the pilot revision
+
+Use a disposable Git checkout with the pilot head checked out and the
+intended base in its history. Set `pilot_base` and `pilot_head` to those
+commit IDs. From the disposable checkout, verify the revision, confirm a
+clean worktree and check the committed patch.
+
+```sh
+test "$(git rev-parse HEAD)" = "$pilot_head" &&
+  git merge-base --is-ancestor "$pilot_base" "$pilot_head" &&
+  test -z "$(git status --porcelain)" &&
+  git diff --check "$pilot_base...$pilot_head"
+```
+
+Record both revisions and the result with the pilot evidence.
+
 ## Retiring A Skill
 
 Delete the skill's folder; git history keeps it. Remove existing installs with
