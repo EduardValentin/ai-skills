@@ -273,3 +273,28 @@ def test_workspace_check_includes_declarations_without_clones(tmp_path):
     )
     with pytest.raises(ValueError, match=r"workspace\.yml.*missing-clone.*unknown skill"):
         check_workspaces(tmp_path, [])
+
+
+@pytest.mark.parametrize("endpoint", [
+    "/mcp", "//example.invalid/mcp", "https:///mcp", "ftp://example.invalid/mcp",
+    "https://example.invalid:bad/mcp", "https://example.invalid:65536/mcp",
+    "https://example.invalid:0/mcp", "https://example.invalid:/mcp",
+    "https://space here.invalid/mcp", "https://[::1]wrong/mcp",
+])
+def test_mcp_rejects_malformed_remote_endpoints(endpoint):
+    with pytest.raises(ValueError, match="MCP url") as caught:
+        resolve({"mcps": {"server": {"url": endpoint}}}, None)
+    assert endpoint not in str(caught.value)
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://example.invalid/mcp", "http://127.0.0.1:8080/mcp", "http://[::1]:8080/mcp",
+])
+def test_mcp_accepts_absolute_http_endpoints(endpoint):
+    server = {"url": endpoint}
+    assert resolve({"mcps": {"server": server}}, None)["mcps"]["server"] == server
+
+
+def test_endpoint_validation_does_not_change_command_argument_validation():
+    server = {"command": "run", "args": ["/mcp", "file:///somewhere", "--socket=//server/path"]}
+    assert resolve({"mcps": {"server": server}}, None)["mcps"]["server"] == server

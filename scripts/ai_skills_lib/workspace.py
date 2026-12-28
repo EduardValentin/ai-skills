@@ -91,15 +91,22 @@ def require_reference(value) -> None:
         raise ValueError("MCP credentials must use environment or stored credential references")
 
 
-def validate_mcp_url(value: str) -> None:
+def validate_mcp_url(value: str, *, endpoint: bool = False) -> None:
     try:
         url = urlsplit(value)
+        port = url.port if endpoint else None
     except ValueError:
         raise ValueError("MCP url is invalid") from None
     if url.username is not None or any(
         credential_field(key) for key, _ in parse_qsl(url.query, keep_blank_values=True)
     ):
         raise ValueError("MCP credentials must be supplied through references outside the URL")
+    if endpoint and (
+        url.scheme not in {"http", "https"} or not url.hostname or port == 0
+        or re.search(r"[\s\x00-\x1f\x7f\\]", value)
+        or not re.fullmatch(r"(?:\[[^\]]+\]|[^:\[\]]+)(?::[0-9]+)?", url.netloc)
+    ):
+        raise ValueError("MCP url must be an absolute HTTP or HTTPS endpoint with a valid host and port")
 
 
 def validate_mcp_url_argument(value: str) -> bool:
@@ -115,7 +122,7 @@ def validate_mcp_fields(server: dict) -> None:
         if field in server and (not isinstance(server[field], str) or not server[field].strip()):
             raise ValueError(f"MCP {field} must be a non-empty string")
     if "url" in server:
-        validate_mcp_url(server["url"])
+        validate_mcp_url(server["url"], endpoint=True)
 
     if "enabled" in server and type(server["enabled"]) is not bool:
         raise ValueError("MCP enabled must be a boolean")
