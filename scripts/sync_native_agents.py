@@ -6,12 +6,51 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import subprocess
 import sys
+from functools import cache
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
 import yaml
+
+
+CODEX_FAMILIES = {"astra", "sol", "terra", "luna"}
+
+
+@cache
+def codex_catalog(binary: str, home: str, args: tuple[str, ...], cwd: Path | None) -> dict[str, str]:
+    env = os.environ.copy()
+    env.pop("AI_SKILLS_T3_CONNECTION", None)
+    if home:
+        env["CODEX_HOME"] = home
+    try:
+        result = subprocess.run(
+            [binary, "debug", "models", *args], cwd=cwd, env=env, capture_output=True,
+            check=True, timeout=15,
+        )
+        models = json.loads(result.stdout)["models"]
+        latest = {}
+        for row in models:
+            match = re.fullmatch(r"gpt-(\d+(?:\.\d+)*)-([a-z]+)", row["slug"])
+            if match and row["visibility"] == "list":
+                version, family = match.groups()
+                candidate = (tuple(map(int, version.split("."))), row["slug"])
+                latest[family] = max(candidate, latest.get(family, candidate))
+        return {family: slug for family, (_, slug) in latest.items()}
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+        raise ValueError("Cannot read the Codex model catalog with codex debug models") from None
+
+
+def codex_model(name: str, *, binary="codex", home="", args=(), cwd=None) -> str:
+    if name not in CODEX_FAMILIES:
+        return name
+    models = codex_catalog(binary, home, args, cwd)
+    if name not in models:
+        raise ValueError(f"No visible Codex model for family {name}")
+    return models[name]
 
 
 CODEX_KEYS = {
@@ -271,7 +310,8 @@ def render_codex(agent: NativeAgent, *, skill_root: Path | None = None) -> str:
         ])
     for key in ("model", "model_reasoning_effort", "sandbox_mode"):
         if key in agent.codex:
-            lines.append(f"{key} = {toml_value(agent.codex[key])}")
+            value = agent.codex[key]
+            lines.append(f"{key} = {toml_value(codex_model(value) if key == 'model' else value)}")
     if "nickname_candidates" in agent.codex:
         lines.append(f"nickname_candidates = {toml_value(agent.codex['nickname_candidates'])}")
 

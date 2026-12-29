@@ -980,3 +980,43 @@ def test_codex_timeout_checks_installed_curated_marketplace(tmp_path, monkeypatc
     monkeypatch.setattr(subprocess, "run", inventory)
     assert t3.provider_plugins(tmp_path, "codex", tmp_path, "fixture") == {"superpowers@openai-curated"}
     assert commands[1] == [*commands[0], "--marketplace", "openai-curated"]
+
+
+def test_codex_families_use_selected_provider_catalog_once(workflow_setup, monkeypatch):
+    from dataclasses import replace
+
+    root, _, _, linked, base, client, project = workflow_setup
+    monkeypatch.delenv("T3CODE_CODEX_LAUNCH_ARGS", raising=False)
+    cli = base / "codex"
+    cli.write_text("""#!/bin/sh
+set -eu
+test "$*" = "debug models --disable plugins"
+test "$PWD" = "$EXPECTED_CHECKOUT"
+echo called >> "$CODEX_HOME/calls"
+echo '{"models":[
+  {"slug":"gpt-6.9-sol","visibility":"list"},
+  {"slug":"gpt-6.10-sol","visibility":"list"},
+  {"slug":"gpt-7-sol","visibility":"hide"},
+  {"slug":"gpt-8-sol-preview","visibility":"list"},
+  {"slug":"gpt-7-astra","visibility":"list"}
+]}'
+""")
+    cli.chmod(0o755)
+    monkeypatch.setenv("EXPECTED_CHECKOUT", str(linked))
+    settings = base / "userdata/settings.json"
+    settings.parent.mkdir()
+    settings.write_text(json.dumps({"providerInstances": {
+        "primary": {"driver": "codex", "config": {
+            "binaryPath": str(cli), "homePath": str(base), "launchArgs": "--disable plugins",
+        }},
+    }}))
+    agent, = workspace.load_agents()
+    monkeypatch.setattr(workspace, "load_agents", lambda: [replace(agent, codex={"model": "sol"})])
+    monkeypatch.setattr(t3, "read_agent_body", lambda _: "Synthetic instructions.")
+    args = (root, base, client, "development", project, linked, "primary", ["helper"])
+    facts = t3.workflow_eligibility(*args, codex_families=("sol", "astra"))
+    assert json.loads(facts["models"])["helper"]["model"] == "gpt-6.10-sol"
+    assert json.loads(facts["codexFamilies"]) == {"sol": "gpt-6.10-sol", "astra": "gpt-7-astra"}
+    assert (base / "calls").read_text() == "called\n"
+    with pytest.raises(t3.T3Error, match="No visible Codex model for family luna"):
+        t3.workflow_eligibility(*args, model="luna")

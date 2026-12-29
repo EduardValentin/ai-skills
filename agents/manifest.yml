@@ -1,9 +1,9 @@
 version: 1
 tiers:
-  top: {codex: gpt-6.3-astra, claude: fable}
-  high: {codex: gpt-6.2-sol, claude: opus}
-  mid: {codex: gpt-6.2-sol, claude: sonnet}
-  small: {codex: gpt-6-luna, claude: haiku}
+  top: {codex: astra, claude: fable}
+  high: {codex: sol, claude: opus}
+  mid: {codex: sol, claude: sonnet}
+  small: {codex: luna, claude: haiku}
 
 agents:
   - id: performance-reviewer

@@ -30,12 +30,12 @@ const TIER_MODELS = {
   architecture: { model: "fable", effort: "high" },
 };
 const CODEX_WORKFLOW_MODELS = {
-  mechanical: { model: "gpt-6-luna", effort: "medium" },
-  integration: { model: "gpt-6.2-sol", effort: "medium" },
-  architecture: { model: "gpt-6.3-astra", effort: "high" },
-  "branch-reviewer": { model: "gpt-6.3-astra", effort: "high" },
-  fixer: { model: "gpt-6.2-sol", effort: "medium" },
-  "pull-request": { model: "gpt-6-luna", effort: "medium" },
+  mechanical: { model: "luna", effort: "medium" },
+  integration: { model: "sol", effort: "medium" },
+  architecture: { model: "astra", effort: "high" },
+  "branch-reviewer": { model: "astra", effort: "high" },
+  fixer: { model: "sol", effort: "medium" },
+  "pull-request": { model: "luna", effort: "medium" },
 };
 const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
@@ -282,6 +282,10 @@ const resolverArgs = (payload) => {
   const args = [...INSTALLATION.args, "development", payload.project, payload.checkout];
   if (payload.instanceId) args.push(`--instance=${payload.instanceId}`);
   if (payload.model !== undefined) args.push(`--model=${payload.model}`);
+  if (payload.model === undefined) {
+    const families = new Set(Object.values(CODEX_WORKFLOW_MODELS).map(({ model }) => model));
+    for (const family of families) args.push(`--codex-family=${family}`);
+  }
   if (payload.branchReview) {
     const { instanceId, model, effort } = payload.branchReview;
     args.push(`--branch-review-instance=${instanceId}`, `--branch-review-model=${model}`);
@@ -357,7 +361,8 @@ const modelFor = (payload, role, tier) => {
   if (payload.managed) {
     if (payload.roleModels[role]) return { model: payload.roleModels[role] };
     if (payload.roleModels.workflowOverride) return { model: payload.roleModels.workflowOverride };
-    const { model, effort } = defaultModel(payload.driver, role, tier);
+    const { model: name, effort } = defaultModel(payload.driver, role, tier);
+    const model = payload.codexFamilies?.[name] ?? name;
     const id = payload.driver === "codex" ? "reasoningEffort" : "effort";
     return { model: { instanceId: payload.instanceId, model, options: [{ id, value: effort }] } };
   }
@@ -594,7 +599,7 @@ const implement = function* (run, payload, prompts) {
     id,
     title,
     tier,
-    model: payload.model ?? TIER_MODELS[tier].model,
+    model: modelFor(payload, "implementer", tier).model?.model ?? TIER_MODELS[tier].model,
     status: outcome.stopped ? "blocked" : outcome.skipped ? "skipped" : "done",
     summary: outcome.summary,
   });
@@ -884,6 +889,7 @@ const resolveWorkspace = (request, roles) => {
     instanceId: roles.instance,
     driver: roles.driver,
     roleModels: JSON.parse(roles.models),
+    codexFamilies: JSON.parse(roles.codexFamilies ?? "{}"),
   };
 };
 

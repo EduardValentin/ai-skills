@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TypeVar
 from urllib.parse import urlsplit
 
-from scripts.sync_native_agents import read_agent_body
+from scripts.sync_native_agents import CODEX_FAMILIES, codex_model, read_agent_body
 
 from . import workspace
 from .checkouts import T3Call, canonical_t3_path, has_head_commit, is_workspace_checkout, t3_records
@@ -530,28 +530,43 @@ def provider_configuration(base: Path, instance: str | None, project: str) -> tu
         raise T3Error("unsupported or unverifiable workflow provider instance") from None
 
 
+def provider_cli(driver: str, config: dict) -> tuple[str, str, tuple[str, ...]]:
+    binary = "codex" if driver == "codex" else "claude"
+    launch = config.get("launchArgs", "")
+    if driver == "codex":
+        launch = os.environ.get("T3CODE_CODEX_LAUNCH_ARGS", "").strip() or launch
+    home = os.path.expanduser(config.get("homePath", "").strip())
+    if home and not Path(home).is_absolute():
+        raise T3Error("provider home must be absolute")
+    return os.path.expanduser(config.get("binaryPath") or binary), home, tuple(shlex.split(launch))
+
+
+def provider_model(driver: str, config: dict, checkout: Path, name: str) -> str:
+    if driver != "codex" or name not in CODEX_FAMILIES:
+        return name
+    try:
+        binary, home, args = provider_cli(driver, config)
+        return codex_model(name, binary=binary, home=home, args=args, cwd=checkout)
+    except ValueError as error:
+        raise T3Error(str(error)) from None
+
+
 def provider_plugins(base: Path, instance: str | None, checkout: Path, project: str) -> set[str] | None:
     """Read enabled plugins from the selected provider's own CLI."""
     try:
         driver, config = provider_configuration(base, instance, project)
-        binary, home_variable, id_field = {
-            "claudeAgent": ("claude", "CLAUDE_CONFIG_DIR", "id"),
-            "codex": ("codex", "CODEX_HOME", "pluginId"),
+        binary, home, launch_args = provider_cli(driver, config)
+        home_variable, id_field = {
+            "claudeAgent": ("CLAUDE_CONFIG_DIR", "id"),
+            "codex": ("CODEX_HOME", "pluginId"),
         }[driver]
-        launch_config = config.get("launchArgs", "")
-        if driver == "codex":
-            launch_config = os.environ.get("T3CODE_CODEX_LAUNCH_ARGS", "").strip() or launch_config
-        launch_args = shlex.split(launch_config)
         if launch_args and driver != "codex":
             return None
         env = os.environ.copy()
         env.pop(CONNECTION_FILE, None)
-        if home := config.get("homePath", "").strip():
-            home_path = Path(home).expanduser()
-            if not home_path.is_absolute():
-                return None
-            env[home_variable] = str(home_path)
-        args = [os.path.expanduser(config.get("binaryPath") or binary)]
+        if home:
+            env[home_variable] = home
+        args = [binary]
         if driver == "codex":
             # The plugin command accepts config overrides after its subcommand.
             args.extend(["plugin", "list", "--json", *launch_args])
@@ -595,7 +610,7 @@ def workflow_model(instance: str, driver: str, model: str, effort: str | None = 
     if (not model or (effort is not None and effort not in efforts)
             or (driver == "codex" and (model in {"haiku", "sonnet", "opus", "fable", "inherit"}
                                       or model.startswith("claude-")))
-            or (driver == "claudeAgent" and model.startswith("gpt-"))):
+            or (driver == "claudeAgent" and (model.startswith("gpt-") or model in CODEX_FAMILIES))):
         raise T3Error("unsupported model or effort for the selected workflow provider")
     selection = {"instanceId": instance, "model": model}
     if effort is not None:
@@ -620,6 +635,7 @@ def checkout_preloads(agent, harness: str, checkout: Path, catalog: dict[str, Pa
 def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, project: str,
                          checkout: Path, instance: str | None, roles: list[str],
                          *, branch_review_instance: str | None = None,
+                         codex_families: tuple[str, ...] = (),
                          required_plugins: tuple[str, ...] = (),
                          model: str | None = None, branch_review_model: str | None = None,
                          branch_review_effort: str | None = None) -> dict[str, str]:
@@ -661,22 +677,31 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
     model_facts = {}
     preloads = {}
     if roles:
-        driver, _ = provider_configuration(base, instance, project)
+        driver, config = provider_configuration(base, instance, project)
+
+        def resolve(name: str) -> str:
+            return provider_model(driver, config, checkout, name)
+
         harness, effort_key, _, _ = MODEL_OPTIONS[driver]
         selections = {}
         for role in roles:
             preloads[role] = checkout_preloads(agents[role], harness, checkout, catalog)
             settings = getattr(agents[role], harness)
-            selections[role] = workflow_model(instance, driver, settings.get("model", ""),
+            selections[role] = workflow_model(instance, driver, resolve(settings.get("model", "")),
                                               settings.get(effort_key))
         if model is not None:
-            selections["workflowOverride"] = workflow_model(instance, driver, model)
+            selections["workflowOverride"] = workflow_model(instance, driver, resolve(model))
         if branch_review_instance is not None:
-            review_driver, _ = provider_configuration(base, branch_review_instance, project)
+            review_driver, review_config = provider_configuration(base, branch_review_instance, project)
             selections["branch-reviewer"] = workflow_model(
-                branch_review_instance, review_driver, branch_review_model or "", branch_review_effort,
+                branch_review_instance, review_driver,
+                provider_model(review_driver, review_config, checkout, branch_review_model or ""),
+                branch_review_effort,
             )
         model_facts = {"instance": instance, "driver": driver, "models": json.dumps(selections)}
+
+        if driver == "codex" and codex_families and model is None:
+            model_facts["codexFamilies"] = json.dumps({name: resolve(name) for name in codex_families})
 
     plugins = set(selected["required_plugins"]) | set(required_plugins)
     if plugins:
@@ -713,6 +738,7 @@ def workflow_main() -> int:
     parser.add_argument("checkout", type=Path)
     parser.add_argument("--instance")
     parser.add_argument("--model")
+    parser.add_argument("--codex-family", action="append", default=[])
     parser.add_argument("--branch-review-instance")
     parser.add_argument("--branch-review-model")
     parser.add_argument("--branch-review-effort")
@@ -725,6 +751,7 @@ def workflow_main() -> int:
             raise T3Error("workflow installation belongs to a different T3 environment")
         return workflow_eligibility(root, args.base, call, args.workflow, args.project, args.checkout,
                                     args.instance, args.role,
+                                    codex_families=tuple(args.codex_family),
                                     model=args.model, branch_review_instance=args.branch_review_instance,
                                     branch_review_model=args.branch_review_model,
                                     branch_review_effort=args.branch_review_effort,
