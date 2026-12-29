@@ -3,9 +3,12 @@
 This repository holds reusable skills, specialist agents and T3 Code workflows.
 Each workspace chooses which tools its projects share. Projects can add their own.
 
-On a fresh clone, run `cp -R examples/workspaces workspaces`. Clone each project
-into `workspaces/<workspace>/projects/`, then run `scripts/sync`.
-Everything under `workspaces/` stays local.
+Git tracks each workspace’s `AGENTS.md` and `CLAUDE.md`. The workspace
+configuration, project clones and worktrees stay local.
+
+On a fresh clone, run `cp -R examples/workspaces/. workspaces/` to install
+the example configurations. Clone each project into
+`workspaces/<workspace>/projects/`, then run `scripts/sync`.
 
 Codex family names (`astra`, `sol`, `terra`, `luna`) select the highest visible
 numeric version from `codex debug models`. The development workflow resolves them
