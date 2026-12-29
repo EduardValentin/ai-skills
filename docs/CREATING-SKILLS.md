@@ -87,7 +87,7 @@ authorized connection with `scripts/sync t3` and `scripts/sync t3 --check`.
 Sync binds managed workflows to their workspace when it installs them.
 Keep versions with unfinished runs available and raise the version for new
 runs when changing the workflow. Keep installer
-outputs and credentials outside the tracked source. The public
+outputs and credentials outside the tracked source. The
 `npx skills` commands use an external installer. See the
 [workspace setup and recovery guide](USING-SKILLS.md#workspace-setup).
 

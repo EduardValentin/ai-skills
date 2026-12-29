@@ -961,3 +961,22 @@ def test_workflow_sync_refuses_symlinked_directory(
     assert "directory is a symlink" in capsys.readouterr().err
     assert list(target.iterdir()) == [original]
     assert original.read_text() == "unchanged"
+
+
+def test_codex_timeout_checks_installed_curated_marketplace(tmp_path, monkeypatch):
+    import subprocess
+
+    commands = []
+
+    def inventory(args, **kwargs):
+        commands.append(args)
+        if len(commands) == 1:
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+        return subprocess.CompletedProcess(args, 0, json.dumps({"installed": [
+            {"pluginId": "superpowers@openai-curated", "enabled": True},
+            {"pluginId": "off@openai-curated", "enabled": False},
+        ]}))
+
+    monkeypatch.setattr(subprocess, "run", inventory)
+    assert t3.provider_plugins(tmp_path, "codex", tmp_path, "fixture") == {"superpowers@openai-curated"}
+    assert commands[1] == [*commands[0], "--marketplace", "openai-curated"]

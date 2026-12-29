@@ -1,6 +1,6 @@
-# AI Skills
+# Agent Workspaces
 
-A public collection of portable [Agent Skills](https://agentskills.io/) for
+A collection of portable [Agent Skills](https://agentskills.io/) for
 Codex, Claude Code, and other compatible agents, together with the reusable
 native-agent prompts that some of those skills rely on.
 
@@ -10,17 +10,19 @@ together. Native agent settings live in [agents/manifest.yml](agents/manifest.ym
 
 ## Quick Start
 
+For project-specific installation, follow [Workspace setup](#workspace-setup). The commands below install skills globally.
+
 List the available skills:
 
 ```bash
-npx skills add EduardValentin/ai-skills --list
+npx skills add EduardValentin/agent-workspaces --list
 ```
 
 Check each skill's `compatibility` requirements, then install all skills
 globally for Codex, or select individual skills when prompted:
 
 ```bash
-npx skills add EduardValentin/ai-skills -g -a codex
+npx skills add EduardValentin/agent-workspaces -g -a codex
 ```
 
 ## Developing
@@ -39,8 +41,11 @@ the official `skills-ref` tool, and runs the tests under `tests/`.
 
 ## Workspace Setup
 
-A local checkout groups project clones into `workspaces/explore/`,
-`workspaces/maintain/`, and `workspaces/job/`. Each workspace has a
+Git tracks generic examples in [examples/workspaces](examples/workspaces).
+All live workspace files stay local under `workspaces/`, including project
+maps, instructions, integration settings and knowledge. Back them up separately.
+On a fresh clone, run `cp -R examples/workspaces workspaces` once.
+Each workspace has a
 `workspace.yml` for selections and an `AGENTS.md` for shared guidance.
 Keep independent Git clones under `projects/<project>/` and their task
 checkouts under `worktrees/<project>/<task>/` inside the workspace.
@@ -53,7 +58,7 @@ connection for project registration, project MCP drift reporting and workflow in
 See the [workspace setup and recovery guide](docs/USING-SKILLS.md#workspace-setup)
 for the trust requirements and dependencies.
 
-The public `npx skills` commands above use the external installer.
+The `npx skills` commands above use the external installer.
 Workspace sync manages its own checkout-local outputs. Keep existing
 external installations and company tools under their own installer.
 

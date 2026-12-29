@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Apply these rules when maintaining the ai-skills repository. When working in a
+Apply these rules when maintaining the agent-workspaces repository. When working in a
 managed project checkout, follow that project's rules and its workspace guidance.
 
 This repository is the tracked source for personal AI skills and reusable

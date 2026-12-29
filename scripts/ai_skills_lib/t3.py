@@ -557,8 +557,16 @@ def provider_plugins(base: Path, instance: str | None, checkout: Path, project: 
             args.extend(["plugin", "list", "--json", *launch_args])
         else:
             args.extend(["plugin", "list", "--json"])
-        result = subprocess.run(args, cwd=checkout, env=env, capture_output=True, check=True,
-                                text=True, timeout=15)
+        def inventory_command(command: list[str], timeout: int):
+            return subprocess.run(command, cwd=checkout, env=env, capture_output=True, check=True,
+                                  text=True, timeout=timeout)
+
+        try:
+            result = inventory_command(args, 15)
+        except subprocess.TimeoutExpired:
+            if driver != "codex":
+                raise
+            result = inventory_command([*args, "--marketplace", "openai-curated"], 5)
         inventory = json.loads(result.stdout)
         if driver == "codex":
             inventory = inventory["installed"]

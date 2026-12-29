@@ -1,6 +1,6 @@
 # Using The Skills
 
-This repository publishes portable Agent Skills. The open-source
+This repository contains portable Agent Skills. The open-source
 [`skills` CLI](https://github.com/vercel-labs/skills) discovers every valid
 `SKILL.md` in the repository and installs selected skills into a supported
 agent's skill directory. `npx` downloads and runs that CLI; this repository
@@ -23,26 +23,26 @@ selecting only the skills whose requirements the target machine meets.
 List the available skills without installing them:
 
 ```bash
-npx skills add EduardValentin/ai-skills --list
+npx skills add EduardValentin/agent-workspaces --list
 ```
 
 Install globally for Codex:
 
 ```bash
-npx skills add EduardValentin/ai-skills -g -a codex
+npx skills add EduardValentin/agent-workspaces -g -a codex
 ```
 
 Install globally for Claude Code after confirming the Codex installation:
 
 ```bash
-npx skills add EduardValentin/ai-skills -g -a claude-code
+npx skills add EduardValentin/agent-workspaces -g -a claude-code
 ```
 
 The group folders in `skills/` organize the source repository; they are not
 installation bundles. Select one or more skills by name:
 
 ```bash
-npx skills add EduardValentin/ai-skills \
+npx skills add EduardValentin/agent-workspaces \
   -g -a codex \
   --skill ticket-writing \
   --skill feature-work-planning
@@ -141,8 +141,11 @@ scripts/worktree remove maintain app fix-status --confirm-standalone-idle
 
 ## Workspace Selections
 
-`workspaces/explore/`, `workspaces/maintain/`, and `workspaces/job/` each
-have a `workspace.yml` and shared guidance. Select skills by canonical
+The repository ships generic Explore and Maintain examples. On a fresh
+clone, run `cp -R examples/workspaces workspaces` from the repository root.
+Skip this step if `workspaces/` already exists. Keep private selections,
+knowledge and project names in the ignored `workspaces/` directory.
+Each workspace uses a `workspace.yml` and shared guidance. Select skills by canonical
 directory name, agents by manifest ID, and workflows by filename without
 `.ts`. List the skills an agent preloads in the same effective selection.
 A `projects` entry uses the clone directory name and adds to the workspace
@@ -246,7 +249,7 @@ with the absolute worktree path:
 ```json
 {
   "type": "existing_worktree",
-  "worktreePath": "/path/to/ai-skills/workspaces/maintain/worktrees/app/fix-status"
+  "worktreePath": "/path/to/agent-workspaces/workspaces/maintain/worktrees/app/fix-status"
 }
 ```
 
@@ -284,10 +287,8 @@ Unavailable or incomplete T3 activity evidence blocks removal.
    conflict, compare the installed file or setting with its source and
    preserve any external changes before retrying.
 
-Use the disposable pilot results to decide whether to roll out. Once the
-repository is confirmed private, onboard one personal project and verify
-its discovery, no-op sync and rollback before expanding to Job or a
-company-managed installation.
+Pilot one project and verify discovery, no-op sync and rollback before
+expanding. Keep company-managed installations outside sync.
 
 ## Workspace Knowledge
 
@@ -352,7 +353,7 @@ layout unsupported for loading project rules in Claude Code.
 On retest, a project `CLAUDE.md` symlink to its `AGENTS.md` loaded the
 project rules once in both the clone and linked worktree. Claude included
 the outer `CLAUDE.md` in managed sessions. That file directs agents to the
-outer authoring rules only during ai-skills maintenance. The authoring
+outer authoring rules only during agent-workspaces maintenance. The authoring
 rules themselves stayed out of the managed prompts.
 
 In a linked worktree outside the managed directories, Claude still listed
