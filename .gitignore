@@ -12,3 +12,8 @@ skills/*/*/scripts/.pytest_cache/
 
 **/__pycache__/
 skills/*/*/scripts/node_modules/
+
+# Live workspace data, local skills and sync state
+/workspaces/
+/skills/local-job/
+/.sync/

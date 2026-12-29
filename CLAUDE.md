@@ -1,1 +1,2 @@
-Read AGENTS.md for information and rules when working in this repository.
+When maintaining the agent-workspaces repository, read the AGENTS.md beside this file.
+For work in a managed project checkout, use its project and workspace guidance.

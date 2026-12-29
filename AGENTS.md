@@ -1,5 +1,8 @@
 # Agent Instructions
 
+Apply these rules when maintaining the agent-workspaces repository. When working in a
+managed project checkout, follow that project's rules and its workspace guidance.
+
 This repository is the tracked source for personal AI skills and reusable
 specialized agents. Every skill and agent has one canonical source here.
 
@@ -12,7 +15,7 @@ specialized agents. Every skill and agent has one canonical source here.
 - Skills live at `skills/<group>/<skill>/SKILL.md` and are self-contained:
   anything a skill needs at run time sits inside its folder.
 - Agent prompts live under `agents/`, with their delivery settings in
-  `agents/manifest.toml`. Do not create per-harness copies. After changing
+  `agents/manifest.yml`. Do not create per-harness copies. After changing
   them, run:
 
   ```bash
@@ -20,17 +23,18 @@ specialized agents. Every skill and agent has one canonical source here.
   python3 scripts/sync_native_agents.py check
   ```
 
-- A fixed sequence of agents belongs in a T3 Code workflow under `workflows/`,
-  not in skill prose. After changing one, copy it to `~/.t3/workflows/`, and
-  raise its `version` when a run of it is unfinished.
+- Put fixed agent sequences in T3 Code workflows under `workflows/`. Install
+  managed workflows with `scripts/sync t3` in the disposable T3 environment
+  and verify with `scripts/sync t3 --check`. The installer binds each workflow
+  to its workspace. When a run is unfinished, keep its version available and
+  raise the version for new runs.
 - `scripts/check` is the only gate before a pull request. It validates every
   skill against the Agent Skills specification with `skills-ref` and runs the
   tests under `tests/`.
 - Tests cover scripts only. Never write a test that reads a `SKILL.md`, a
   reference page, an agent prompt or the agent manifest: prose and agent
   settings are reviewed, not tested.
-- Keep `README.md` and the two pages under `docs/` accurate when the layout,
-  the gate or installation changes.
+- Keep `README.md` accurate when the layout or installation changes.
 
 ## Writing skills
 

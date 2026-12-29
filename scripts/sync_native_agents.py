@@ -6,11 +6,51 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import subprocess
 import sys
-import tomllib
+from functools import cache
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
+
+import yaml
+
+
+CODEX_FAMILIES = {"astra", "sol", "terra", "luna"}
+
+
+@cache
+def codex_catalog(binary: str, home: str, args: tuple[str, ...], cwd: Path | None) -> dict[str, str]:
+    env = os.environ.copy()
+    env.pop("AI_SKILLS_T3_CONNECTION", None)
+    if home:
+        env["CODEX_HOME"] = home
+    try:
+        result = subprocess.run(
+            [binary, "debug", "models", *args], cwd=cwd, env=env, capture_output=True,
+            check=True, timeout=15,
+        )
+        models = json.loads(result.stdout)["models"]
+        latest = {}
+        for row in models:
+            match = re.fullmatch(r"gpt-(\d+(?:\.\d+)*)-([a-z]+)", row["slug"])
+            if match and row["visibility"] == "list":
+                version, family = match.groups()
+                candidate = (tuple(map(int, version.split("."))), row["slug"])
+                latest[family] = max(candidate, latest.get(family, candidate))
+        return {family: slug for family, (_, slug) in latest.items()}
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError):
+        raise ValueError("Cannot read the Codex model catalog with codex debug models") from None
+
+
+def codex_model(name: str, *, binary="codex", home="", args=(), cwd=None) -> str:
+    if name not in CODEX_FAMILIES:
+        return name
+    models = codex_catalog(binary, home, args, cwd)
+    if name not in models:
+        raise ValueError(f"No visible Codex model for family {name}")
+    return models[name]
 
 
 CODEX_KEYS = {
@@ -82,7 +122,7 @@ def repo_root() -> Path:
 
 
 def manifest_path() -> Path:
-    return repo_root() / "agents" / "manifest.toml"
+    return repo_root() / "agents" / "manifest.yml"
 
 
 def validate_agent_id(agent_id: str) -> str:
@@ -107,15 +147,15 @@ def load_agents() -> list[NativeAgent]:
         raise FileNotFoundError(f"missing native agent manifest: {path}")
 
     data = parse_manifest(path.read_text(encoding="utf-8"))
-    if data.get("version") != 1:
-        raise ValueError("agents/manifest.toml must set version = 1")
+    if type(data.get("version")) is not int or data["version"] != 1:
+        raise ValueError("agents/manifest.yml must set version: 1")
 
     tiers = load_tiers(data.get("tiers", {}))
-    entries = data.get("agent", [])
+    entries = data.get("agents", [])
     if not isinstance(entries, list) or not entries:
-        raise ValueError("agents/manifest.toml must define at least one [[agent]]")
+        raise ValueError("agents/manifest.yml must define at least one agent under agents")
     if not all(isinstance(entry, dict) for entry in entries):
-        raise ValueError("agents/manifest.toml agent entries must be tables")
+        raise ValueError("agents/manifest.yml agent entries must be mappings")
 
     agents: list[NativeAgent] = []
     seen: set[str] = set()
@@ -132,9 +172,9 @@ def load_agents() -> list[NativeAgent]:
         codex_value = entry.get("codex", {})
         claude_value = entry.get("claude", {})
         if not isinstance(codex_value, dict):
-            raise ValueError(f"{agent_id}.codex must be a table")
+            raise ValueError(f"{agent_id}.codex must be a mapping")
         if not isinstance(claude_value, dict):
-            raise ValueError(f"{agent_id}.claude must be a table")
+            raise ValueError(f"{agent_id}.claude must be a mapping")
         codex = dict(codex_value)
         claude = dict(claude_value)
         unknown_codex = sorted(set(codex) - CODEX_KEYS - {"preload_skills"})
@@ -169,12 +209,12 @@ def validate_claude_experimental(agent_id: str, claude: dict[str, Any]) -> None:
         return
     value = claude["experimental"]
     if not isinstance(value, dict) or set(value) != {"cacheTtl"} or value["cacheTtl"] not in CACHE_TTLS:
-        raise ValueError(f'{agent_id}.claude.experimental must be {{ cacheTtl = "5m" }} or {{ cacheTtl = "1h" }}')
+        raise ValueError(f'{agent_id}.claude.experimental must be {{ cacheTtl: "5m" }} or {{ cacheTtl: "1h" }}')
 
 
 def load_tiers(value: Any) -> dict[str, dict[str, str]]:
     if not isinstance(value, dict):
-        raise ValueError("agents/manifest.toml tiers must be a table")
+        raise ValueError("agents/manifest.yml tiers must be a mapping")
     tiers: dict[str, dict[str, str]] = {}
     for name, models in value.items():
         if not isinstance(models, dict) or set(models) != set(HARNESSES):
@@ -194,7 +234,7 @@ def apply_tier(
     if tier is None:
         return
     if not isinstance(tier, str) or tier not in tiers:
-        raise ValueError(f"{agent_id}.tier must name a tier defined under [tiers]")
+        raise ValueError(f"{agent_id}.tier must name a tier defined under tiers")
     for harness, settings in harness_settings.items():
         if "model" in settings:
             raise ValueError(f"{agent_id} sets both tier and {harness}.model")
@@ -216,11 +256,22 @@ def string_tuple(value: Any, context: str) -> tuple[str, ...]:
     return tuple(value)
 
 
+class ManifestLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("invalid native agent manifest YAML")
+        return mapping
+
+
 def parse_manifest(text: str) -> dict[str, Any]:
     try:
-        return tomllib.loads(text)
-    except tomllib.TOMLDecodeError as error:
-        raise ValueError("invalid native agent manifest TOML") from error
+        data = yaml.load(text, Loader=ManifestLoader)
+    except yaml.YAMLError:
+        raise ValueError("invalid native agent manifest YAML") from None
+    if not isinstance(data, dict):
+        raise ValueError("native agent manifest must be a mapping")
+    return data
 
 
 def select_agents(agents: list[NativeAgent], group: Optional[str], ids: list[str]) -> list[NativeAgent]:
@@ -241,26 +292,33 @@ def select_agents(agents: list[NativeAgent], group: Optional[str], ids: list[str
 def generated_notice(agent: NativeAgent) -> str:
     return (
         "Generated by scripts/sync_native_agents.py from "
-        f"agents/manifest.toml and agents/{agent.source.as_posix()}. "
+        f"agents/manifest.yml and agents/{agent.source.as_posix()}. "
         "Do not edit by hand."
     )
 
 
-def render_codex(agent: NativeAgent) -> str:
+def render_codex(agent: NativeAgent, *, skill_root: Path | None = None) -> str:
     body = read_agent_body(agent)
     lines = [
         f"# {generated_notice(agent)}",
         'developer_instructions = ' + toml_string(body),
     ]
+    if skill_root is not None:
+        lines.extend([
+            f"name = {toml_string(agent.agent_id)}",
+            f"description = {toml_string(agent.description)}",
+        ])
     for key in ("model", "model_reasoning_effort", "sandbox_mode"):
         if key in agent.codex:
-            lines.append(f"{key} = {toml_value(agent.codex[key])}")
+            value = agent.codex[key]
+            lines.append(f"{key} = {toml_value(codex_model(value) if key == 'model' else value)}")
     if "nickname_candidates" in agent.codex:
         lines.append(f"nickname_candidates = {toml_value(agent.codex['nickname_candidates'])}")
 
     preload_skills = [*agent.preload_skills, *agent.codex.get("preload_skills", [])]
     for skill_name in preload_skills:
-        skill_path = Path.home() / ".agents" / "skills" / skill_name / "SKILL.md"
+        root = skill_root if skill_root is not None else Path.home() / ".agents" / "skills"
+        skill_path = root / skill_name / "SKILL.md"
         lines.extend([
             "",
             "[[skills.config]]",
@@ -431,7 +489,7 @@ def render(agents: list[NativeAgent], harness: str) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Generate native Codex and Claude Code agents from agents/manifest.toml."
+        description="Generate native Codex and Claude Code agents from agents/manifest.yml."
     )
     parser.add_argument("command", choices=("push", "check", "render"))
     parser.add_argument("agent_ids", nargs="*")
