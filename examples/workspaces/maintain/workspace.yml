@@ -1,4 +1,19 @@
-skills: []
+skills:
+  - archmap
+  - development-workflow
+  - distilling-sources
+  - feature-work-planning
+  - frontend-guidance
+  - linear-issue-management
+  - manage-prd
+  - pr-review-workflow
+  - pr-reviewer-summary
+  - qa-verification
+  - raising-a-pull-request
+  - ticket-writing
+  - using-github
+  - writing-in-owner-voice
+  - writing-tests
 agents: []
 workflows: []
 required_plugins: []

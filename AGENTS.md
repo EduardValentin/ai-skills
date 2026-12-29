@@ -34,8 +34,7 @@ specialized agents. Every skill and agent has one canonical source here.
 - Tests cover scripts only. Never write a test that reads a `SKILL.md`, a
   reference page, an agent prompt or the agent manifest: prose and agent
   settings are reviewed, not tested.
-- Keep `README.md` and the two pages under `docs/` accurate when the layout,
-  the gate or installation changes.
+- Keep `README.md` accurate when the layout or installation changes.
 
 ## Writing skills
 
