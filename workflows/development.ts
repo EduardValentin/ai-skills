@@ -39,6 +39,7 @@ const CODEX_WORKFLOW_MODELS = {
 };
 const TIERS = ["mechanical", "integration", "architecture"];
 const BLOCKED_RETRIES = 3;
+const CHECK_FIX_ROUNDS = 2;
 const TASK_FIX_ROUNDS = 5;
 const RESUMED_FIX_ROUNDS = 3;
 const TEMPLATES = {
@@ -65,7 +66,6 @@ const TEMPLATES = {
     ["[DESCRIPTION]", "[PLAN_OR_REQUIREMENTS]", "[BASE_SHA]", "[HEAD_SHA]"],
   ],
 };
-const CHECK_FIX_ROUNDS = 2;
 
 const Payload = Schema.Struct({
   project: Schema.String,
@@ -142,12 +142,12 @@ const PlanTasks = Schema.Array(
 );
 
 const RecheckFindings = Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      status: Schema.Literals(["closed", "partly", "open"]),
-      remains: Schema.optional(Schema.String),
-    }),
-  );
+  Schema.Struct({
+    id: Schema.String,
+    status: Schema.Literals(["closed", "partly", "open"]),
+    remains: Schema.optional(Schema.String),
+  }),
+);
 
 const Recheck = Schema.Struct({
   findings: RecheckFindings,
@@ -278,28 +278,26 @@ const facts = function* (name, read) {
 
 const verifiersFor = (payload) => payload.rendered ? VERIFIERS : ["qa-verifier"];
 
+const resolverArgs = (payload) => {
+  const args = [...INSTALLATION.args, "development", payload.project, payload.checkout];
+  if (payload.instanceId) args.push(`--instance=${payload.instanceId}`);
+  if (payload.model !== undefined) args.push(`--model=${payload.model}`);
+  if (payload.branchReview) {
+    const { instanceId, model, effort } = payload.branchReview;
+    args.push(`--branch-review-instance=${instanceId}`, `--branch-review-model=${model}`);
+    if (effort !== undefined) args.push(`--branch-review-effort=${effort}`);
+  }
+  const roles = new Set([...payload.reviews, ...verifiersFor(payload)]);
+  for (const role of roles) args.push(`--role=${role}`);
+  return args;
+};
+
 const selectedRolePrompts = async (payload) => {
   if (typeof INSTALLATION === "string") {
     return { error: "Install this workflow with scripts/sync t3 before starting a new run." };
   }
-  const { python, args, connection } = INSTALLATION;
-  const roles = new Set([...payload.reviews, ...verifiersFor(payload)]);
-  const workerData = {
-    python,
-    args: [
-      ...args, "development", payload.project, payload.checkout,
-      ...(payload.instanceId ? [`--instance=${payload.instanceId}`] : []),
-      ...(payload.model !== undefined ? [`--model=${payload.model}`] : []),
-      ...(payload.branchReview ? [
-        `--branch-review-instance=${payload.branchReview.instanceId}`,
-        `--branch-review-model=${payload.branchReview.model}`,
-        ...(payload.branchReview.effort !== undefined ? [`--branch-review-effort=${payload.branchReview.effort}`] : []),
-      ] : []),
-      ...[...roles].map((role) => `--role=${role}`),
-    ],
-    cwd: os.homedir(),
-    connection,
-  };
+  const { python, connection } = INSTALLATION;
+  const workerData = { python, args: resolverArgs(payload), cwd: os.homedir(), connection };
   // The resolver calls this T3 server over MCP, so its synchronous subprocess must run off the server thread.
   return new Promise((resolve) => {
     try {
@@ -350,17 +348,18 @@ const planTasks = (text) => {
   return tasks.map((task) => ({ ...task, tier: task.tier || "integration" }));
 };
 
+const defaultModel = (driver, role, tier) => {
+  if (driver === "codex") return CODEX_WORKFLOW_MODELS[tier ?? role];
+  return tier ? TIER_MODELS[tier] : ROLE_MODELS[role];
+};
+
 const modelFor = (payload, role, tier) => {
   if (payload.managed) {
     if (payload.roleModels[role]) return { model: payload.roleModels[role] };
     if (payload.roleModels.workflowOverride) return { model: payload.roleModels.workflowOverride };
-    const codex = payload.driver === "codex";
-    const policy = codex ? CODEX_WORKFLOW_MODELS[tier ?? role] : tier ? TIER_MODELS[tier] : ROLE_MODELS[role];
-    return { model: {
-      instanceId: payload.instanceId,
-      model: policy.model,
-      options: [{ id: codex ? "reasoningEffort" : "effort", value: policy.effort }],
-    } };
+    const { model, effort } = defaultModel(payload.driver, role, tier);
+    const id = payload.driver === "codex" ? "reasoningEffort" : "effort";
+    return { model: { instanceId: payload.instanceId, model, options: [{ id, value: effort }] } };
   }
   if (role === "branch-reviewer" && payload.branchReview) {
     const { instanceId, model, effort } = payload.branchReview;
@@ -561,7 +560,35 @@ const reviewTask = function* (payload, prompts, task, files, implementer) {
   return outcome;
 };
 
-const implement = function* (run, payload, prompts, tasks) {
+const implementationTasks = function* (payload) {
+  const tasks = yield* step(
+    "plan-tasks",
+    { returns: PlanTasks },
+    Effect.sync(() => planTasks(fs.readFileSync(payload.plan, "utf8"))),
+  );
+  const unknown = tasks.find((task) => !TIERS.includes(task.tier));
+  if (unknown) {
+    return yield* stop(
+      `Task ${unknown.number} in ${payload.plan} has the tier "${unknown.tier}". Use ${TIERS.join(", ")}.`,
+    );
+  }
+  if (payload.execution === "subagent-driven") {
+    if (tasks.length === 0) {
+      return yield* stop(
+        `No task found in ${payload.plan}. Each task needs a heading "### Task <n>: <title>".`,
+      );
+    }
+    if (payload.startAtTask !== undefined && !tasks.some((task) => task.number === payload.startAtTask)) {
+      return yield* stop(`${payload.plan} has no Task ${payload.startAtTask} to start at.`);
+    }
+  }
+  return tasks;
+};
+
+const implement = function* (run, payload, prompts) {
+  if (!payload.execution) return { entries: [], thread: undefined, skipped: [] };
+
+  const tasks = yield* implementationTasks(payload);
   const entry = (id, title, tier, outcome) => ({
     stage: "implement",
     id,
@@ -824,6 +851,202 @@ const writeLedger = (name, run, payload, entries) =>
     }),
   );
 
+const loadRoles = function* (request) {
+  if (!request.managed) {
+    return yield* step(
+      "roles",
+      { returns: Facts },
+      Effect.sync(() => {
+        const directory = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
+        return Object.fromEntries([...REVIEWERS, ...VERIFIERS].map((role) => [
+          role,
+          withoutFrontmatter(fs.readFileSync(path.join(directory, `${role}.md`), "utf8")),
+        ]));
+      }),
+    );
+  }
+
+  const roles = yield* step(
+    "workflow-eligibility",
+    { returns: Facts },
+    Effect.promise(() => selectedRolePrompts(request)),
+  );
+  if (roles.error) return yield* stop(`Workflow eligibility failed: ${roles.error}`);
+  return roles;
+};
+
+const resolveWorkspace = (request, roles) => {
+  if (!request.managed) return request;
+  return {
+    ...request,
+    worktree: roles.worktree,
+    checkout: roles.checkout,
+    instanceId: roles.instance,
+    driver: roles.driver,
+    roleModels: JSON.parse(roles.models),
+  };
+};
+
+const withSkippedTasks = (request, skipped) => {
+  if (!skipped.length) return request;
+  const note = `These plan tasks were skipped on the owner's decision: ${skipped.join("; ")}. Do not implement them and do not report their absence.`;
+  return { ...request, instructions: request.instructions ? `${request.instructions}\n\n${note}` : note };
+};
+
+const branchReviewBrief = (payload, prompts, whole, entries) => {
+  const carried = entries.flatMap((entry) => [
+    ...(entry.parked ?? []).map((line) => `- ${entry.id}, parked: ${line}`),
+    ...(entry.minors ?? []).map((line) => `- ${entry.id}, minor: ${line}`),
+    ...(entry.cannotVerify ?? []).map((line) => `- ${entry.id}, not verified from its diff: ${line}`),
+  ]);
+  return `${fill(prompts.codeReviewer, {
+    "[DESCRIPTION]": `The branch ${payload.branch}, which implements the plan below.`,
+    "[PLAN_OR_REQUIREMENTS]": `Plan: ${payload.plan}\nSpec: ${payload.spec}`,
+    "[BASE_SHA]": whole.base,
+    "[HEAD_SHA]": whole.head,
+  })}\n\nThe range is packaged in one file, ${whole.diff}: read it instead of running the git commands above.${carried.length > 0 ? `\n\nThe task reviews left these for you; decide which must be fixed before the branch merges, and report those as findings:\n${carried.join("\n")}` : ""}\n\nIn the data you submit, Critical is "critical", Important is "high" and Minor is "low".`;
+};
+
+const skippedStages = (reports) =>
+  reports
+    .filter(({ result }) => result.value.verdict === "blocked")
+    .map(({ role, result }) => `${role}: ${result.value.blocked ?? "no reason given"}`);
+
+const reviewBranch = function* (payload, roles, prompts, built) {
+  const whole = yield* facts("package-branch", () =>
+    reviewPackage(payload, git(payload, "merge-base", payload.base, "HEAD")),
+  );
+  if (!whole.diff) return yield* stop(`${payload.branch} has no commit over ${payload.base} to review.`);
+  const reviewers = ["branch-reviewer", ...payload.reviews];
+  const briefs = { ...roles, "branch-reviewer": branchReviewBrief(payload, prompts, whole, built.entries) };
+  const reports = yield* Effect.all(
+    reviewers.map((role) =>
+      Effect.gen(function* () {
+        const result = yield* inspect(payload, briefs, role, "Review the whole branch.");
+        return { role, result };
+      }),
+    ),
+    { concurrency: reviewers.length },
+  );
+  const findings = reports.flatMap(({ role, result }) => collect("review", role, result));
+  const beforeFix = yield* facts("head-review", () => ({ head: git(payload, "rev-parse", "HEAD") }));
+  const fixed = yield* fixRound(payload, "review", findings, built.thread);
+  const entries = yield* recheckReview(payload, prompts, beforeFix.head, fixed.entries);
+  return { entries, fixer: fixed.fixer, skipped: skippedStages(reports) };
+};
+
+const recheckBrief = (findings, pictured) => {
+  const task = findings.length
+    ? `The findings below were fixed and the fixes are committed on the branch. Check each one again against the running app. Return every one under its id: "closed" when nothing of it is left, "partly" when the fault it named is gone but something of it is left, and "open" when it is unchanged. For "partly" and "open", say in "remains" what is left, in one sentence.\n\n${describe(findings)}`
+    : "Other reviewers' findings were fixed and the fixes are committed on the branch since you verified it. Return no findings.";
+  return `${task}${pictured ? `\n\n${RETAKE_RULES}` : ""}\n\n${APP_RULES}`;
+};
+
+const verifyBranch = function* (run, payload, roles, fixer) {
+  const reports = [];
+  for (const role of verifiersFor(payload)) {
+    const pictured = payload.rendered && role === "qa-verifier";
+    const pictures = pictured ? `\n\n${screenshotRules(screenshotsDir(run))}` : "";
+    const task = `${VERIFIER_TASKS[role]}${pictures}\n\n${APP_RULES}`;
+    const result = yield* inspect(payload, roles, role, task);
+    reports.push({ role, result, pictured });
+  }
+
+  const findings = reports.flatMap(({ role, result }) => collect("verify", role, result));
+  const repaired = yield* fixRound(payload, "verify", findings, fixer);
+  const rechecked = new Map();
+  let taken = reports[0].result.value.screenshots ?? [];
+  for (const { role, result, pictured } of reports) {
+    const mine = repaired.entries.filter((entry) => entry.role === role && wasChanged(entry));
+    const retake = pictured && taken.length > 0 && repaired.entries.some(wasChanged);
+    if (mine.length === 0 && !retake) continue;
+    const recheck = yield* agent(`recheck-${role}`, {
+      thread: result.thread,
+      brief: recheckBrief(mine, pictured),
+      returns: Recheck,
+      timeout: "2 hours",
+    });
+    if (pictured && recheck.value.screenshots?.length) taken = recheck.value.screenshots;
+    const byId = new Map(recheck.value.findings.map((finding) => [finding.id, finding]));
+    for (const entry of mine) {
+      rechecked.set(entry.id, byId.get(entry.id) ?? { status: "open", remains: "The recheck did not report on it." });
+    }
+  }
+  const entries = repaired.entries.map((entry) => ({
+    ...entry,
+    recheck: rechecked.get(entry.id)?.status ?? null,
+    remains: rechecked.get(entry.id)?.remains ?? null,
+  }));
+  return { entries, fixer: repaired.fixer, skipped: skippedStages(reports), taken };
+};
+
+const summarize = (built, reviewed, verified, ledger, screenshots) => {
+  const entries = [...reviewed.entries, ...verified.entries];
+  const distinct = entries.filter((entry) => !entry.duplicateOf);
+  return {
+    ledger,
+    implemented: built.entries.filter((entry) => entry.status === "done").length,
+    skippedTasks: built.skipped,
+    findings: distinct.length,
+    duplicates: entries.length - distinct.length,
+    fixed: distinct.filter((entry) => wasChanged(entry) && (entry.recheck ?? "closed") === "closed").length,
+    partly: distinct
+      .filter((entry) => entry.recheck === "partly")
+      .map((entry) => `${entry.title}: ${entry.remains ?? "no detail given"}`),
+    screenshots: screenshots.length,
+    dismissed: distinct.filter((entry) => entry.owner === "dismiss").length,
+    rejected: distinct
+      .filter((entry) => entry.ruling === "rejected" && !entry.owner)
+      .map((entry) => `${entry.title} (${entry.severity}, ${entry.role}): ${entry.reason}`),
+    open: distinct.filter((entry) => entry.owner === "defer" || entry.recheck === "open").length,
+    skipped: [...reviewed.skipped, ...verified.skipped],
+  };
+};
+
+const publish = function* (payload, summary, screenshots, fixer) {
+  const gaps = [
+    ...summary.skipped.map((stage) => `skipped ${stage}`),
+    ...(summary.open > 0 ? [`${summary.open} finding(s) open`] : []),
+    ...summary.partly.map((finding) => `partly fixed: ${finding}`),
+  ];
+
+  const opened = yield* agent("pull-request", {
+    ...agentProject(payload),
+    ...modelFor(payload, "pull-request"),
+    brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}${screenshots.length > 0 ? ` Show these screenshots in the description's "Screenshots" section and upload them as the using-github skill describes, writing the description file in their folder: ${screenshots.map(({ file, caption }) => `${file} (${caption})`).join("; ")}. If the repository is not on GitHub or the upload fails, open the pull request without them and say so.` : ""}\n\n${workContext(payload)}`,
+    returns: Schema.Struct({ url: Schema.String }),
+    timeout: "30 minutes",
+  });
+  const pullRequest = { project: payload.project, url: opened.value.url };
+  const settled = { until: "checks", timeout: "2 hours" };
+  let standing = yield* pullRequests.wait("checks", pullRequest, settled);
+  let checkFixer = fixer;
+  let checkFixRounds = 0;
+  while (
+    !Option.isNone(standing) &&
+    standing.value.state === "open" &&
+    standing.value.checks === "failing" &&
+    checkFixRounds < CHECK_FIX_ROUNDS
+  ) {
+    checkFixRounds++;
+    const fixed = yield* agent(`fix-checks-${checkFixRounds}`, {
+      ...(checkFixer
+        ? { thread: checkFixer }
+        : { ...agentProject(payload), ...modelFor(payload, "fixer") }),
+      brief: `The checks on the pull request ${opened.value.url} are failing. Read the failing checks with the repository's own tools, fix them on the branch, commit and push, and end your turn only once the checks have started on the new commit. Add no attribution lines. ${guard("leave it and say so in your reply")}\n\n${workContext(payload)}`,
+      timeout: "2 hours",
+    });
+    checkFixer = fixed.thread;
+    standing = yield* pullRequests.wait(`checks-${checkFixRounds}`, pullRequest, settled);
+  }
+  return {
+    ...summary,
+    pullRequest: opened.value.url,
+    checks: Option.isNone(standing) ? "timed out" : standing.value.checks,
+    checkFixRounds,
+  };
+};
+
 const development = (version) => workflow(
   "development",
   {
@@ -838,215 +1061,27 @@ const development = (version) => workflow(
     const request = { ...input, answers: [], managed: version >= 4 };
     yield* title(`${request.execution ? "Development" : "After implementation"}: ${request.branch}`);
 
-    const roles = request.managed
-      ? yield* step("workflow-eligibility", { returns: Facts }, Effect.promise(() => selectedRolePrompts(request)))
-      : yield* step(
-          "roles",
-          { returns: Facts },
-          Effect.sync(() => {
-            const directory = process.env.AI_SKILLS_AGENTS ?? path.join(os.homedir(), ".claude/agents");
-            return Object.fromEntries([...REVIEWERS, ...VERIFIERS].map((role) => [
-              role,
-              withoutFrontmatter(fs.readFileSync(path.join(directory, `${role}.md`), "utf8")),
-            ]));
-          }),
-        );
+    const roles = yield* loadRoles(request);
+    const workspace = resolveWorkspace(request, roles);
+    const prompts = yield* facts("superpowers", () => templates(workspace.superpowers));
 
-    if (request.managed) {
-      if (roles.error) return yield* stop(`Workflow eligibility failed: ${roles.error}`);
-      request.worktree = roles.worktree;
-      request.checkout = roles.checkout;
-      request.instanceId = roles.instance;
-      request.driver = roles.driver;
-      request.roleModels = JSON.parse(roles.models);
-    }
-    const prompts = yield* facts("superpowers", () => templates(request.superpowers));
+    const built = yield* implement(run, workspace, prompts);
+    const payload = withSkippedTasks(workspace, built.skipped);
+    const reviewed = yield* reviewBranch(payload, roles, prompts, built);
+    const reviewLedger = [...built.entries, ...reviewed.entries];
+    yield* writeLedger("ledger-review", run, payload, reviewLedger);
 
-    let payload = request;
-    let built = { entries: [], thread: undefined, skipped: [] };
-    if (request.execution) {
-      const tasks = yield* step(
-        "plan-tasks",
-        { returns: PlanTasks },
-        Effect.sync(() => planTasks(fs.readFileSync(request.plan, "utf8"))),
-      );
-      const unknown = tasks.find((task) => !TIERS.includes(task.tier));
-      if (unknown) {
-        return yield* stop(
-          `Task ${unknown.number} in ${request.plan} has the tier "${unknown.tier}". Use ${TIERS.join(", ")}.`,
-        );
-      }
-      if (request.execution === "subagent-driven") {
-        if (tasks.length === 0) {
-          return yield* stop(
-            `No task found in ${request.plan}. Each task needs a heading "### Task <n>: <title>".`,
-          );
-        }
-        if (request.startAtTask !== undefined && !tasks.some((task) => task.number === request.startAtTask)) {
-          return yield* stop(`${request.plan} has no Task ${request.startAtTask} to start at.`);
-        }
-      }
-      built = yield* implement(run, request, prompts, tasks);
-      if (built.skipped.length > 0) {
-        const note = `These plan tasks were skipped on the owner's decision: ${built.skipped.join("; ")}. Do not implement them and do not report their absence.`;
-        payload = {
-          ...request,
-          instructions: request.instructions ? `${request.instructions}\n\n${note}` : note,
-        };
-      }
-    }
-
-    const reviewers = ["branch-reviewer", ...payload.reviews];
-    const briefs = { ...roles };
-    const whole = yield* facts("package-branch", () =>
-      reviewPackage(payload, git(payload, "merge-base", payload.base, "HEAD")),
-    );
-    if (!whole.diff) return yield* stop(`${payload.branch} has no commit over ${payload.base} to review.`);
-    const carried = built.entries.flatMap((entry) => [
-      ...(entry.parked ?? []).map((line) => `- ${entry.id}, parked: ${line}`),
-      ...(entry.minors ?? []).map((line) => `- ${entry.id}, minor: ${line}`),
-      ...(entry.cannotVerify ?? []).map((line) => `- ${entry.id}, not verified from its diff: ${line}`),
-    ]);
-    briefs["branch-reviewer"] = `${fill(prompts.codeReviewer, {
-      "[DESCRIPTION]": `The branch ${payload.branch}, which implements the plan below.`,
-      "[PLAN_OR_REQUIREMENTS]": `Plan: ${payload.plan}\nSpec: ${payload.spec}`,
-      "[BASE_SHA]": whole.base,
-      "[HEAD_SHA]": whole.head,
-    })}\n\nThe range is packaged in one file, ${whole.diff}: read it instead of running the git commands above.${carried.length > 0 ? `\n\nThe task reviews left these for you; decide which must be fixed before the branch merges, and report those as findings:\n${carried.join("\n")}` : ""}\n\nIn the data you submit, Critical is "critical", Important is "high" and Minor is "low".`;
-    const reviews = yield* Effect.all(
-      reviewers.map((role) =>
-        Effect.gen(function* () {
-          return yield* inspect(payload, briefs, role, "Review the whole branch.");
-        }),
-      ),
-      { concurrency: reviewers.length },
-    );
-    const reviewFindings = reviews.flatMap((result, index) =>
-      collect("review", reviewers[index], result),
-    );
-    const beforeFix = yield* facts("head-review", () => ({ head: git(payload, "rev-parse", "HEAD") }));
-    const fixedReview = yield* fixRound(payload, "review", reviewFindings, built.thread);
-    const reviewed = {
-      fixer: fixedReview.fixer,
-      entries: yield* recheckReview(payload, prompts, beforeFix.head, fixedReview.entries),
-    };
-    yield* writeLedger("ledger-review", run, payload, [...built.entries, ...reviewed.entries]);
-
-    const verifiers = verifiersFor(payload);
-    const pictured = (role) => payload.rendered && role === "qa-verifier";
-    const verified = [];
-    for (const role of verifiers) {
-      verified.push(
-        yield* inspect(
-          payload,
-          roles,
-          role,
-          `${VERIFIER_TASKS[role]}${pictured(role) ? `\n\n${screenshotRules(screenshotsDir(run))}` : ""}\n\n${APP_RULES}`,
-        ),
-      );
-    }
-    const verifyFindings = verified.flatMap((result, index) =>
-      collect("verify", verifiers[index], result),
-    );
-    const repaired = yield* fixRound(payload, "verify", verifyFindings, reviewed.fixer);
-
-    const rechecked = new Map();
-    let taken = verified[0].value.screenshots ?? [];
-    for (const [index, role] of verifiers.entries()) {
-      const mine = repaired.entries.filter((entry) => entry.role === role && wasChanged(entry));
-      const retake = pictured(role) && taken.length > 0 && repaired.entries.some(wasChanged);
-      if (mine.length === 0 && !retake) continue;
-      const recheck = yield* agent(`recheck-${role}`, {
-        thread: verified[index].thread,
-        brief: `${mine.length > 0 ? `The findings below were fixed and the fixes are committed on the branch. Check each one again against the running app. Return every one under its id: "closed" when nothing of it is left, "partly" when the fault it named is gone but something of it is left, and "open" when it is unchanged. For "partly" and "open", say in "remains" what is left, in one sentence.\n\n${describe(mine)}` : "Other reviewers' findings were fixed and the fixes are committed on the branch since you verified it. Return no findings."}${pictured(role) ? `\n\n${RETAKE_RULES}` : ""}\n\n${APP_RULES}`,
-        returns: Recheck,
-        timeout: "2 hours",
-      });
-      if (pictured(role) && recheck.value.screenshots?.length) taken = recheck.value.screenshots;
-      const byId = new Map(recheck.value.findings.map((finding) => [finding.id, finding]));
-      for (const entry of mine) {
-        rechecked.set(entry.id, byId.get(entry.id) ?? { status: "open", remains: "The recheck did not report on it." });
-      }
-    }
-    const verifyEntries = repaired.entries.map((entry) => ({
-      ...entry,
-      recheck: rechecked.get(entry.id)?.status ?? null,
-      remains: rechecked.get(entry.id)?.remains ?? null,
-    }));
-    const entries = [...reviewed.entries, ...verifyEntries];
-    const ledger = yield* writeLedger("ledger-verify", run, payload, [...built.entries, ...entries]);
-
+    const verified = yield* verifyBranch(run, payload, roles, reviewed.fixer);
+    const ledger = yield* writeLedger("ledger-verify", run, payload, [...reviewLedger, ...verified.entries]);
     const screenshots = yield* step(
       "screenshots",
       { returns: Schema.Array(Screenshot) },
-      Effect.sync(() => shown(taken)),
+      Effect.sync(() => shown(verified.taken)),
     );
 
-    const distinct = entries.filter((entry) => !entry.duplicateOf);
-    const stages = [...reviewers, ...verifiers];
-    const summary = {
-      ledger,
-      implemented: built.entries.filter((entry) => entry.status === "done").length,
-      skippedTasks: built.skipped,
-      findings: distinct.length,
-      duplicates: entries.length - distinct.length,
-      fixed: distinct.filter((entry) => wasChanged(entry) && (entry.recheck ?? "closed") === "closed").length,
-      partly: distinct
-        .filter((entry) => entry.recheck === "partly")
-        .map((entry) => `${entry.title}: ${entry.remains ?? "no detail given"}`),
-      screenshots: screenshots.length,
-      dismissed: distinct.filter((entry) => entry.owner === "dismiss").length,
-      rejected: distinct
-        .filter((entry) => entry.ruling === "rejected" && !entry.owner)
-        .map((entry) => `${entry.title} (${entry.severity}, ${entry.role}): ${entry.reason}`),
-      open: distinct.filter((entry) => entry.owner === "defer" || entry.recheck === "open").length,
-      skipped: [...reviews, ...verified]
-        .map((result, index) => ({ stage: stages[index], result }))
-        .filter(({ result }) => result.value.verdict === "blocked")
-        .map(({ stage, result }) => `${stage}: ${result.value.blocked ?? "no reason given"}`),
-    };
-    const gaps = [
-      ...summary.skipped.map((stage) => `skipped ${stage}`),
-      ...(summary.open > 0 ? [`${summary.open} finding(s) open`] : []),
-      ...summary.partly.map((finding) => `partly fixed: ${finding}`),
-    ];
+    const summary = summarize(built, reviewed, verified, ledger, screenshots);
     if (!shouldPublish(payload)) return summary;
-
-    const opened = yield* agent("pull-request", {
-      ...agentProject(payload),
-      ...modelFor(payload, "pull-request"),
-      brief: `Push the branch ${payload.branch} and open a pull request against ${payload.base}, following the repository's instructions. Add no attribution lines to the commits or the description. Do not merge it.${gaps.length > 0 ? ` End the description with a "Not verified" section that lists exactly these: ${gaps.join("; ")}.` : ""}${screenshots.length > 0 ? ` Show these screenshots in the description's "Screenshots" section and upload them as the using-github skill describes, writing the description file in their folder: ${screenshots.map(({ file, caption }) => `${file} (${caption})`).join("; ")}. If the repository is not on GitHub or the upload fails, open the pull request without them and say so.` : ""}\n\n${workContext(payload)}`,
-      returns: Schema.Struct({ url: Schema.String }),
-      timeout: "30 minutes",
-    });
-    const pullRequest = { project: payload.project, url: opened.value.url };
-    const settled = { until: "checks", timeout: "2 hours" };
-    let standing = yield* pullRequests.wait("checks", pullRequest, settled);
-    let checkFixer = repaired.fixer;
-    let checkFixRounds = 0;
-    while (
-      !Option.isNone(standing) &&
-      standing.value.state === "open" &&
-      standing.value.checks === "failing" &&
-      checkFixRounds < CHECK_FIX_ROUNDS
-    ) {
-      checkFixRounds++;
-      const fixed = yield* agent(`fix-checks-${checkFixRounds}`, {
-        ...(checkFixer
-          ? { thread: checkFixer }
-          : { ...agentProject(payload), ...modelFor(payload, "fixer") }),
-        brief: `The checks on the pull request ${opened.value.url} are failing. Read the failing checks with the repository's own tools, fix them on the branch, commit and push, and end your turn only once the checks have started on the new commit. Add no attribution lines. ${guard("leave it and say so in your reply")}\n\n${workContext(payload)}`,
-        timeout: "2 hours",
-      });
-      checkFixer = fixed.thread;
-      standing = yield* pullRequests.wait(`checks-${checkFixRounds}`, pullRequest, settled);
-    }
-    return {
-      ...summary,
-      pullRequest: opened.value.url,
-      checks: Option.isNone(standing) ? "timed out" : standing.value.checks,
-      checkFixRounds,
-    };
+    return yield* publish(payload, summary, screenshots, verified.fixer);
   }),
 );
 
