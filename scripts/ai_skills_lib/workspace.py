@@ -16,7 +16,8 @@ import yaml
 
 from scripts.sync_native_agents import ManifestLoader, NativeAgent, load_agents, repo_root
 
-from .checkouts import ProjectCheckouts, discover_checkouts, has_head_commit, is_workspace_checkout
+from .checkouts import ProjectCheckouts, discover_checkouts, has_head_commit
+from .codex_hook import workspace_hook
 from .install import NativeInstall, apply_install, compare_install, installation_directory, plan_native_install
 
 
@@ -274,15 +275,6 @@ def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
         pass
 
 
-def codex_launch_args(workspace: Path, checkout: Path) -> list[str]:
-    """Return the root override for a verified workspace checkout."""
-    workspace = workspace.resolve()
-    checkout = checkout.resolve()
-    if (workspace / "workspace.yml").is_file() and is_workspace_checkout(workspace, checkout):
-        return ["-c", 'project_root_markers=["workspace.yml"]']
-    return []
-
-
 def plan_project(
     config: dict, project: str, discovered: ProjectCheckouts,
     skills: dict[str, Path], agents: dict[str, NativeAgent],
@@ -343,11 +335,17 @@ def sync_main(argv: list[str] | None = None) -> int:
         try:
             fcntl.flock(lock, fcntl.LOCK_SH if args.check else fcntl.LOCK_EX)
             changes = compare_install(root, plan_repositories(root, t3_projects))
+            hook = workspace_hook(root)
+            if hook:
+                changes.append(hook)
             if args.check:
                 for change in changes:
-                    print(f"Sync needed: {change.path.relative_to(root)}")
+                    print(f"Sync needed: {change.path if change is hook else change.path.relative_to(root)}")
             else:
-                apply_install(root, changes)
+                base = Path(os.path.commonpath([root, hook.path.parent])) if hook else root
+                apply_install(base, changes)
+                if hook:
+                    print("Workspace hook registered. Review and trust it with /hooks in Codex.")
             local_status = int(args.check and bool(changes))
             if t3_projects is not None:
                 print("Local sync: changes needed" if local_status else "Local sync: OK", flush=True)
