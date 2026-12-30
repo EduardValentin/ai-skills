@@ -17,11 +17,28 @@ def unique_keys(pairs):
     return result
 
 
+def runs_workspace_script(command: str, script: Path) -> bool:
+    if not isinstance(command, str):
+        raise ValueError
+    try:
+        args = shlex.split(command)
+    except ValueError:
+        return False
+    if len(args) < 2 or Path(args[0]).name not in {"python", "python3"}:
+        return False
+    for arg in args[1:]:
+        if arg in {"-c", "-m"}:
+            return False
+        if not arg.startswith("-"):
+            return Path(arg).name == script.name
+    return False
+
+
 def workspace_hook(root: Path) -> Change | None:
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
     if not home.is_absolute() or ".." in home.parts:
         raise ValueError("CODEX_HOME must be an absolute path without '..'")
-    path = home / "hooks.json"
+    path = home.resolve() / "hooks.json"
     before = read_entry(path)
     if before and isinstance(before.content, str):
         raise ValueError(f"refusing to replace symlink: {path}")
@@ -39,14 +56,18 @@ def workspace_hook(root: Path) -> Change | None:
             if not isinstance(group["hooks"], list):
                 raise ValueError
             for hook in group["hooks"]:
-                if script.name in hook.get("command", ""):
+                if runs_workspace_script(hook.get("command", ""), script):
                     matches.append((group, hook))
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
         raise ValueError(f"invalid Codex hook configuration: {path}") from None
 
     if matches:
-        if len(matches) == 1 and not matches[0][0].get("matcher") and matches[0][1] == handler:
-            return None
+        if len(matches) == 1:
+            group, hook = matches[0]
+            timeout = hook.pop("timeout", handler["timeout"])
+            if (not group.get("matcher") and type(timeout) is int and timeout > 0
+                    and hook == {"type": "command", "command": command}):
+                return None
         raise ValueError(f"conflicting workspace hook in {path}, expected {command}")
 
     groups.append({"hooks": [handler]})

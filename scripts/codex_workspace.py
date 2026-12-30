@@ -1,11 +1,14 @@
 """Supply the enclosing workspace's guidance to Codex at session start."""
 
+from __future__ import annotations
+
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
+    sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT))
 
 from scripts.ai_skills_lib.checkouts import git, is_workspace_checkout

@@ -1,8 +1,12 @@
+import io
+import json
 import subprocess
+from unittest.mock import MagicMock
 from pathlib import Path
 
 import pytest
 
+from scripts import codex_workspace
 from scripts.ai_skills_lib import checkouts
 from scripts.ai_skills_lib.workspace import (
     check_workspaces,
@@ -302,3 +306,27 @@ def test_mcp_accepts_absolute_http_endpoints(endpoint):
 def test_endpoint_validation_does_not_change_command_argument_validation():
     server = {"command": "run", "args": ["/mcp", "file:///somewhere", "--socket=//server/path"]}
     assert resolve({"mcps": {"server": server}}, None)["mcps"]["server"] == server
+
+
+@pytest.mark.parametrize("kind", ["regular", "empty", "symlink"])
+def test_workspace_hook_output(tmp_path, monkeypatch, capsys, kind):
+    fixture = tmp_path / "fixture.txt"
+    fixture.write_text("   " if kind == "empty" else "sample guidance")
+    path = fixture
+    if kind == "symlink":
+        path = tmp_path / "link"
+        path.symlink_to(fixture)
+    workspace = MagicMock()
+    workspace.__truediv__.return_value = path
+    monkeypatch.setattr(codex_workspace, "workspace_for", lambda cwd: workspace)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"cwd": str(tmp_path)})))
+
+    codex_workspace.main()
+
+    output = capsys.readouterr().out
+    if kind == "regular":
+        payload = json.loads(output)["hookSpecificOutput"]
+        assert payload["hookEventName"] == "SessionStart"
+        assert payload["additionalContext"].endswith("sample guidance")
+    else:
+        assert output == ""

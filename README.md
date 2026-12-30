@@ -24,7 +24,10 @@ Codex. Sync preserves other hooks and leaves trust decisions to you.
 `scripts/sync --check` checks registration without writing or testing trust.
 If you move this repository, remove the old workspace hook before syncing again.
 
-At session start, the hook uses Python 3.10 or later to load the current
+Sync accepts a custom timeout. For other changes to the registered command,
+remove the previous entry, sync again and review the new command in Codex.
+
+At session start, the hook uses Python 3.9 or later to load the current
 workspace’s `AGENTS.md` for managed clones and registered worktrees, including
 sessions started in subdirectories. Codex loads project instructions normally.
 Other repositories receive no workspace guidance.

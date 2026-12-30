@@ -83,11 +83,11 @@ def is_linked_checkout(checkout: Path, common_dir: Path) -> bool:
 def is_workspace_checkout(workspace: Path, checkout: Path) -> bool:
     if not checkout.is_relative_to(workspace):
         return False
-    match checkout.relative_to(workspace).parts:
-        case ("projects", project) | ("worktrees", project, _):
-            clone = workspace / "projects" / project
-        case _:
-            return False
+    parts = checkout.relative_to(workspace).parts
+    if not ((len(parts) == 2 and parts[0] == "projects")
+            or (len(parts) == 3 and parts[0] == "worktrees")):
+        return False
+    clone = workspace / "projects" / parts[1]
 
     if not real_directory(clone.parent):
         return False

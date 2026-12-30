@@ -612,7 +612,7 @@ def test_workspace_hook_registration(checkout, monkeypatch):
     assert sync("--check") == 1
     assert not home.exists()
     home.mkdir()
-    existing = {"hooks": [{"type": "command", "command": "echo hello"}]}
+    existing = {"hooks": [{"type": "command", "command": "echo not codex_workspace.py"}]}
     path.write_text(json.dumps({"hooks": {"SessionStart": [existing], "Stop": [existing]}}))
     path.chmod(0o600)
 
@@ -643,3 +643,38 @@ def test_invalid_hook_configuration_stops_sync(checkout, content):
     assert sync("--check") == sync() == 2
     assert path.read_text() == content
     assert not (app / SKILL).exists()
+
+
+def test_symlinked_codex_home_and_custom_timeout(checkout):
+    home = Path.home() / ".codex"
+    target = Path.home() / "actual"
+    target.mkdir()
+    home.symlink_to(target, target_is_directory=True)
+    path = target / "hooks.json"
+
+    assert sync("--check") == 1
+    assert sync() == 0
+    assert home.is_symlink()
+    config = json.loads(path.read_text())
+    group = config["hooks"]["SessionStart"][0]
+    group["hooks"][0]["timeout"] = 10
+    path.write_text(json.dumps(config))
+    assert sync("--check") == sync() == 0
+    assert json.loads(path.read_text()) == config
+
+    group["matcher"] = "resume"
+    path.write_text(json.dumps(config))
+    assert sync("--check") == sync() == 2
+    assert json.loads(path.read_text()) == config
+
+
+def test_sync_refuses_symlinked_hooks_file(checkout):
+    path = Path.home() / ".codex/hooks.json"
+    path.parent.mkdir()
+    target = Path.home() / "personal.json"
+    target.write_text("{}")
+    path.symlink_to(target)
+
+    assert sync("--check") == sync() == 2
+    assert path.is_symlink()
+    assert target.read_text() == "{}"
