@@ -15,3 +15,16 @@ numeric version from `codex debug models`. The development workflow resolves the
 at the start of each run using the selected provider. Run `scripts/sync` to
 refresh project agents and `python3 scripts/sync_native_agents.py push` for
 global agents. Use a full ID such as `gpt-6.2-sol` to keep a specific version.
+
+## Codex workspace instructions
+
+Run `scripts/sync` to register the workspace hook in `$CODEX_HOME/hooks.json`
+(default `~/.codex/hooks.json`). Review and trust the command with `/hooks` in
+Codex. Sync preserves other hooks and leaves trust decisions to you.
+`scripts/sync --check` checks registration without writing or testing trust.
+If you move this repository, remove the old workspace hook before syncing again.
+
+At session start, the hook uses Python 3.10 or later to load the current
+workspace’s `AGENTS.md` for managed clones and registered worktrees, including
+sessions started in subdirectories. Codex loads project instructions normally.
+Other repositories receive no workspace guidance.

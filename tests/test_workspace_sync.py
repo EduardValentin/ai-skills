@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -601,3 +602,44 @@ def test_sigint_at_file_publication_recovers_the_actual_entry(checkout, monkeypa
     else:
         assert destination.read_text() == "Concurrent personal edit"
         assert receipt.read_bytes() == previous_receipt
+
+
+def test_workspace_hook_registration(checkout, monkeypatch):
+    outer, *_ = checkout
+    home = outer.parent / "custom codex"
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    path = home / "hooks.json"
+    assert sync("--check") == 1
+    assert not home.exists()
+    home.mkdir()
+    existing = {"hooks": [{"type": "command", "command": "echo hello"}]}
+    path.write_text(json.dumps({"hooks": {"SessionStart": [existing], "Stop": [existing]}}))
+    path.chmod(0o600)
+
+    assert sync() == 0
+    saved = path.read_bytes()
+    hook = {"type": "command", "command": f"python3 -I {outer}/scripts/codex_workspace.py", "timeout": 5}
+    assert json.loads(saved)["hooks"] == {"SessionStart": [existing, {"hooks": [hook]}], "Stop": [existing]}
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert not (home / "config.toml").exists()
+    assert sync("--check") == sync() == 0
+    assert path.read_bytes() == saved
+    path.unlink()
+    assert sync("--check") == 1
+    assert not path.exists()
+    assert sync() == 0
+    assert sync("--check") == 0
+
+
+@pytest.mark.parametrize("content", [
+    "invalid", '{"hooks": {}, "hooks": {}}', '{"hooks":{"SessionStart":{}}}',
+    '{"hooks":{"SessionStart":[{"hooks":[{"command":"python3 /old/codex_workspace.py"}]}]}}',
+])
+def test_invalid_hook_configuration_stops_sync(checkout, content):
+    _, _, app, _ = checkout
+    path = Path.home() / ".codex/hooks.json"
+    path.parent.mkdir()
+    path.write_text(content)
+    assert sync("--check") == sync() == 2
+    assert path.read_text() == content
+    assert not (app / SKILL).exists()

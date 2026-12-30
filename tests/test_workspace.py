@@ -6,15 +6,15 @@ import pytest
 from scripts.ai_skills_lib import checkouts
 from scripts.ai_skills_lib.workspace import (
     check_workspaces,
-    codex_launch_args,
     load_workspace,
     resolve,
     validate_workspace,
 )
+from scripts.codex_workspace import workspace_for
 from scripts.sync_native_agents import NativeAgent
 
 
-def test_codex_launch_args_only_apply_to_verified_checkouts(tmp_path, monkeypatch):
+def test_codex_workspace_only_applies_to_verified_checkouts(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -22,7 +22,7 @@ def test_codex_launch_args_only_apply_to_verified_checkouts(tmp_path, monkeypatc
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    workspace = tmp_path / "workspace"
+    workspace = tmp_path / "workspaces" / "workspace"
     monkeypatch.setenv("AI_SKILLS_REPO", str(tmp_path))
     clone = workspace / "projects" / "app"
     clone.mkdir(parents=True)
@@ -52,13 +52,17 @@ def test_codex_launch_args_only_apply_to_verified_checkouts(tmp_path, monkeypatc
     unregistered = worktree.with_name("unregistered")
     unregistered.mkdir()
 
-    override = ["-c", 'project_root_markers=["workspace.yml"]']
-    assert codex_launch_args(workspace, clone) == override
-    assert codex_launch_args(workspace, worktree) == override
-    assert codex_launch_args(workspace, unrelated) == []
-    assert codex_launch_args(workspace, unregistered) == []
+    nested = clone / "src"
+    nested.mkdir()
+    assert workspace_for(clone, tmp_path) == workspace
+    assert workspace_for(nested, tmp_path) == workspace
+    assert workspace_for(worktree, tmp_path) == workspace
+    assert workspace_for(unrelated, tmp_path) is None
+    assert workspace_for(unregistered, tmp_path) is None
+    git("init", "-q", str(nested))
+    assert workspace_for(nested, tmp_path) is None
     (workspace / "workspace.yml").unlink()
-    assert codex_launch_args(workspace, clone) == []
+    assert workspace_for(clone, tmp_path) is None
 
 
 def test_project_additions_do_not_leak():
