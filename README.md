@@ -13,8 +13,7 @@ the example configurations. Clone each project into
 Codex family names (`astra`, `sol`, `terra`, `luna`) select the highest visible
 numeric version from `codex debug models`. The development workflow resolves them
 at the start of each run using the selected provider. Run `scripts/sync` to
-refresh project agents and `python3 scripts/sync_native_agents.py push` for
-global agents. Use a full ID such as `gpt-6.2-sol` to keep a specific version.
+refresh workspace and project agents. Use a full ID such as `gpt-6.2-sol` to keep a specific version.
 
 ## Codex workspace instructions
 
@@ -32,56 +31,59 @@ workspace’s `AGENTS.md` for managed clones and registered worktrees, including
 sessions started in subdirectories. Codex loads project instructions normally.
 Other repositories receive no workspace guidance.
 
-## Workspace provider homes
+## Workspace discovery
 
-Run `scripts/provider-homes` after adding projects to local T3. The command
-reads T3’s project database in read-only mode, backs up changed settings
-under `.sync/provider-backups/`, and sets per-project provider choices.
-Run `scripts/provider-homes --check` to check the bindings. Both commands
-skip projects with active turns or unfinished workflows. Run again after
-those finish. Existing threads keep their original provider identifiers.
+Set `discovery: workspace` in the local workspace YAML. Run `scripts/sync`
+to install common skills and agents at the workspace root and remove the
+previous managed copies in checkouts. Project additions stay in that
+project’s clone and worktrees. Workspaces without this setting keep the
+checkout layout. Run sync after editing selections or changing agent
+definitions. Editing the contents of a linked skill needs no sync.
 
-Each workspace has its own `.codex`, `.claude` and `.agents/skills`.
-Job also has `.claude-api`. Each launcher under `.providers/<name>/launch`
-sets a private HOME and the provider directories. Use those launchers for
-terminal sessions. Normal system commands outside T3 still use their
-original profiles. These directories are private, ignored by Git and
-contain account data. Never publish or copy them between workspaces.
+For T3, run `scripts/provider-discovery` after registering projects and
+`scripts/provider-discovery --check` to verify routing. The command reads
+the local T3 project database, backs up settings under `.sync/provider-backups`
+and binds project aliases to the existing accounts. It skips active
+projects and defers changes to a shared alias while its workspace is busy.
+Run again when active turns and unfinished workflows have finished.
+MCP selection remains project-specific through `scripts/sync t3`.
 
-The setup uses the local Codex and Claude executables in `~/.local/bin`
-and the existing T3 Job subscription and API profiles. New profiles inherit
-initial settings. Codex links the existing login file. Claude subscriptions
-require sign-in for each new directory on macOS. Job API uses its existing
-key helper. Review hook trust in each new profile. T3 retains its central
-history. Native transcripts stay with the profile that created them.
+The aliases inherit Codex and Claude settings, login, history and memory.
+Job uses the existing Claude API and subscription launchers. Personal
+workspaces use the default Claude profile. The Claude launchers live in
+`.sync/launchers` and expect the original binaries in `~/.local/bin`.
+For a terminal session inside a managed checkout, use the same options:
 
-## Installing a skill in one workspace
+```sh
+codex -c 'project_root_markers=["workspace.yml"]'
+claude --add-dir /absolute/path/to/workspaces/explore
+```
 
-Native installs in a scoped T3 provider use that workspace’s home. To
-share a skill across providers from a managed checkout or worktree, use the repository’s
-`scripts/workspace-skills` command. It detects the workspace from the current
-directory. For example, with `AW` set to the absolute agent-workspaces path:
+Codex uses the nearest workspace marker as its project boundary for
+instructions and configuration too. Custom agents require project trust.
+Claude’s additional directory grants access to the entire workspace.
+Neither mechanism is a security sandbox. Global skills, plugins and
+account-synced capabilities may still appear across workspaces.
+
+## Local skills and agents
+
+For immediate discovery, put native files under the workspace root.
+Codex reads `.agents/skills/<name>/SKILL.md` and `.codex/agents/<name>.toml`.
+Claude reads `.claude/skills/<name>/SKILL.md` and `.claude/agents/<name>.md`.
+Start a fresh session after changing agents. Keep private files out of
+the shared catalog and avoid names owned by sync.
+
+For a skill shared by both providers, run either command from a managed
+checkout with `AW` set to the absolute agent-workspaces path.
 
 ```sh
 "$AW/scripts/workspace-skills" /absolute/path/to/my-skill
 "$AW/scripts/workspace-skills" -- npx skills add owner/repo --skill my-skill -g -a codex claude-code -y
 ```
 
-These are alternative ways to install a standalone skill. The second runs
-the installer with a temporary home inside the workspace. Its default
-`.agents/skills`, `.codex/skills` and `.claude/skills` outputs are collected
-before the temporary home is removed. Use absolute paths for input files
-and executables outside PATH. Installers that need personal config or
-credentials from your home may require a local download first.
-
-The command stores self-contained directories under
-`workspaces/<workspace>/skills/<name>/` and links them into that workspace’s
-clones and worktrees for Codex and Claude. No YAML edit is needed. The
-directories are private and ignored by Git. Names must be unique within
-the workspace and cannot shadow the shared catalog. To remove a skill,
-move its directory outside the workspace and run `scripts/sync`.
-
-Run `scripts/workspace-skills --check` to detect global standalone skills.
-The command scopes installer paths, not access permissions. Use trusted
-installers. Commands that hard-code system paths and account-synced plugins can
-bypass workspace scope. Run the global audit from a regular login shell.
+The installer stages trusted commands in a temporary home, saves each
+self-contained skill under the workspace’s private `skills/` directory,
+and links it once for each provider. Use absolute paths for local inputs.
+Move the source directory out and run `scripts/sync` to remove it.
+Discovery options do not redirect global install commands. Check for
+global standalone skills with `scripts/workspace-skills --check`.

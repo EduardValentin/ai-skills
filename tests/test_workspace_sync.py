@@ -685,6 +685,7 @@ def test_provider_installs_stay_inside_workspace(checkout, monkeypatch):
     from scripts.ai_skills_lib import local_skills
 
     outer, selected, app, linked = checkout
+    (selected / "workspace.yml").write_text("discovery: workspace\n" + CONFIG)
     other = outer / "workspaces/another"
     (other / "projects").mkdir(parents=True)
     (other / "workspace.yml").write_text(CONFIG)
@@ -705,8 +706,9 @@ for key, name in [('HOME', '.agents/skills/shared'), ('CODEX_HOME', 'skills/code
     assert not list(local_skills.global_skills(Path.home()))
     for name in ("shared", "code", "chat"):
         for folder in (".claude/skills", ".agents/skills"):
+            assert (selected / folder / name).resolve(strict=True) == selected / "skills" / name
             for project in (app, linked, selected / "projects/infra"):
-                assert (project / folder / name).resolve(strict=True) == selected / "skills" / name
+                assert not (project / folder / name).is_symlink()
             assert not (other / "projects/second" / folder / name).is_symlink()
     assert sync("--check") == 0
     assert local_skills.main() == 1
@@ -727,3 +729,22 @@ def test_local_skill_conflict_and_global_detection(checkout):
     assert not (selected / "skills/example").exists()
     assert not (linked / ".agents/skills/example").is_symlink()
     assert not list(selected.glob(".install-*"))
+
+def test_migrate_checkout_defaults_to_workspace_preserves_project_extras(checkout):
+    outer, selected, app, linked = checkout
+    assert sync() == 0
+    assert (linked / AGENT).exists()
+    (selected / "workspace.yml").write_text(
+        "discovery: workspace\nskills: [demo]\nprojects:\n  app:\n    agents: [helper]\n"
+    )
+    assert sync() == 0
+    assert (selected / SKILL).is_symlink()
+    assert (selected / CLAUDE_SKILL).is_symlink()
+    for checkout_dir in (app, linked, selected / "projects/infra"):
+        assert not (checkout_dir / SKILL).is_symlink()
+        assert (checkout_dir / AGENT).exists() == (checkout_dir in (app, linked))
+    (selected / "workspace.yml").write_text("discovery: workspace\n" + CONFIG)
+    assert sync() == 0
+    assert (selected / AGENT).is_file()
+    assert not (linked / AGENT).exists()
+    assert sync("--check") == 0

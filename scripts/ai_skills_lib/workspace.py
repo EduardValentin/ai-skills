@@ -187,7 +187,7 @@ def merge_mcps(defaults: dict, additions: dict) -> dict:
 
 
 def resolve(config: dict, project: str | None) -> dict:
-    mapping(config, "workspace", PROJECT_FIELDS | {"projects"})
+    mapping(config, "workspace", PROJECT_FIELDS | {"projects", "discovery"})
     projects = mapping(config.get("projects", {}), "projects")
     if project is not None:
         validate_project_name(project)
@@ -206,6 +206,8 @@ def resolve(config: dict, project: str | None) -> dict:
 def validate_workspace(
     config: dict, *, skill_ids: set[str], agents: dict[str, NativeAgent], workflow_names: set[str]
 ) -> None:
+    if config.get("discovery", "checkout") not in ("checkout", "workspace"):
+        raise ValueError("discovery must be checkout or workspace")
     defaults = resolve(config, None)
     catalog = (
         ("skills", "skill", skill_ids),
@@ -285,36 +287,53 @@ def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
         pass
 
 
+def workspace_defaults(config: dict) -> dict:
+    if config.get("discovery") == "workspace":
+        return resolve(config, None)
+    return {"skills": [], "agents": []}
+
+
 def plan_project(
     config: dict, project: str, discovered: ProjectCheckouts,
     skills: dict[str, Path], agents: dict[str, NativeAgent],
 ) -> dict[Path, NativeInstall]:
     selected = resolve(config, project)
-    selected_skills = {key: skills[key] for key in selected["skills"]}
-    selected_agents = [agents[key] for key in selected["agents"]]
+    shared = workspace_defaults(config)
+    selected_skills = {key: skills[key] for key in selected["skills"] if key not in shared["skills"]}
+    selected_agents = [agents[key] for key in selected["agents"] if key not in shared["agents"]]
+    workspace = discovered.clone.parent.parent
+    inherited = {key: workspace / ".agents/skills" / key for key in shared["skills"]}
     return {
-        checkout: plan_native_install(checkout, selected_skills, selected_agents)
+        checkout: plan_native_install(checkout, selected_skills, selected_agents, inherited)
         for checkout in (discovered.clone, *discovered.worktrees)
     }
 
 
 def plan_repositories(
     root: Path, t3_projects: dict[Path, dict] | None = None, *, only: Path | None = None,
-) -> dict:
+) -> tuple[dict, dict[Path, NativeInstall]]:
     skills = skill_catalog(root)
     agents = load_agents()
     agents_by_id = {agent.agent_id: agent for agent in agents}
     repositories = {}
+    workspaces = {}
     for directory, config, catalog in validated_workspaces(root, agents, skills):
         if only is not None and directory != only:
             continue
         installation_directory(root, str(directory.relative_to(root)))
+        shared = workspace_defaults(config)
+        workspaces[directory] = plan_native_install(
+            directory, {key: catalog[key] for key in shared["skills"]},
+            [agents_by_id[key] for key in shared["agents"]],
+        )
+        if only is not None and config.get("discovery") == "workspace":
+            continue
         for project, discovered in discover_checkouts(directory).items():
             checkouts = repositories.setdefault(discovered.exclude, {})
             checkouts.update(plan_project(config, project, discovered, catalog, agents_by_id))
             if t3_projects is not None and has_head_commit(discovered.clone):
                 t3_projects[discovered.clone] = resolve(config, project)
-    return repositories
+    return repositories, workspaces
 
 
 def sync_t3(root: Path, projects: dict[Path, dict], *, check: bool) -> int:
@@ -348,7 +367,7 @@ def sync_main(argv: list[str] | None = None) -> int:
         lock = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
             fcntl.flock(lock, fcntl.LOCK_SH if args.check else fcntl.LOCK_EX)
-            changes = compare_install(root, plan_repositories(root, t3_projects))
+            changes = compare_install(root, *plan_repositories(root, t3_projects))
             hook = workspace_hook(root)
             if hook:
                 changes.append(hook)

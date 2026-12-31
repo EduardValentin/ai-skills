@@ -378,29 +378,32 @@ def test_workflow_rejects_requested_role_with_missing_preload(workflow_setup, mo
 @pytest.mark.parametrize(("instance", "folder"), [
     ("codex", ".agents"), ("claudeAgent", ".claude"),
 ])
-def test_workflow_requires_the_selected_providers_canonical_checkout_preload(
-    workflow_setup, monkeypatch, instance, folder,
+@pytest.mark.parametrize("discovery", ["checkout", "workspace"])
+def test_workflow_requires_the_selected_providers_canonical_preload(
+    workflow_setup, monkeypatch, instance, folder, discovery,
 ):
     from dataclasses import replace
 
-    root, _, _, linked, base, client, project = workflow_setup
+    root, selected, _, linked, base, client, project = workflow_setup
+    config = selected / "workspace.yml"
+    config.write_text(f"discovery: {discovery}\n" + config.read_text())
     agent, = workspace.load_agents()
     monkeypatch.setattr(workspace, "load_agents", lambda: [replace(
         agent, preload_skills=("demo",), codex={"model": "gpt-6-luna"}, claude={"model": "sonnet"},
     )])
     assert workspace.sync_main([]) == 0
-    link = linked / folder / "skills/demo"
+    link = (selected if discovery == "workspace" else linked) / folder / "skills/demo"
     loaded = []
     monkeypatch.setattr(t3, "read_agent_body", lambda agent: loaded.append(agent) or "Synthetic role.")
     canonical = link.readlink()
     link.unlink()
-    with pytest.raises(t3.T3Error, match="requires checkout-local preload demo"):
+    with pytest.raises(t3.T3Error, match="requires .* preload demo"):
         t3.workflow_eligibility(root, base, client, "development", project, linked, instance, ["helper"])
     unrelated = root.parent / "unrelated-skill"
     unrelated.mkdir()
     (unrelated / "SKILL.md").touch()
     link.symlink_to(unrelated)
-    with pytest.raises(t3.T3Error, match="requires checkout-local preload demo"):
+    with pytest.raises(t3.T3Error, match="requires .* preload demo"):
         t3.workflow_eligibility(root, base, client, "development", project, linked, instance, ["helper"])
     assert loaded == []
 

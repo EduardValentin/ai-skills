@@ -618,16 +618,18 @@ def workflow_model(instance: str, driver: str, model: str, effort: str | None = 
     return selection
 
 
-def checkout_preloads(agent, harness: str, checkout: Path, catalog: dict[str, Path]) -> list[Path]:
+def checkout_preloads(agent, harness: str, checkout: Path, catalog: dict[str, Path],
+                      inherited: dict[str, Path] | None = None) -> list[Path]:
     names = sorted(workspace.provider_preloads(agent, harness))
     if not names:
         return []
     directory = installation_directory(checkout, ".agents/skills" if harness == "codex" else ".claude/skills")
     paths = []
     for name in names:
-        link = directory / name
+        link = (inherited or {}).get(name, directory / name)
         if not link.is_symlink() or link.resolve() != catalog[name].resolve():
-            raise T3Error(f"{agent.agent_id} requires checkout-local preload {name}; run scripts/sync")
+            scope = "workspace" if name in (inherited or {}) else "checkout-local"
+            raise T3Error(f"{agent.agent_id} requires {scope} preload {name}; run scripts/sync")
         paths.append(link / "SKILL.md")
     return paths
 
@@ -655,7 +657,8 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
     registered = matching_project(project_index(call), clone)
     if registered is None or registered["id"] != project:
         raise T3Error("checkout does not match the registered project")
-    selected = workspace.resolve(workspace.load_workspace(directory / "workspace.yml"), project_name)
+    config_source = workspace.load_workspace(directory / "workspace.yml")
+    selected = workspace.resolve(config_source, project_name)
     if name not in selected["workflows"]:
         raise T3Error(f"project does not select workflow {name}")
 
@@ -684,8 +687,12 @@ def workflow_eligibility(root: Path, base: Path, call: T3Call, name: str, projec
 
         harness, effort_key, _, _ = MODEL_OPTIONS[driver]
         selections = {}
+        inherited = {}
+        if config_source.get("discovery") == "workspace":
+            folder = installation_directory(directory, ".agents/skills" if harness == "codex" else ".claude/skills")
+            inherited = {key: folder / key for key in config_source.get("skills", [])}
         for role in roles:
-            preloads[role] = checkout_preloads(agents[role], harness, checkout, catalog)
+            preloads[role] = checkout_preloads(agents[role], harness, checkout, catalog, inherited)
             settings = getattr(agents[role], harness)
             selections[role] = workflow_model(instance, driver, resolve(settings.get("model", "")),
                                               settings.get(effort_key))

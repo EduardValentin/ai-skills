@@ -83,7 +83,7 @@ def install(root: Path, workspace: Path, args: list[str]) -> int:
                 rename_without_overwrite(stage / "publish" / name, destination / name)
                 published.append(name)
             repositories = plan_repositories(root, only=workspace)
-            apply_install(root, compare_install(root, repositories))
+            apply_install(root, compare_install(root, *repositories))
         except BaseException:
             for name in published:
                 rename_without_overwrite(destination / name, stage / "publish" / name)

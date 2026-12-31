@@ -297,7 +297,8 @@ def generated_notice(agent: NativeAgent) -> str:
     )
 
 
-def render_codex(agent: NativeAgent, *, skill_root: Path | None = None) -> str:
+def render_codex(agent: NativeAgent, *, skill_root: Path | None = None,
+                 inherited_skills: dict[str, Path] | None = None) -> str:
     body = read_agent_body(agent)
     lines = [
         f"# {generated_notice(agent)}",
@@ -318,7 +319,7 @@ def render_codex(agent: NativeAgent, *, skill_root: Path | None = None) -> str:
     preload_skills = [*agent.preload_skills, *agent.codex.get("preload_skills", [])]
     for skill_name in preload_skills:
         root = skill_root if skill_root is not None else Path.home() / ".agents" / "skills"
-        skill_path = root / skill_name / "SKILL.md"
+        skill_path = (inherited_skills or {}).get(skill_name, root / skill_name) / "SKILL.md"
         lines.extend([
             "",
             "[[skills.config]]",

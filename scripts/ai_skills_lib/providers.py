@@ -1,13 +1,13 @@
-"""Generate provider launchers without sharing transcripts or user skill directories."""
+"""Scope native discovery to a managed workspace while keeping the original provider account."""
 
 import os
 import re
 import shlex
-import shutil
 import tomllib
 from pathlib import Path
 
 from .install import installation_directory
+from .workspace import load_workspace
 
 
 def project_map(root, rows):
@@ -37,66 +37,38 @@ def busy_projects(db):
     return {project for project, in rows if project}
 
 
-def launcher(binary, home, codex, claude):
-    env = {"HOME": home, "CODEX_HOME": codex, "CLAUDE_CONFIG_DIR": claude,
-           "PYENV_ROOT": Path.home() / ".pyenv", "GIT_CONFIG_GLOBAL": Path.home() / ".gitconfig",
-           "GH_CONFIG_DIR": Path.home() / ".config/gh", "XDG_CONFIG_HOME": home / ".config",
-           "XDG_DATA_HOME": home / ".local/share"}
-    lines = ["#!/bin/sh", *[f"export {key}={shlex.quote(str(value))}" for key, value in env.items()],
-             f'exec {shlex.quote(str(binary))} "$@"']
-    return "\n".join(lines) + "\n"
+def discovery_config(root, workspace, name, parent, check):
+    config = dict(parent.get("config", {}))
+    if name == "codex":
+        args = shlex.split(config.get("launchArgs", ""))
+        if any("project_root_markers" in arg for arg in args):
+            raise ValueError("the original Codex provider already sets project_root_markers")
+        config["launchArgs"] = shlex.join([*args, "-c", 'project_root_markers=["workspace.yml"]'])
+        return config
 
-
-def seed_codex(source, profile, workspace):
-    config = source / "config.toml"
-    if config.exists() and not (profile / "config.toml").exists():
-        sections = re.split(r"(?m)(?=^\[)", config.read_text())
-        text = "".join(section for section in sections
-                       if not section.startswith(("[projects.", "[hooks.", "[agents.", "[desktop"))
-                       or section.startswith(f'[projects."{workspace}/'))
-        tomllib.loads(text)
-        (profile / "config.toml").write_text(text)
-    if (source / "hooks.json").is_file() and not (profile / "hooks.json").exists():
-        shutil.copyfile(source / "hooks.json", profile / "hooks.json")
-    if (source / "auth.json").is_file() and not os.path.lexists(profile / "auth.json"):
-        (profile / "auth.json").symlink_to(source / "auth.json")
-
-
-def provision(workspace, name, source, check):
-    codex = workspace / ".codex"
-    claude = workspace / (".claude-api" if name == "claude-api" else ".claude")
-    profile = codex if name == "codex" else claude
-    home = workspace / ".providers" / name
-    binary = "codex" if name == "codex" else "claude"
-    executable = Path.home() / ".local/bin" / binary
-    if not executable.is_file():
+    binary = config.get("binaryPath") or "claude"
+    executable = Path(binary).expanduser()
+    if not executable.is_absolute():
+        executable = Path.home() / ".local/bin" / binary
+    if not os.access(executable, os.X_OK):
         raise ValueError(f"missing provider executable: {executable}")
-    for path in (codex, claude, home, workspace / ".agents/skills"):
-        installation_directory(workspace, str(path.relative_to(workspace)))
-        if not check:
-            path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if not path.is_dir():
-            raise ValueError(f"missing provider directory: {path}")
-    for directory, target in {".agents": workspace / ".agents", ".codex": codex, ".claude": claude}.items():
-        link = home / directory
-        if not check and not os.path.lexists(link):
-            link.symlink_to(target, target_is_directory=True)
-        if not link.is_symlink() or link.resolve() != target:
-            raise ValueError(f"unexpected provider directory: {link}")
-    if not check:
-        if name == "codex":
-            seed_codex(source, profile, workspace)
-        elif (source / "settings.json").is_file() and not (profile / "settings.json").exists():
-            shutil.copyfile(source / "settings.json", profile / "settings.json")
-    command = home / "launch"
-    content = launcher(executable, home, codex, claude)
+    directory = installation_directory(root, f".sync/launchers/{workspace.name}")
+    command = directory / name
+    program = shlex.quote(str(executable))
+    content = (
+        "#!/bin/sh\n"
+        f'case "$1" in auth|plugin|plugins|--version|--help) exec {program} "$@" ;; esac\n'
+        f'exec {program} --add-dir {shlex.quote(str(workspace))} "$@"\n'
+    )
     if not check and not os.path.lexists(command):
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         with command.open("x") as out:
             out.write(content)
         command.chmod(0o700)
     if command.is_symlink() or command.read_text() != content or not os.access(command, os.X_OK):
         raise ValueError(f"unexpected launcher: {command}")
-    return {"homePath": str(profile), "binaryPath": str(command)}
+    config["binaryPath"] = str(command)
+    return config
 
 
 def configure(root, settings, projects, check, busy=frozenset()):
@@ -104,28 +76,36 @@ def configure(root, settings, projects, check, busy=frozenset()):
     bindings = {}
     for group in sorted(set(projects.values()) - {None}):
         workspace = root / "workspaces" / group
+        if load_workspace(workspace / "workspace.yml").get("discovery") != "workspace":
+            continue
         profiles = {"codex": "codex", "claude": "claudeAgent"}
         if group == "job":
             profiles.update({"claude": "claudeAgent_claude_job_sub", "claude-api": "claudeAgent_claude_job"})
         for name, original in profiles.items():
+            if original not in instances:
+                raise ValueError(f"missing base provider: {original}")
             parent = instances[original]
             driver = parent["driver"]
             key = f"{driver}_aw_{group}" + ("_api" if name == "claude-api" else "")
             if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,63}", key):
                 raise ValueError(f"unsupported provider ID: {key}")
-            config = parent.get("config", {})
-            source = Path(config.get("homePath") or ("~/.codex" if name == "codex" else "~/.claude")).expanduser()
-            paths = provision(workspace, name, source, check)
+            config = discovery_config(root, workspace, name, parent, check)
             label = {"codex": "Codex", "claude": "Claude Sub" if group == "job" else "Claude",
                      "claude-api": "Claude API"}[name]
-            provider = instances.setdefault(key, {**parent, "displayName": f"{label} · {group.title()}",
-                                                  "config": {**config, **paths}})
-            if provider["driver"] != driver or any(provider["config"].get(k) != v for k, v in paths.items()):
-                raise ValueError(f"conflicting provider: {key}")
+            current = instances.get(key)
+            if current:
+                old = current.get("config", {})
+                legacy = str(workspace / ".providers" / name / "launch")
+                if current["driver"] != driver or old.get("binaryPath") not in (legacy, config.get("binaryPath")):
+                    raise ValueError(f"conflicting provider: {key}")
+            provider = {**parent, "displayName": f"{label} · {group.title()}", "config": config}
+            if current != provider and any(projects.get(p) == group for p in busy):
+                raise ValueError(f"provider change deferred while {group} is active")
+            instances[key] = provider
             bindings[key] = group
     overrides = settings.setdefault("projectSettingsOverrides", {})
     for project, group in projects.items():
-        if project in busy:
+        if project in busy or (group and group not in bindings.values()):
             continue
         selection = overrides.setdefault(project, {})
         flags = selection.setdefault("providerInstances", {})
@@ -135,7 +115,8 @@ def configure(root, settings, projects, check, busy=frozenset()):
         if group:
             current = selection.get("defaultModelSelection") or {}
             if not flags.get(current.get("instanceId"), {}).get("enabled"):
-                config_path = root / "workspaces" / group / ".codex/config.toml"
+                home = instances["codex"].get("config", {}).get("homePath") or "~/.codex"
+                config_path = Path(home).expanduser() / "config.toml"
                 model = tomllib.loads(config_path.read_text()).get("model")
                 if not model:
                     raise ValueError(f"set a default Codex model in {config_path}")

@@ -10,9 +10,10 @@ Solidus keeps its research skills in its own repository.
 
 Work autonomously from implementation through merge. Open a pull request, request an independent agent review, and address any findings. Allow up to two review rounds. Once the review is approved and all required checks pass, merge the PR without asking for my approval.
 
-## Installing skills
+## Installing skills and agents
 
-Use the current workspace provider’s native skill directory. For a skill
-shared across Codex and Claude, use the enclosing agent-workspaces
-repository’s `scripts/workspace-skills` from the current checkout. Use that
-command for legacy sessions too. Keep installations inside this workspace.
+Install shared skills from a managed checkout with the enclosing
+agent-workspaces repository’s `scripts/workspace-skills` command. Pass a
+local skill directory or `--` followed by the installer and its arguments.
+Keep provider-specific skills and agents in the workspace’s native
+discovery directories. Avoid account-wide installs.
