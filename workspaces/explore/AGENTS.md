@@ -1,6 +1,6 @@
 # Explore
 
-Try the smallest change that demonstrates the idea. Keep the feedback loop short and verify the behavior that changed. Publish only when asked.
+Try the smallest change that demonstrates the idea. Keep the feedback loop short and verify the behavior that changed.
 
 Project rules apply in each checkout. Planning and review depend on the task and selected workflow. Related clones live under `projects/` beside this file. Create a worktree only for a repository that needs edits.
 
@@ -8,4 +8,4 @@ Solidus keeps its research skills in its own repository.
 
 ## Development Work
 
-When writing code and implementing features, make sure you ask for an independent agent review over the PR raised, fix any findings and request a re-review until you receive an approval. The review round budget is 2.
+Work autonomously from implementation through merge. Open a pull request, request an independent agent review, and address any findings. Allow up to two review rounds. Once the review is approved and all required checks pass, merge the PR without asking for my approval.
