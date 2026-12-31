@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Provision persistent Codex and Claude profiles and bind them to local T3 projects."""
+
+import argparse
+import json
+import os
+import pwd
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.ai_skills_lib.providers import busy_projects, configure, project_map
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    os.environ["HOME"] = pwd.getpwuid(os.getuid()).pw_dir
+    base = Path(os.environ.get("T3CODE_HOME", "~/.t3")).expanduser().resolve() / "userdata"
+    path = base / "settings.json"
+    os.umask(0o077)
+    if path.is_symlink() or path.stat().st_uid != os.getuid():
+        raise ValueError("unexpected T3 settings owner or symlink")
+    original = path.read_bytes()
+    settings = json.loads(original)
+    with sqlite3.connect((base / "statev2.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        rows = db.execute("SELECT project_id,workspace_root FROM projection_projects WHERE deleted_at IS NULL")
+        projects = project_map(root, rows)
+        busy = busy_projects(db)
+        configure(root, settings, projects, args.check, busy)
+        if busy_projects(db) != busy:
+            raise ValueError("active projects changed during sync, retry")
+    print("Active projects left unchanged:", len({p for p in busy if projects.get(p)}))
+    if settings != json.loads(original):
+        if args.check:
+            raise ValueError("T3 provider routing needs sync")
+        backup = root / ".sync/provider-backups"
+        backup.mkdir(parents=True, mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=backup, delete=False, suffix=".json") as out:
+            out.write(original)
+            print("Previous T3 settings:", out.name)
+        with tempfile.NamedTemporaryFile(dir=base, delete=False) as out:
+            out.write((json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode())
+        temp = Path(out.name)
+        try:
+            if path.read_bytes() != original:
+                raise ValueError("T3 settings changed during sync")
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+    print("Managed projects:", sum(bool(w) for w in projects.values()))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, sqlite3.Error, ValueError) as error:
+        sys.exit(str(error))

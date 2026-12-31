@@ -678,3 +678,52 @@ def test_sync_refuses_symlinked_hooks_file(checkout):
     assert sync("--check") == sync() == 2
     assert path.is_symlink()
     assert target.read_text() == "{}"
+
+
+def test_provider_installs_stay_inside_workspace(checkout, monkeypatch):
+    import sys
+    from scripts.ai_skills_lib import local_skills
+
+    outer, selected, app, linked = checkout
+    other = outer / "workspaces/another"
+    (other / "projects").mkdir(parents=True)
+    (other / "workspace.yml").write_text(CONFIG)
+    git(other, "clone", "--local", str(outer), "projects/second")
+    assert sync() == 0
+    monkeypatch.chdir(linked)
+    command = """
+import os
+from pathlib import Path
+for key, name in [('HOME', '.agents/skills/shared'), ('CODEX_HOME', 'skills/code'),
+                  ('CLAUDE_CONFIG_DIR', 'skills/chat')]:
+    target = Path(os.environ[key]) / name
+    target.mkdir(parents=True)
+    (target / 'SKILL.md').touch()
+"""
+    monkeypatch.setattr(sys, "argv", ["workspace-skills", "--", sys.executable, "-c", command])
+    assert local_skills.main() == 0
+    assert not list(local_skills.global_skills(Path.home()))
+    for name in ("shared", "code", "chat"):
+        for folder in (".claude/skills", ".agents/skills"):
+            for project in (app, linked, selected / "projects/infra"):
+                assert (project / folder / name).resolve(strict=True) == selected / "skills" / name
+            assert not (other / "projects/second" / folder / name).is_symlink()
+    assert sync("--check") == 0
+    assert local_skills.main() == 1
+    assert sync("--check") == 0
+
+
+def test_local_skill_conflict_and_global_detection(checkout):
+    from scripts.ai_skills_lib import local_skills
+
+    outer, selected, app, linked = checkout
+    skill = Path.home() / ".agents/skills/example"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").touch()
+    assert list(local_skills.global_skills(Path.home())) == [skill]
+    (app / ".claude/skills/example").mkdir(parents=True)
+    with pytest.raises(ValueError, match="conflicting filesystem entry"):
+        local_skills.install(outer, selected, [str(skill)])
+    assert not (selected / "skills/example").exists()
+    assert not (linked / ".agents/skills/example").is_symlink()
+    assert not list(selected.glob(".install-*"))

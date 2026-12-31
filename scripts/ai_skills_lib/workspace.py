@@ -262,12 +262,22 @@ def validated_workspace(path: Path, agents: list[NativeAgent], skills: dict[str,
                            workflow_names=workflow_names)
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from None
+    local = installation_directory(path.parent, "skills")
+    for entry in sorted(local.glob("*/SKILL.md")):
+        name = entry.parent.name
+        if entry.is_symlink() or entry.parent.is_symlink() or not entry.is_file() or not IDENTIFIER.fullmatch(name):
+            raise ValueError(f"invalid workspace skill: {entry}")
+        if name in skills:
+            raise ValueError(f"duplicate canonical skill ID: {name}")
+        skills[name] = entry.parent
+        config.setdefault("skills", []).append(name)
     return config
 
 
 def validated_workspaces(root: Path, agents: list[NativeAgent], skills: dict[str, Path]):
     for path in sorted(root.glob("workspaces/*/workspace.yml")):
-        yield path.parent, validated_workspace(path, agents, skills)
+        catalog = skills.copy()
+        yield path.parent, validated_workspace(path, agents, catalog), catalog
 
 
 def check_workspaces(root: Path, agents: list[NativeAgent]) -> None:
@@ -288,16 +298,20 @@ def plan_project(
     }
 
 
-def plan_repositories(root: Path, t3_projects: dict[Path, dict] | None = None) -> dict:
+def plan_repositories(
+    root: Path, t3_projects: dict[Path, dict] | None = None, *, only: Path | None = None,
+) -> dict:
     skills = skill_catalog(root)
     agents = load_agents()
     agents_by_id = {agent.agent_id: agent for agent in agents}
     repositories = {}
-    for directory, config in validated_workspaces(root, agents, skills):
+    for directory, config, catalog in validated_workspaces(root, agents, skills):
+        if only is not None and directory != only:
+            continue
         installation_directory(root, str(directory.relative_to(root)))
         for project, discovered in discover_checkouts(directory).items():
             checkouts = repositories.setdefault(discovered.exclude, {})
-            checkouts.update(plan_project(config, project, discovered, skills, agents_by_id))
+            checkouts.update(plan_project(config, project, discovered, catalog, agents_by_id))
             if t3_projects is not None and has_head_commit(discovered.clone):
                 t3_projects[discovered.clone] = resolve(config, project)
     return repositories
