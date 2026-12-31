@@ -42,7 +42,8 @@ def installation_directory(checkout: Path, relative: str) -> Path:
 
 
 def plan_native_install(
-    checkout: Path, skills: Mapping[str, Path], agents: Sequence[NativeAgent]
+    checkout: Path, skills: Mapping[str, Path], agents: Sequence[NativeAgent],
+    inherited_skills: Mapping[str, Path] | None = None,
 ) -> NativeInstall:
     """Plan a discovered checkout using validated skill IDs and agent definitions."""
     links = {}
@@ -58,7 +59,7 @@ def plan_native_install(
         claude_agents = installation_directory(checkout, ".claude/agents")
         for agent in agents:
             files[codex_agents / f"{agent.agent_id}.toml"] = render_codex(
-                agent, skill_root=codex_skills
+                agent, skill_root=codex_skills, inherited_skills=inherited_skills
             )
             files[claude_agents / f"{agent.agent_id}.md"] = render_claude(agent)
     return NativeInstall(links, files)
@@ -309,11 +310,16 @@ def plan_checkout_removal(
     return generated, changes
 
 
-def compare_install(root: Path, repositories: Mapping[Path, Mapping[Path, NativeInstall]]) -> list[Change]:
+def compare_install(
+    root: Path, repositories: Mapping[Path, Mapping[Path, NativeInstall]],
+    workspaces: Mapping[Path, NativeInstall] | None = None,
+) -> list[Change]:
     receipt = installation_directory(root, ".sync") / "receipt.json"
     before = read_entry(receipt)
     outputs, excludes = load_receipt(receipt, before)
     changes = []
+    for directory, native in (workspaces or {}).items():
+        compare_outputs(root, directory, native, outputs, changes)
     for exclude, checkouts in sorted(repositories.items()):
         name = exclude.relative_to(root).as_posix()
         installation_directory(root, os.fspath(exclude.parent.relative_to(root)))
