@@ -70,7 +70,6 @@ agents:
     claude: {effort: medium, color: purple}
 
   - id: frontend-designer
-    tier: high
     source: frontend-designer.md
     description: >-
       Design-system steward for frontend work: decides how new or changed UI looks by reusing
@@ -78,8 +77,8 @@ agents:
       writes a short visual spec before the implementation plan.
     groups: [development-workflow, frontend-guidance]
     preload_skills: [frontend-guidance]
-    codex: {model_reasoning_effort: low, sandbox_mode: workspace-write}
-    claude: {effort: low}
+    codex: {model: astra, model_reasoning_effort: medium, sandbox_mode: workspace-write}
+    claude: {model: opus, effort: medium}
 
   - id: context-gatherer
     tier: mid
