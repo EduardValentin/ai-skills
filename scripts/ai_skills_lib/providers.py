@@ -39,7 +39,7 @@ def busy_projects(db):
 
 def discovery_config(root, workspace, name, parent, check):
     config = dict(parent.get("config", {}))
-    if name == "codex":
+    if parent["driver"] == "codex":
         args = shlex.split(config.get("launchArgs", ""))
         if any("project_root_markers" in arg for arg in args):
             raise ValueError("the original Codex provider already sets project_root_markers")
@@ -71,50 +71,72 @@ def discovery_config(root, workspace, name, parent, check):
     return config
 
 
+def alias_identity(group, original, driver):
+    # Preserve the instance IDs and launchers that existing threads reference.
+    if original == "codex":
+        return f"codex_aw_{group}", "codex"
+    if original == "claudeAgent_claude_job":
+        return f"claudeAgent_aw_{group}_api", "claude-api"
+    if original == ("claudeAgent_claude_job_sub" if group == "job" else "claudeAgent"):
+        return f"claudeAgent_aw_{group}", "claude"
+    return f"{driver}_aw_{group}_{original}", original
+
+
 def configure(root, settings, projects, check, busy=frozenset()):
     instances = settings["providerInstances"]
+    accounts = {
+        key: provider for key, provider in instances.items()
+        if provider["driver"] in {"codex", "claudeAgent"}
+        and not key.startswith(("codex_aw_", "claudeAgent_aw_"))
+    }
+    previous = set(instances)
     bindings = {}
     for group in sorted(set(projects.values()) - {None}):
         workspace = root / "workspaces" / group
         if load_workspace(workspace / "workspace.yml").get("discovery") != "workspace":
             continue
-        profiles = {"codex": "codex", "claude": "claudeAgent"}
-        if group == "job":
-            profiles.update({"claude": "claudeAgent_claude_job_sub", "claude-api": "claudeAgent_claude_job"})
-        for name, original in profiles.items():
-            if original not in instances:
-                raise ValueError(f"missing base provider: {original}")
-            parent = instances[original]
+        for original, parent in accounts.items():
             driver = parent["driver"]
-            key = f"{driver}_aw_{group}" + ("_api" if name == "claude-api" else "")
+            key, name = alias_identity(group, original, driver)
+            if key in bindings:
+                raise ValueError(f"duplicate provider ID: {key}")
             if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,63}", key):
                 raise ValueError(f"unsupported provider ID: {key}")
             config = discovery_config(root, workspace, name, parent, check)
-            label = {"codex": "Codex", "claude": "Claude Sub" if group == "job" else "Claude",
-                     "claude-api": "Claude API"}[name]
+            label = parent.get("displayName") or {"codex": "Codex", "claudeAgent": "Claude"}.get(original, original)
             current = instances.get(key)
             if current:
                 old = current.get("config", {})
                 legacy = str(workspace / ".providers" / name / "launch")
                 if current["driver"] != driver or old.get("binaryPath") not in (legacy, config.get("binaryPath")):
                     raise ValueError(f"conflicting provider: {key}")
-            provider = {**parent, "displayName": f"{label} · {group.title()}", "config": config}
+            provider = {**parent, "displayName": label, "config": config}
             if current != provider and any(projects.get(p) == group for p in busy):
                 raise ValueError(f"provider change deferred while {group} is active")
             instances[key] = provider
             bindings[key] = group
+    groups = set(bindings.values())
     overrides = settings.setdefault("projectSettingsOverrides", {})
     for project, group in projects.items():
-        if project in busy or (group and group not in bindings.values()):
+        if project in busy or (group and group not in groups):
+            # New aliases are visible by default, including in unrelated active projects.
+            for key in bindings.keys() - previous:
+                flags = overrides.setdefault(project, {}).setdefault("providerInstances", {})
+                flags[key] = {"enabled": False}
             continue
         selection = overrides.setdefault(project, {})
         flags = selection.setdefault("providerInstances", {})
-        for key, provider in instances.items():
-            if key in bindings or (group and provider["driver"] in {"codex", "claudeAgent"}):
-                flags.setdefault(key, {})["enabled"] = bool(group and bindings.get(key) == group)
+        for key, owner in bindings.items():
+            flags.setdefault(key, {})["enabled"] = group == owner
         if group:
+            for original in accounts:
+                flags.setdefault(original, {})["enabled"] = False
             current = selection.get("defaultModelSelection") or {}
-            if not flags.get(current.get("instanceId"), {}).get("enabled"):
+            selected = current.get("instanceId")
+            if selected in accounts:
+                key, _ = alias_identity(group, selected, accounts[selected]["driver"])
+                selection["defaultModelSelection"] = {**current, "instanceId": key}
+            elif "codex" in accounts and (not selected or (selected in bindings and bindings[selected] != group)):
                 home = instances["codex"].get("config", {}).get("homePath") or "~/.codex"
                 config_path = Path(home).expanduser() / "config.toml"
                 model = tomllib.loads(config_path.read_text()).get("model")

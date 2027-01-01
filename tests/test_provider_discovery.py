@@ -46,6 +46,13 @@ def test_provider_accounts_and_project_selection(tmp_path, monkeypatch):
     settings = {"providerInstances": {p: {"driver": p.split("_")[0]} for p in parents},
                 "projectSettingsOverrides": {"active": {"providerInstances": {"codex": {"enabled": True}}}}}
     settings["providerInstances"]["claudeAgent_claude_job_sub"]["config"] = {"homePath": "~/.job-account"}
+    names = ("Codex", "Claude Personal", "Claude Yes API", "Claude Yes Sub")
+    for key, name in zip(parents[1:], names[1:]):
+        settings["providerInstances"][key]["displayName"] = name
+    settings["providerInstances"]["cursor"] = {"driver": "cursor"}
+    settings["projectSettingsOverrides"]["maintain"] = {
+        "defaultModelSelection": {"instanceId": "claudeAgent_claude_job", "model": "sonnet"},
+    }
     original = deepcopy(settings)
     with pytest.raises(ValueError, match="deferred"):
         configure(tmp_path, deepcopy(settings), projects, False, {"active"})
@@ -63,13 +70,20 @@ def test_provider_accounts_and_project_selection(tmp_path, monkeypatch):
         if not group:
             assert not enabled
             continue
-        assert entry["defaultModelSelection"]["instanceId"] == f"codex_aw_{group}"
-        expected = {f"codex_aw_{group}", f"claudeAgent_aw_{group}"}
-        assert enabled == (expected | {"claudeAgent_aw_job_api"} if group == "job" else expected)
+        if group == "maintain":
+            assert entry["defaultModelSelection"] == {"instanceId": "claudeAgent_aw_maintain_api", "model": "sonnet"}
+        else:
+            assert entry["defaultModelSelection"]["instanceId"] == f"codex_aw_{group}"
+        assert "cursor" not in entry["providerInstances"]
+        assert len(enabled) == 4
+        assert {settings["providerInstances"][key]["displayName"] for key in enabled} == set(names)
         for key in enabled:
-            config = settings["providerInstances"][key]["config"]
-            if key == "claudeAgent_aw_job":
+            provider = settings["providerInstances"][key]
+            config = provider["config"]
+            if provider["displayName"] == "Claude Yes Sub":
                 assert config["homePath"] == "~/.job-account"
+                if group == "job":
+                    assert key == "claudeAgent_aw_job"
             else:
                 assert "homePath" not in config
             if key.startswith("codex"):

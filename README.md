@@ -49,8 +49,8 @@ Run again when active turns and unfinished workflows have finished.
 MCP selection remains project-specific through `scripts/sync t3`.
 
 The aliases inherit Codex and Claude settings, login, history and memory.
-Job uses the existing Claude API and subscription launchers. Personal
-workspaces use the default Claude profile. The Claude launchers live in
+Every workspace offers all configured accounts under their original names.
+The Claude launchers live in
 `.sync/launchers` and expect the original binaries in `~/.local/bin`.
 For a terminal session inside a managed checkout, use the same options:
 
@@ -65,25 +65,4 @@ Claude’s additional directory grants access to the entire workspace.
 Neither mechanism is a security sandbox. Global skills, plugins and
 account-synced capabilities may still appear across workspaces.
 
-## Local skills and agents
-
-For immediate discovery, put native files under the workspace root.
-Codex reads `.agents/skills/<name>/SKILL.md` and `.codex/agents/<name>.toml`.
-Claude reads `.claude/skills/<name>/SKILL.md` and `.claude/agents/<name>.md`.
-Start a fresh session after changing agents. Keep private files out of
-the shared catalog and avoid names owned by sync.
-
-For a skill shared by both providers, run either command from a managed
-checkout with `AW` set to the absolute agent-workspaces path.
-
-```sh
-"$AW/scripts/workspace-skills" /absolute/path/to/my-skill
-"$AW/scripts/workspace-skills" -- npx skills add owner/repo --skill my-skill -g -a codex claude-code -y
-```
-
-The installer stages trusted commands in a temporary home, saves each
-self-contained skill under the workspace’s private `skills/` directory,
-and links it once for each provider. Use absolute paths for local inputs.
-Move the source directory out and run `scripts/sync` to remove it.
-Discovery options do not redirect global install commands. Check for
-global standalone skills with `scripts/workspace-skills --check`.
+See [Installing skills and agents](docs/skills-and-agents.md) for workspace-local installation and removal.
