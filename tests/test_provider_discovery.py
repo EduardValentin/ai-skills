@@ -73,7 +73,7 @@ def test_provider_accounts_and_project_selection(tmp_path, monkeypatch):
         if group == "maintain":
             assert entry["defaultModelSelection"] == {"instanceId": "claudeAgent_aw_maintain_api", "model": "sonnet"}
         else:
-            assert entry["defaultModelSelection"]["instanceId"] == f"codex_aw_{group}"
+            assert entry["defaultModelSelection"]["instanceId"] == "Codex"
         assert "cursor" not in entry["providerInstances"]
         assert len(enabled) == 4
         assert {settings["providerInstances"][key]["displayName"] for key in enabled} == set(names)
@@ -86,8 +86,26 @@ def test_provider_accounts_and_project_selection(tmp_path, monkeypatch):
                     assert key == "claudeAgent_aw_job"
             else:
                 assert "homePath" not in config
-            if key.startswith("codex"):
+            if key == "Codex":
                 assert shlex.split(config["launchArgs"]) == ["-c", 'project_root_markers=["workspace.yml"]']
             else:
                 output = subprocess.check_output([config["binaryPath"], "-p"], text=True)
                 assert output.strip() == f"{home} --add-dir {tmp_path / 'workspaces' / group} -p"
+
+    assert {k for k, v in settings["providerInstances"].items() if v["driver"] == "codex"} == {"codex", "Codex"}
+    assert settings["projectSettingsOverrides"]["outside"]["providerInstances"]["Codex"] == {"enabled": False}
+
+    legacy = deepcopy(settings)
+    managed = legacy["providerInstances"].pop("Codex")
+    for group in ("job", "explore", "maintain"):
+        key = f"codex_aw_{group}"
+        legacy["providerInstances"][key] = deepcopy(managed)
+        entry = legacy["projectSettingsOverrides"][group]
+        entry["providerInstances"][key] = entry["providerInstances"].pop("Codex")
+        if entry["defaultModelSelection"]["instanceId"] == "Codex":
+            entry["defaultModelSelection"]["instanceId"] = key
+    with pytest.raises(ValueError, match="deferred"):
+        configure(tmp_path, deepcopy(legacy), projects, False, {"explore"})
+    configure(tmp_path, legacy, projects, False, {"outside"})
+    configure(tmp_path, settings, projects, False)
+    assert legacy == settings

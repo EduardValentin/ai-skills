@@ -71,10 +71,14 @@ def discovery_config(root, workspace, name, parent, check):
     return config
 
 
+# T3 formats the instance ID when its label matches the driver name.
+MANAGED_CODEX = "Codex"
+
+
 def alias_identity(group, original, driver):
     # Preserve the instance IDs and launchers that existing threads reference.
     if original == "codex":
-        return f"codex_aw_{group}", "codex"
+        return MANAGED_CODEX, "codex"
     if original == "claudeAgent_claude_job":
         return f"claudeAgent_aw_{group}_api", "claude-api"
     if original == ("claudeAgent_claude_job_sub" if group == "job" else "claudeAgent"):
@@ -87,17 +91,22 @@ def configure(root, settings, projects, check, busy=frozenset()):
     accounts = {
         key: provider for key, provider in instances.items()
         if provider["driver"] in {"codex", "claudeAgent"}
+        and key != MANAGED_CODEX
         and not key.startswith(("codex_aw_", "claudeAgent_aw_"))
     }
     previous = set(instances)
+    groups = {
+        group for group in set(projects.values()) - {None}
+        if load_workspace(root / "workspaces" / group / "workspace.yml").get("discovery") == "workspace"
+    }
     bindings = {}
-    for group in sorted(set(projects.values()) - {None}):
+    for group in sorted(groups):
         workspace = root / "workspaces" / group
-        if load_workspace(workspace / "workspace.yml").get("discovery") != "workspace":
-            continue
         for original, parent in accounts.items():
             driver = parent["driver"]
             key, name = alias_identity(group, original, driver)
+            if key == MANAGED_CODEX and key in bindings:
+                continue
             if key in bindings:
                 raise ValueError(f"duplicate provider ID: {key}")
             if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,63}", key):
@@ -111,12 +120,33 @@ def configure(root, settings, projects, check, busy=frozenset()):
                 if current["driver"] != driver or old.get("binaryPath") not in (legacy, config.get("binaryPath")):
                     raise ValueError(f"conflicting provider: {key}")
             provider = {**parent, "displayName": label, "config": config}
-            if current != provider and any(projects.get(p) == group for p in busy):
-                raise ValueError(f"provider change deferred while {group} is active")
+            owners = groups if key == MANAGED_CODEX else {group}
+            if key == MANAGED_CODEX and current and current != provider:
+                raise ValueError(f"conflicting provider: {key}")
+            if current != provider:
+                for project in busy:
+                    if projects.get(project) in owners:
+                        raise ValueError(f"provider change deferred while {projects[project]} is active")
             instances[key] = provider
-            bindings[key] = group
-    groups = set(bindings.values())
+            bindings[key] = owners
+    retired = {}
+    if MANAGED_CODEX in bindings:
+        for group in groups:
+            key = f"codex_aw_{group}"
+            if key in instances:
+                if instances[key] != instances[MANAGED_CODEX]:
+                    raise ValueError(f"conflicting provider: {key}")
+                retired[key] = group
     overrides = settings.setdefault("projectSettingsOverrides", {})
+    for key, group in retired.items():
+        if any(projects.get(p) == group for p in busy):
+            raise ValueError(f"provider change deferred while {group} is active")
+        del instances[key]
+        for selection in overrides.values():
+            selection.get("providerInstances", {}).pop(key, None)
+            current = selection.get("defaultModelSelection") or {}
+            if current.get("instanceId") == key:
+                current["instanceId"] = MANAGED_CODEX
     for project, group in projects.items():
         if project in busy or (group and group not in groups):
             # New aliases are visible by default, including in unrelated active projects.
@@ -126,8 +156,8 @@ def configure(root, settings, projects, check, busy=frozenset()):
             continue
         selection = overrides.setdefault(project, {})
         flags = selection.setdefault("providerInstances", {})
-        for key, owner in bindings.items():
-            flags.setdefault(key, {})["enabled"] = group == owner
+        for key, owners in bindings.items():
+            flags.setdefault(key, {})["enabled"] = group in owners
         if group:
             for original in accounts:
                 flags.setdefault(original, {})["enabled"] = False
@@ -136,10 +166,10 @@ def configure(root, settings, projects, check, busy=frozenset()):
             if selected in accounts:
                 key, _ = alias_identity(group, selected, accounts[selected]["driver"])
                 selection["defaultModelSelection"] = {**current, "instanceId": key}
-            elif "codex" in accounts and (not selected or (selected in bindings and bindings[selected] != group)):
+            elif "codex" in accounts and (not selected or (selected in bindings and group not in bindings[selected])):
                 home = instances["codex"].get("config", {}).get("homePath") or "~/.codex"
                 config_path = Path(home).expanduser() / "config.toml"
                 model = tomllib.loads(config_path.read_text()).get("model")
                 if not model:
                     raise ValueError(f"set a default Codex model in {config_path}")
-                selection["defaultModelSelection"] = {"instanceId": f"codex_aw_{group}", "model": model}
+                selection["defaultModelSelection"] = {"instanceId": MANAGED_CODEX, "model": model}

@@ -48,6 +48,10 @@ projects and defers changes to a shared alias while its workspace is busy.
 Run again when active turns and unfinished workflows have finished.
 MCP selection remains project-specific through `scripts/sync t3`.
 
+Managed projects share one Codex entry named `Codex`. Its launch arguments
+use the nearest workspace marker. Unmanaged projects keep the original
+`codex` instance and its normal Git boundary. Claude launchers are specific
+to each account and workspace because `--add-dir` needs a concrete path.
 The aliases inherit Codex and Claude settings, login, history and memory.
 Every workspace offers all configured accounts under their original names.
 The Claude launchers live in
