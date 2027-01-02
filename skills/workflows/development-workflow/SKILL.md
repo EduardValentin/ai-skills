@@ -33,13 +33,13 @@ Hold the design conversation with `superpowers:brainstorming` and write the spec
 
 ## Visual Direction
 
-Skip the designer if the story already has mockups or the UI follows an established pattern. Use the existing design directly. Involve the designer only when new design work is needed. Limit the brief to what is still open.
+Use existing mockups or established UI patterns directly. Involve the designer only for open design decisions.
 
 When needed, send the spec, relevant references and `mocks/` path to `frontend-designer`. Show the mocks and wait for the owner’s pick. If they reject all, send their feedback to the designer. On `BLOCKED`, resolve the missing input first.
 
 ## Plan
 
-You own component choices, design-system changes, accessible implementation and tests. Link the chosen design in the plan and include any interaction details the mock leaves out. Skip a separate visual spec.
+Link the chosen design and describe any interactions it leaves out. Plan the components, design-system changes, accessibility and tests.
 
 Write the plan with `superpowers:writing-plans` in the worktree, untracked. Every task has a `### Task <n>: <title>` heading, with a `Tier:` line directly under it, and ends by running the checks the repository's instructions name:
 
@@ -62,7 +62,7 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 | `rendered` | whether the work changes a rendered surface |
 | `designReference` | absolute path to the existing or chosen mock, when available |
 | `designerReview` | true only for substantial new UI or redesigns prototyped by the designer for this story. The designer reviews QA screenshots. |
-| `integration` | `pull request` only when the owner explicitly requests publication. Otherwise pass `keep the branch` so older runs also stay local. |
+| `integration` | `pull request` only when the owner explicitly requests publication. Otherwise pass `keep the branch`. |
 | `execution` | `subagent-driven`, or `native` when the owner chose inline execution |
 | `instanceId` | this session's provider instance |
 | `superpowers` | the superpowers `skills` folder, the parent of the base directory a superpowers skill showed when you loaded it |
