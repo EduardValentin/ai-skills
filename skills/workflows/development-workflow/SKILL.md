@@ -13,7 +13,7 @@ You hold the design conversation and write the spec and the plan yourself. Only 
 
 ## Work Folder
 
-Gathered reports and the designer's `visual-spec.md` and `mocks/` go, never committed, in `.development/<work>/` in the session's checkout, where `<work>` is the ticket id or a short kebab-case slug. Before creating it, add `.development/` to the file `git rev-parse --git-path info/exclude` prints when it is not listed there. Always give agents absolute paths.
+Reports and `mocks/` go, never committed, in `.development/<work>/` in the session's checkout, where `<work>` is the ticket id or a short kebab-case slug. Before creating it, add `.development/` to the file `git rev-parse --git-path info/exclude` prints when it is not listed there. Always give agents absolute paths.
 
 ## Session Start
 
@@ -33,9 +33,13 @@ Hold the design conversation with `superpowers:brainstorming` and write the spec
 
 ## Visual Direction
 
-Skip this stage when the spec decides nothing about how the UI looks. Otherwise dispatch `context-gatherer` with the `design` brief, then `frontend-designer` with the spec's path, that report's path, the paths of `visual-spec.md` and `mocks/`, and any inspiration the owner supplied. On `MOCKS`, show the owner the mocks and continue the designer with their pick or their reasons for rejecting all. On `BLOCKED`, say what the designer could not see, and wait. Nobody approves the visual spec.
+Skip the designer if the story already has mockups or the UI follows an established pattern. Use the existing design directly. Involve the designer only when new design work is needed. Limit the brief to what is still open.
+
+When needed, send the spec, relevant references and `mocks/` path to `frontend-designer`. Ask `context-gatherer` for a `design` brief only if context is missing. Show the mocks and wait for the owner’s pick. If they reject all, send their feedback to the designer. On `BLOCKED`, resolve the missing input first.
 
 ## Plan
+
+You own component choices, design-system changes, accessible implementation and tests. Link the chosen design in the plan and include any interaction details the mock leaves out. Skip a separate visual spec.
 
 Write the plan with `superpowers:writing-plans` in the worktree, untracked. Every task has a `### Task <n>: <title>` heading, with a `Tier:` line directly under it, and ends by running the checks the repository's instructions name:
 
@@ -54,9 +58,10 @@ Move any ticket to its in-progress state, then start `t3 workflow start developm
 | `project` | the T3 Code project's id, not its path |
 | `checkout`, `branch`, `base` | the verified workspace worktree path for managed projects, its branch, and the commit it started from |
 | `spec`, `plan` | their absolute paths |
-| `reviews` | the selection, plus `design-system-reviewer` when `visual-spec.md` exists |
+| `reviews` | the selected reviews plus `design-system-reviewer` for rendered changes |
 | `rendered` | whether the work changes a rendered surface |
-| `visualSpec` | its path, when it exists |
+| `designReference` | absolute path to the existing or chosen mock, when available |
+| `designerReview` | true only for substantial new UI or redesigns prototyped by the designer for this story. The designer reviews QA screenshots. |
 | `integration` | `pull request` only when the owner explicitly requests publication. Otherwise pass `keep the branch` so older runs also stay local. |
 | `execution` | `subagent-driven`, or `native` when the owner chose inline execution |
 | `instanceId` | this session's provider instance |
