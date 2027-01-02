@@ -14,7 +14,7 @@ When the latest round was posted and the author has pushed new commits since, li
 
 Every stage runs again, scoped to the commits since the last reviewed head:
 
-- Gathering dispatches only the `pr` brief, to refresh the PR state, CI and review threads, and reuses the earlier reports.
+- Ask `context-gatherer` to refresh the PR state, CI and review threads. Reuse the rest.
 - The review and QA run in parallel, as in the first round. QA, when it is on, rechecks the earlier failures and the behaviour the new commits change.
 - `pr-reviewer` receives the new diff range and the previous round's final `findings.json`, or `findings.md` from before the report, the posted comments and the author's replies, not the whole folder. It records in `earlier` which posted findings are resolved and which still stand, and does not repeat them.
 - The questions, the owner's findings, judgement, drafting, approval and posting run as in `SKILL.md`, in the new round folder.

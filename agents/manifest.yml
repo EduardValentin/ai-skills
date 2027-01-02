@@ -24,9 +24,7 @@ agents:
     tier: mid
     source: design-system-reviewer.md
     description: >-
-      Read-only reviewer that checks a frontend diff against the designer's constraints and the
-      visual spec: ad hoc styling, synonym tokens, primitive drift, and anything the visual spec
-      did not approve.
+      Checks frontend code for reuse, consistency and maintainable design-system changes.
     groups: [development-workflow]
     preload_skills: [frontend-guidance]
     codex: {model_reasoning_effort: medium, sandbox_mode: workspace-write}
@@ -72,9 +70,7 @@ agents:
   - id: frontend-designer
     source: frontend-designer.md
     description: >-
-      Design-system steward for frontend work: decides how new or changed UI looks by reusing
-      existing primitives and extending the design system, returns mocks for anything new, and
-      writes a short visual spec before the implementation plan.
+      Designs accessible, distinctive interfaces, prototypes new experiences and reviews rendered results.
     groups: [development-workflow, frontend-guidance]
     preload_skills: [frontend-guidance]
     codex: {model: astra, model_reasoning_effort: medium, sandbox_mode: workspace-write}
@@ -83,10 +79,7 @@ agents:
   - id: context-gatherer
     tier: mid
     source: context-gatherer.md
-    description: >-
-      Read-only gatherer that takes a ticket, docs, code, design or pull request brief for one
-      piece of work or one pull request and returns compact context with links and file
-      references.
+    description: Finds the requested facts and cites their sources.
     groups: [development-workflow, pr-review-workflow]
     codex: {model_reasoning_effort: medium, sandbox_mode: workspace-write}
     claude:

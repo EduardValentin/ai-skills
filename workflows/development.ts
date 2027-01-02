@@ -81,6 +81,8 @@ const Payload = Schema.Struct({
   superpowers: Schema.String,
   model: Schema.optional(Schema.String),
   visualSpec: Schema.optional(Schema.String),
+  designReference: Schema.optional(Schema.String),
+  designerReview: Schema.optional(Schema.Boolean),
   integration: Schema.optional(Schema.Literals(["pull request", "keep the branch"])),
   instanceId: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
@@ -276,7 +278,10 @@ const facts = function* (name, read) {
   return result;
 };
 
-const verifiersFor = (payload) => payload.rendered ? VERIFIERS : ["qa-verifier"];
+const verifiersFor = (payload) => {
+  if (!payload.rendered) return ["qa-verifier"];
+  return payload.designerReview ? [...VERIFIERS, "frontend-designer"] : VERIFIERS;
+};
 
 const resolverArgs = (payload) => {
   const args = [...INSTALLATION.args, "development", payload.project, payload.checkout];
@@ -395,7 +400,7 @@ const workContext = (payload) =>
   `Checkout: ${payload.checkout}. Work only in this checkout: run every command there, not in the folder you start in.
 Branch: ${payload.branch}, based on ${payload.base}. The diff is \`git diff ${payload.base}...HEAD\`.
 Spec: ${payload.spec}
-Plan: ${payload.plan}${payload.visualSpec ? `\nVisual spec: ${payload.visualSpec}` : ""}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}${decided(payload)}`;
+Plan: ${payload.plan}${payload.designReference ? `\nDesign reference: ${payload.designReference}` : ""}${payload.visualSpec ? `\nVisual spec: ${payload.visualSpec}` : ""}${payload.instructions ? `\n\nThe owner's instructions for this work: ${payload.instructions}` : ""}${decided(payload)}`;
 
 const IMPLEMENTED_RULES = `Your reply is data: submit "done" with the short report as "summary", concerns included, or "blocked" with the specifics in "blocked" where you would report BLOCKED or NEEDS_CONTEXT. Nobody answers a question mid-task here, so a question you need answered is "blocked".`;
 
@@ -948,12 +953,20 @@ const recheckBrief = (findings, pictured) => {
   return `${task}${pictured ? `\n\n${RETAKE_RULES}` : ""}\n\n${APP_RULES}`;
 };
 
+const visualReview = (screenshots, recheck = false) =>
+  `Review the rendered UI against the design reference. Use only these QA screenshots. Ignore QA highlights. ${recheck ? "Leave unverifiable findings open." : "Report missing evidence as blocked."} Do not start the app or inspect code.\n${JSON.stringify(screenshots ?? [])}`;
+
 const verifyBranch = function* (run, payload, roles, fixer) {
   const reports = [];
   for (const role of verifiersFor(payload)) {
     const pictured = payload.rendered && role === "qa-verifier";
     const pictures = pictured ? `\n\n${screenshotRules(screenshotsDir(run))}` : "";
-    const task = `${VERIFIER_TASKS[role]}${pictures}\n\n${APP_RULES}`;
+    const reference = pictured && payload.designReference
+      ? "\nCheck the UI against the reference on mobile and desktop. Capture both for the main interaction."
+      : "";
+    const task = role === "frontend-designer"
+      ? visualReview(reports[0].result.value.screenshots)
+      : `${VERIFIER_TASKS[role]}${pictures}${reference}\n\n${APP_RULES}`;
     const result = yield* inspect(payload, roles, role, task);
     reports.push({ role, result, pictured });
   }
@@ -964,15 +977,19 @@ const verifyBranch = function* (run, payload, roles, fixer) {
   let taken = reports[0].result.value.screenshots ?? [];
   for (const { role, result, pictured } of reports) {
     const mine = repaired.entries.filter((entry) => entry.role === role && wasChanged(entry));
-    const retake = pictured && taken.length > 0 && repaired.entries.some(wasChanged);
+    const retake = pictured && (taken.length > 0 || payload.designerReview) && repaired.entries.some(wasChanged);
     if (mine.length === 0 && !retake) continue;
     const recheck = yield* agent(`recheck-${role}`, {
       thread: result.thread,
-      brief: recheckBrief(mine, pictured),
+      brief: role === "frontend-designer"
+        ? `Recheck only these findings.\n${describe(mine)}\n${visualReview(taken, true)}`
+        : recheckBrief(mine, pictured),
       returns: Recheck,
       timeout: "2 hours",
     });
-    if (pictured && recheck.value.screenshots?.length) taken = recheck.value.screenshots;
+    if (pictured && (payload.designerReview || recheck.value.screenshots?.length)) {
+      taken = recheck.value.screenshots ?? [];
+    }
     const byId = new Map(recheck.value.findings.map((finding) => [finding.id, finding]));
     for (const entry of mine) {
       rechecked.set(entry.id, byId.get(entry.id) ?? { status: "open", remains: "The recheck did not report on it." });
@@ -1065,6 +1082,14 @@ const development = (version) => workflow(
   },
   Effect.fn(function* (input, run) {
     const request = { ...input, answers: [], managed: version >= 4 };
+    if (version >= 5 && request.rendered) {
+      request.reviews = [...new Set([...request.reviews, "design-system-reviewer"])];
+      if (request.designerReview && !request.designReference?.trim()) {
+        return yield* stop("Visual review needs the chosen prototype path.");
+      }
+    } else {
+      request.designerReview = false;
+    }
     yield* title(`${request.execution ? "Development" : "After implementation"}: ${request.branch}`);
 
     const roles = yield* loadRoles(request);
@@ -1093,3 +1118,4 @@ const development = (version) => workflow(
 
 development(3);
 development(4);
+development(5);
