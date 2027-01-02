@@ -20,4 +20,4 @@ Reuse semantic tokens. Name new tokens by purpose and reserve global tokens for 
 
 ## Rendered audit
 
-The frontend auditor owns this check in the development workflow. Run `node scripts/audit.mjs <url-or-html-file>` on affected rendered states. Use `--scope <selector>`, `--viewports 320,1440` and `--themes light,dark` to match the change. All checks must pass.
+For a rendered audit, run `node scripts/audit.mjs <url-or-html-file>` on affected rendered states. Use `--scope <selector>`, `--viewports 320,1440` and `--themes light,dark` to match the change. All checks must pass.

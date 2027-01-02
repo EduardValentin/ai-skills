@@ -79,10 +79,7 @@ agents:
   - id: context-gatherer
     tier: mid
     source: context-gatherer.md
-    description: >-
-      Read-only gatherer that takes a ticket, docs, code, design or pull request brief for one
-      piece of work or one pull request and returns compact context with links and file
-      references.
+    description: Finds the requested facts and cites their sources.
     groups: [development-workflow, pr-review-workflow]
     codex: {model_reasoning_effort: medium, sandbox_mode: workspace-write}
     claude:

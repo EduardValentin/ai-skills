@@ -25,7 +25,7 @@ For projects outside a managed workspace, use `superpowers:using-git-worktrees` 
 
 ## Gathering
 
-When the work has a ticket, dispatch `context-gatherer` with the `ticket` brief first. Then dispatch it twice in parallel, with the `docs` and `code` briefs, passing the request, the ticket id, any ticket report, and the worktree path and base. On `BLOCKED`, tell the owner which access is missing, and wait.
+Check the story, attachments and linked plans for existing designs. Ask `context-gatherer` only for missing context. Give it the relevant sources and checkout. On `BLOCKED`, tell the owner which access is missing, and wait.
 
 ## Spec
 
@@ -35,7 +35,7 @@ Hold the design conversation with `superpowers:brainstorming` and write the spec
 
 Skip the designer if the story already has mockups or the UI follows an established pattern. Use the existing design directly. Involve the designer only when new design work is needed. Limit the brief to what is still open.
 
-When needed, send the spec, relevant references and `mocks/` path to `frontend-designer`. Ask `context-gatherer` for a `design` brief only if context is missing. Show the mocks and wait for the owner’s pick. If they reject all, send their feedback to the designer. On `BLOCKED`, resolve the missing input first.
+When needed, send the spec, relevant references and `mocks/` path to `frontend-designer`. Show the mocks and wait for the owner’s pick. If they reject all, send their feedback to the designer. On `BLOCKED`, resolve the missing input first.
 
 ## Plan
 
